@@ -10,6 +10,7 @@ import AssignmentCircle from "../components/AssignmentCircle";
 import Coins from "../components/Coins";
 import DeductionMatrix, {
   deductionSolveSeed,
+  readCrossed,
   type SolvedLine,
 } from "../components/DeductionMatrix";
 import DigitTray from "../components/DigitTray";
@@ -32,7 +33,7 @@ type Props = {
   playerId: string;
   busy: boolean;
   error: string | null;
-  onGuess: (axis: Axis, index: number, values: LineValues) => void;
+  onGuess: (axis: Axis, index: number, values: LineValues) => Promise<boolean>;
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -89,7 +90,15 @@ export default function Game({
     col: 0,
   });
   const [queuedGuess, setQueuedGuess] = useState<QueuedGuess | null>(null);
+  const notesKey = notesStorageKey(state.code, playerId, state.roundId ?? "none");
+  // Crosses from the deduction board, kept here so the guess picker can use them.
+  const [crossedBoard, setCrossedBoard] = useState<boolean[][][] | null>(() =>
+    readCrossed(notesKey),
+  );
   const seenHistoryId = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    setCrossedBoard(readCrossed(notesKey));
+  }, [notesKey]);
 
   const me = state.players.find((p) => p.id === playerId);
   const hasSolved = Boolean(me?.hasSolved);
@@ -210,11 +219,23 @@ export default function Game({
     if (hasSolved || state.phase !== "playing") setQueuedGuess(null);
   }, [hasSolved, state.phase]);
 
-  // Play the queued guess as soon as it's this player's turn.
+  // Play the queued guess as soon as it's this player's turn. If the server
+  // rejects it, keep it queued (and show the error) instead of dropping it.
+  const rejectedGuess = useRef<QueuedGuess | null>(null);
+  // A new turn gives a rejected guess another chance to send.
+  useEffect(() => {
+    rejectedGuess.current = null;
+  }, [state.turnPlayerId]);
   useEffect(() => {
     if (!myTurn || busy || !queuedGuess) return;
+    if (queuedGuess === rejectedGuess.current) return;
+    const sent = queuedGuess;
     setQueuedGuess(null);
-    onGuess(queuedGuess.axis, queuedGuess.index, queuedGuess.values);
+    void onGuess(sent.axis, sent.index, sent.values).then((ok) => {
+      if (ok) return;
+      rejectedGuess.current = sent;
+      setQueuedGuess(sent);
+    });
   }, [myTurn, busy, queuedGuess, onGuess]);
 
   useEffect(() => {
@@ -427,6 +448,7 @@ export default function Game({
               onLockedChange={(locked) => {
                 void updateLockedBoard({ locked });
               }}
+              onCrossedChange={setCrossedBoard}
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
@@ -439,6 +461,7 @@ export default function Game({
         <GuessPanel
           disabled={busy}
           myTurn={myTurn}
+          crossed={crossedBoard}
           queued={queuedGuess}
           onQueue={setQueuedGuess}
           onCancelQueue={() => setQueuedGuess(null)}

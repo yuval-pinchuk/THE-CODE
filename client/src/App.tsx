@@ -316,12 +316,13 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
-  async function handleGuess(axis: Axis, index: number, values: LineValues) {
+  async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
     setBusy(true);
     setError(null);
     const res = await guessLine({ axis, index, values });
     setBusy(false);
     if (!res.ok) setError(res.error);
+    return res.ok;
   }
 
   async function handleSolve(grid: Grid) {

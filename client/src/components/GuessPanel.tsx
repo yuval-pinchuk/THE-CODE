@@ -17,10 +17,28 @@ export type QueuedGuess = {
   label: string;
 };
 
+/**
+ * Digits that can't be in this line: crossed out in all three of its cells.
+ * (A digit crossed in only some of them could still sit in the others.)
+ */
+function blockedDigits(choice: LineChoice | null, crossed: boolean[][][] | null): Set<number> {
+  const set = new Set<number>();
+  if (!choice || !crossed) return set;
+  const cells = [0, 1, 2].map((i) =>
+    choice.axis === "row" ? crossed[choice.index]?.[i] : crossed[i]?.[choice.index],
+  );
+  for (let d = 0; d < 9; d++) {
+    if (cells.every((cell) => cell?.[d])) set.add(d + 1);
+  }
+  return set;
+}
+
 type Props = {
   disabled?: boolean;
   /** True when it's this player's turn; otherwise the guess is queued. */
   myTurn: boolean;
+  /** Crosses from the deduction board; null when there's no saved board. */
+  crossed: boolean[][][] | null;
   queued: QueuedGuess | null;
   onGuess: (axis: Axis, index: number, values: LineValues) => void;
   onQueue: (guess: QueuedGuess) => void;
@@ -31,6 +49,7 @@ type Props = {
 export default function GuessPanel({
   disabled,
   myTurn,
+  crossed,
   queued,
   onGuess,
   onQueue,
@@ -44,8 +63,17 @@ export default function GuessPanel({
     () => new Set(values.filter((v): v is number => v !== null)),
     [values],
   );
+  const blocked = useMemo(() => blockedDigits(line, crossed), [line, crossed]);
+
+  function chooseLine(choice: LineChoice) {
+    // Drop any picked digit that can't go in the new line.
+    const nextBlocked = blockedDigits(choice, crossed);
+    setLine(choice);
+    setValues((prev) => prev.map((v) => (v !== null && nextBlocked.has(v) ? null : v)));
+  }
 
   function pickDigit(d: number) {
+    if (blocked.has(d)) return;
     setValues((prev) => {
       const next = [...prev];
       const empty = next.findIndex((v) => v === null);
@@ -88,8 +116,9 @@ export default function GuessPanel({
     const choice = LINE_CHOICES.find(
       (c) => c.axis === queued.axis && c.index === queued.index,
     );
+    const nextBlocked = blockedDigits(choice ?? null, crossed);
     setLine(choice ?? null);
-    setValues([...queued.values]);
+    setValues(queued.values.map((v) => (nextBlocked.has(v) ? null : v)));
     onCancelQueue();
   }
 
@@ -125,7 +154,7 @@ export default function GuessPanel({
             type="button"
             className={`chip ${line?.label === choice.label ? "selected" : ""}`}
             disabled={disabled}
-            onClick={() => setLine(choice)}
+            onClick={() => chooseLine(choice)}
           >
             {choice.label}
           </button>
@@ -146,7 +175,7 @@ export default function GuessPanel({
         ))}
       </div>
 
-      <DigitTray used={used} onPick={pickDigit} disabled={disabled} />
+      <DigitTray used={used} blocked={blocked} onPick={pickDigit} disabled={disabled} />
 
       <div className="btn-row" style={{ marginTop: "0.9rem" }}>
         <button

@@ -14,6 +14,8 @@ type Props = {
   solvedLines?: SolvedLine[];
   /** Fired (debounced) when committed large digits change, for peer peeks. */
   onLockedChange?: (locked: LockedBoard) => void;
+  /** Fired whenever the crosses change, so other parts of the game can read them. */
+  onCrossedChange?: (crossed: boolean[][][]) => void;
   /** When true and the board has all 9 large digits, show Solve next to Reset. */
   canOfferSolve?: boolean;
   busy?: boolean;
@@ -97,6 +99,19 @@ function emptyNotes(): NotesState {
     appliedSolvedIds: [],
     auto: defaultCrossed(),
   };
+}
+
+/** Saved crosses for a board, or null when nothing is saved yet. */
+export function readCrossed(storageKey: string): boolean[][][] | null {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) return parsed as boolean[][][];
+    return (parsed as Partial<NotesState>).crossed ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function loadNotes(storageKey: string): NotesState {
@@ -263,6 +278,7 @@ function applySolvedToNotes(notes: NotesState, line: SolvedLine): NotesState {
   if (notes.appliedSolvedIds.includes(line.id)) return notes;
 
   const next = cloneNotes(notes);
+  const before = bigDigitSet(notes);
 
   for (let i = 0; i < 3; i++) {
     const r = line.axis === "row" ? line.index : i;
@@ -270,11 +286,15 @@ function applySolvedToNotes(notes: NotesState, line: SolvedLine): NotesState {
     const value = line.values[i];
     for (let d = 0; d < 9; d++) {
       next.crossed[r][c][d] = d + 1 !== value;
+      // This cell's marks are now decided by the solved value, not by auto crosses.
+      next.auto[r][c][d] = false;
     }
     next.locked[r][c] = value;
     promoteBigDigit(next, r, c, value);
   }
   cascadeBigDigits(next);
+  // Digits that were big before (e.g. a 3 that is now 4) stop being big: undo their auto crosses.
+  releaseFreedDigits(next, before);
   next.appliedSolvedIds.push(line.id);
   return next;
 }
@@ -283,6 +303,7 @@ export default function DeductionMatrix({
   storageKey,
   solvedLines = [],
   onLockedChange,
+  onCrossedChange,
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
@@ -300,7 +321,13 @@ export default function DeductionMatrix({
   notesRef.current = notes;
   const onLockedChangeRef = useRef(onLockedChange);
   onLockedChangeRef.current = onLockedChange;
+  const onCrossedChangeRef = useRef(onCrossedChange);
+  onCrossedChangeRef.current = onCrossedChange;
   const lastSentLocked = useRef<string>("");
+
+  useEffect(() => {
+    onCrossedChangeRef.current?.(notes.crossed);
+  }, [notes.crossed]);
 
   useEffect(() => {
     setNotes(loadNotes(storageKey));

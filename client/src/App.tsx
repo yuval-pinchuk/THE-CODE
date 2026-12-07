@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
+import { confirmExitApp, useBackButton } from "./useBackButton";
 import type {
   Axis,
   Difficulty,
@@ -11,6 +12,7 @@ import type {
   PublicRoomState,
   TimeChoice,
 } from "@shared/types";
+import ConnectionStatus from "./components/ConnectionStatus";
 import TurnAlertsToggle from "./components/TurnAlertsToggle";
 import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
@@ -390,13 +392,38 @@ export default function App() {
   const inWaitingRoom =
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
 
+  const handleBackButton = useCallback(() => {
+    if (reconnecting && hasSavedSession()) {
+      cancelReconnect();
+      return true;
+    }
+
+    if (state && phase === "playing" && !me?.wantsRestart) {
+      void confirmExitApp(
+        "You're in an active game. Are you sure you want to leave the app?",
+      );
+      return true;
+    }
+
+    if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
+      void handleLeave().then(() => {});
+      return true;
+    }
+
+    return false;
+  }, [reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
+
+  useBackButton(handleBackButton);
+
   return (
-    <div className="app-shell">
-      <header>
-        <h1 className="brand">
-          PIN <span>CODE</span>
-        </h1>
-        <p className="tagline">Crack the 3×3 code</p>
+    <>
+      <ConnectionStatus />
+      <div className="app-shell">
+        <header>
+          <h1 className="brand">
+            PIN <span>CODE</span>
+          </h1>
+          <p className="tagline">Crack the 3×3 code</p>
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
@@ -474,6 +501,7 @@ export default function App() {
           onLeave={handleLeave}
         />
       ) : null}
-    </div>
+      </div>
+    </>
   );
 }

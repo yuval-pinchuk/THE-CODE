@@ -1,6 +1,6 @@
 # Mobile release: decision and acceptance gates
 
-Status: Android-first native foundation / not ready for submission.
+Status: Android-first native foundation with release build support and native UX improvements / not ready for submission.
 
 ## Release scope: Android first
 
@@ -35,7 +35,40 @@ This avoids rewriting gameplay and keeps Android and web cross-play; iOS can fol
 Use configurable HTTPS endpoints, not a hosting-provider URL in source code.
 Current native wrapper targets Android API 36. Recheck Play requirements before release.
 
-## P0: before store submission
+## Implementation Status (as of this branch)
+
+### ✅ Completed
+- **Release signing configuration**: Optional keystore-based signing reads credentials from environment variables (ANDROID_KEYSTORE_FILE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Build works unsigned when secrets are absent.
+- **Version management**: versionCode and versionName derive from CI environment variables (ANDROID_VERSION_CODE, ANDROID_VERSION_NAME) with sensible defaults.
+- **R8 minification and resource shrinking**: Enabled with Capacitor-specific ProGuard keep rules for WebView JavaScript bridge and plugin reflection.
+- **Manifest hardening**: Set `allowBackup="false"`, `usesCleartextTraffic="false"`, `hardwareAccelerated="true"`, and `windowLayoutInDisplayCutoutMode="shortEdges"` for edge-to-edge support.
+- **Android Back button behavior**: Custom native plugin (`BackButtonPlugin`) with JavaScript bridge. App confirms exit during active gameplay, navigates back through screens (leaves room before exiting), and handles reconnect screen cancellation.
+- **Display cutouts and safe areas**: Edge-to-edge layout with `windowLayoutInDisplayCutoutMode` and CSS `env(safe-area-inset-*)` already present in global styles.
+- **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
+- **CI signing support**: Updated `android-preview.yml` workflow to decode and use keystore from base64 GitHub secret (ANDROID_KEYSTORE_BASE64), producing a signed AAB when secrets are present and unsigned AAB otherwise.
+- **Store documentation**: Created draft privacy policy (`docs/privacy-policy-draft.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
+
+### 📋 Remaining P0 Tasks (Requires Founder Decisions)
+
+- **App identity**: Choose/confirm public app name and permanent Android applicationId. Current PIN CODE / com.yuvalpinchuk.thecode are provisional.
+- **Branding assets**: Design app icon (512×512 PNG), feature graphic (1024×500), phone screenshots, and splash screen for Play Store listing.
+- **Developer account**: Register Google Play Developer account ($25 one-time fee, 1-7 day verification).
+- **Privacy policy hosting**: Publish finalized privacy policy on a public URL (e.g., GitHub Pages, custom domain).
+- **Support contact**: Establish official support email address and support page URL.
+- **Production backend**: Set up reliable, always-on staging/production server with controlled domain and TLS. Current Render free tier sleeps after inactivity (poor UX). Options:
+  - Upgrade Render to paid tier ($7-25/month)
+  - Migrate to dedicated VPS or managed platform
+  - Add persistent storage for room state recovery (optional but recommended)
+  - Implement rate limiting and abuse prevention on server endpoints
+- **Firebase Cloud Messaging (FCM)**: Set up FCM project, download `google-services.json`, configure VAPID keys for push notifications. Update Data Safety form if FCM is enabled.
+- **HTTPS app links**: Configure verified deep links on release domain with `assetlinks.json`.
+- **Device testing**: Test on real Android devices (various API levels, screen sizes, cutouts). Verify back button, offline behavior, reconnection, push notifications, haptics, sharing, clipboard.
+- **Gameplay QA**: End-to-end testing across Android and web: private rooms, 2-8 player matchmaking, bot game, guess/solve, timed turns, notification opt-in, reconnect on background/foreground, network change, server restart.
+- **Store listing content**: Write short description (≤80 chars), full description (≤4000 chars), select category, complete content rating questionnaire, finalize Data Safety form.
+- **Beta testing**: Recruit 20+ closed beta testers for minimum 14 continuous days (required for new Google Play accounts before production eligibility).
+- **Security and moderation**: Audit multiplayer name handling, room-code guessing, session identity, socket payload validation, rate limits, Web Push endpoint validation. Plan abuse reporting and moderation (current manager kick is not sufficient for public release).
+
+## P0: before store submission (original checklist preserved below for reference)
 
 - Choose/confirm public app name and permanent Android
   applicationId, developer account ownership, icon/splash art and support URL.

@@ -21,6 +21,9 @@ jobs:
       # This does not deploy or send test traffic to the endpoint.
       VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
       VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
+      # Version derived from run number for reproducible increments
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +44,15 @@ jobs:
           npm run build
       - name: Bundle and sync Android
         run: npm run mobile:sync:android
+      - name: Set up signing (if secrets present)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: android
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "ANDROID_KEYSTORE_FILE=$PWD/release.keystore" >> $GITHUB_ENV
+          echo "ANDROID_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+          echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> $GITHUB_ENV
+          echo "ANDROID_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> $GITHUB_ENV
       - name: Build and test Android
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
@@ -51,10 +63,14 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Upload unsigned release bundle (build verification only)
+      - name: Upload release bundle
         uses: actions/upload-artifact@v4
         with:
-          name: the-code-android-unsigned-not-for-play
+          name: the-code-android-release-${{ env.ANDROID_KEYSTORE_FILE != '' && 'signed' || 'unsigned' }}
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
+      - name: Clean up keystore
+        if: always() && env.ANDROID_KEYSTORE_FILE != ''
+        working-directory: android
+        run: rm -f release.keystore

@@ -48,10 +48,38 @@ export function getVapidPublicKey(): string {
   return publicKey;
 }
 
+const ALLOWED_PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "updates-autopush.stage.mozaws.net",
+  "updates-autopush.dev.mozaws.net",
+  "web.push.apple.com",
+  "*.notify.windows.com",
+  "*.push.microsoft.com",
+];
+
+function isAllowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== "https:") return false;
+    
+    return ALLOWED_PUSH_HOSTS.some((pattern) => {
+      if (pattern.startsWith("*.")) {
+        return url.hostname.endsWith(pattern.slice(1));
+      }
+      return url.hostname === pattern;
+    });
+  } catch {
+    return false;
+  }
+}
+
 function isSubscription(value: unknown): value is PushSubscriptionData {
   if (!value || typeof value !== "object") return false;
   const sub = value as Partial<PushSubscriptionData>;
   if (typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://")) return false;
+  if (!isAllowedPushEndpoint(sub.endpoint)) return false;
   const keys = sub.keys as Partial<PushSubscriptionData["keys"]> | undefined;
   return typeof keys?.p256dh === "string" && typeof keys?.auth === "string";
 }

@@ -153,7 +153,13 @@ Game actions (such as guessing a row/column, submitting a secret code, or markin
 
 ---
 
-### 15. Other data types
+### 15. Device or other identifiers (continued)
+
+**Android Permissions:**
+- **INTERNET**: Required for multiplayer game connectivity
+- **VIBRATE**: Provides haptic feedback during gameplay (no data collected or transmitted)
+
+### 16. Other data types
 
 - **Collected:** NO
 

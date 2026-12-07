@@ -38,6 +38,13 @@ This privacy policy describes how PIN CODE collects, uses, and protects your inf
 
 ---
 
+## Permissions
+
+The Android app requests the following device permissions:
+
+- **INTERNET**: Required to connect to the game server and enable multiplayer functionality.
+- **VIBRATE**: Used to provide haptic feedback during gameplay (optional tactile responses when making moves). This permission does not access or transmit any data.
+
 ## Data We Do NOT Collect
 
 - We do not collect your email address, phone number, or any other personal contact information.

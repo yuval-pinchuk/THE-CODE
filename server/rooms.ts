@@ -135,10 +135,30 @@ export interface Room {
 
 const rooms = new Map<string, Room>();
 
-function normalizeRoomCode(code: string): string | null {
+function normalizeRoomCode(code: unknown): string | null {
+  if (typeof code !== "string") return null;
   const trimmed = code.trim();
   if (!/^\d{4}$/.test(trimmed)) return null;
   return trimmed;
+}
+
+function validateName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim().slice(0, 20);
+  if (trimmed.length < 1) return null;
+  return trimmed;
+}
+
+function isValidDifficulty(value: unknown): value is Difficulty {
+  return value === "easy" || value === "medium" || value === "hard";
+}
+
+function isValidPlayerChoice(value: unknown): value is PlayerChoice {
+  return value === "2-3" || value === "4-5" || value === "6-8";
+}
+
+function isValidTimeChoice(value: unknown): value is TimeChoice {
+  return typeof value === "string" && TIME_CHOICES.some((c) => c.id === value);
 }
 
 function namesMatch(a: string, b: string): boolean {
@@ -473,8 +493,8 @@ export type JoinResult =
   | { ok: false; error: string };
 
 export function joinRoom(
-  roomCodeRaw: string,
-  nameRaw: string,
+  roomCodeRaw: unknown,
+  nameRaw: unknown,
   socketId: string,
   existingPlayerId?: string,
 ): JoinResult {
@@ -483,8 +503,8 @@ export function joinRoom(
     return { ok: false, error: "Room code must be exactly 4 digits." };
   }
 
-  const name = nameRaw.trim().slice(0, 20);
-  if (name.length < 1) {
+  const name = validateName(nameRaw);
+  if (!name) {
     return { ok: false, error: "Please enter a display name." };
   }
 
@@ -499,34 +519,31 @@ export function joinRoom(
   }
 
   if (room) {
+    // Only allow reconnecting to your OWN disconnected seat by ID, never someone else's
     const byId = existingPlayerId
-      ? room.players.find((p) => p.id === existingPlayerId)
+      ? room.players.find((p) => p.id === existingPlayerId && !p.connected)
       : undefined;
-    // No saved session (cleared storage, private tab, different address)? Let a
-    // returning player take back their own away seat by name instead of being
-    // blocked by their stale entry until the reconnect grace expires.
-    const existing =
-      byId ??
-      (room.vsComputer
-        ? undefined
-        : room.players.find((p) => !p.isBot && !p.connected && namesMatch(p.name, name)));
-    if (existing) {
-      if (isNameTaken(room, name, existing.id)) {
+    
+    // Name-based reconnection is REMOVED to prevent seat takeover (issue #3)
+    // Players must use their playerId to reconnect
+    
+    if (byId) {
+      if (isNameTaken(room, name, byId.id)) {
         return { ok: false, error: "That name is already taken in this room." };
       }
-      if (existing.disconnectTimer) {
-        clearTimeout(existing.disconnectTimer);
-        existing.disconnectTimer = null;
+      if (byId.disconnectTimer) {
+        clearTimeout(byId.disconnectTimer);
+        byId.disconnectTimer = null;
       }
-      existing.socketId = socketId;
-      existing.connected = true;
-      existing.name = name;
+      byId.socketId = socketId;
+      byId.connected = true;
+      byId.name = name;
       promoteManager(room);
       return {
         ok: true,
-        playerId: existing.id,
+        playerId: byId.id,
         room,
-        state: toPublicState(room, existing.id),
+        state: toPublicState(room, byId.id),
       };
     }
   }
@@ -656,22 +673,22 @@ function matchLocks(
 
 /** Join the best open random-match room, or create one with the seeker as manager. */
 export function findMatch(
-  nameRaw: string,
+  nameRaw: unknown,
   playersRaw: unknown,
   timeRaw: unknown,
   socketId: string,
 ): JoinResult {
-  const name = (typeof nameRaw === "string" ? nameRaw : "").trim().slice(0, 20);
-  if (name.length < 1) {
+  const name = validateName(nameRaw);
+  if (!name) {
     return { ok: false, error: "Please enter a display name." };
   }
   const players = normalizePlayerChoice(playersRaw);
   if (players === null) {
-    return { ok: false, error: "Choose 2 to 8 players, or Any." };
+    return { ok: false, error: "Invalid player count choice." };
   }
   const time = normalizeTimeChoice(timeRaw);
   if (time === null) {
-    return { ok: false, error: "Choose a turn time." };
+    return { ok: false, error: "Invalid time choice." };
   }
 
   let best: { room: Room; locks: number } | null = null;
@@ -803,15 +820,24 @@ export function setTurnLimit(
 }
 
 export function startVsComputer(
-  nameRaw: string,
+  nameRaw: unknown,
   difficulty: unknown,
   turnSeconds: unknown,
   socketId: string,
 ): JoinResult {
-  const name = nameRaw.trim().slice(0, 20);
-  if (name.length < 1) return { ok: false, error: "Please enter a display name." };
+  const name = validateName(nameRaw);
+  if (!name) return { ok: false, error: "Please enter a display name." };
   if (namesMatch(name, "Computer")) {
     return { ok: false, error: "That name is reserved." };
+  }
+  
+  if (!isValidDifficulty(difficulty)) {
+    return { ok: false, error: "Invalid difficulty. Must be easy, medium, or hard." };
+  }
+  
+  const turnError = validateTurnSeconds(turnSeconds);
+  if (turnError || typeof turnSeconds !== "number") {
+    return { ok: false, error: turnError ?? "Turn limit must be a number between 0 and 240." };
   }
 
   let code = "";

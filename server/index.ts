@@ -49,10 +49,27 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const httpServer = createServer(app);
 
+// Allow web origin + native app origins
+const allowedOrigins = [
+  process.env.WEB_ORIGIN || "http://localhost:5173",
+  "capacitor://localhost",
+  "https://localhost",
+  "http://localhost:3000",
+];
+
 const io = new Server(httpServer, {
   cors: {
-    origin: true,
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps or curl)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     methods: ["GET", "POST"],
+    credentials: true,
   },
 });
 
@@ -72,6 +89,18 @@ function splitAck<T>(args: unknown[]): { payload: T; ack?: AckFn } {
     };
   }
   return { payload: args[0] as T };
+}
+
+function safeHandler(eventName: string, handler: (...args: unknown[]) => void) {
+  return (...args: unknown[]) => {
+    try {
+      handler(...args);
+    } catch (error) {
+      console.error(`[${eventName}] Uncaught error:`, error);
+      const { ack } = splitAck(args);
+      ack?.({ ok: false, error: "An unexpected error occurred. Please try again." });
+    }
+  };
 }
 
 function emitStates(
@@ -97,7 +126,7 @@ function publishRoom(roomCode: string, states: Map<string, ReturnType<typeof toP
 io.on("connection", (socket) => {
   const data = socket.data as SocketData;
 
-  socket.on("room:join", (...args: unknown[]) => {
+  socket.on("room:join", safeHandler("room:join", (...args: unknown[]) => {
     const { payload, ack } = splitAck<JoinPayload>(args);
     const result = joinRoom(
       payload?.roomCode ?? "",
@@ -111,7 +140,12 @@ io.on("connection", (socket) => {
       return;
     }
 
-    if (data.roomCode) {
+    // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
+    if (data.roomCode && data.roomCode !== result.room.code && data.playerId) {
+      const leaveResult = leaveRoom(data.roomCode, data.playerId);
+      if (leaveResult.ok && !leaveResult.deleteRoom) {
+        publishRoom(leaveResult.room.code, leaveResult.states);
+      }
       socket.leave(data.roomCode);
     }
 
@@ -127,9 +161,9 @@ io.on("connection", (socket) => {
         result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)]),
       ),
     );
-  });
+  }));
 
-  socket.on("match:find", (...args: unknown[]) => {
+  socket.on("match:find", safeHandler("match:find", (...args: unknown[]) => {
     const { payload, ack } = splitAck<FindMatchPayload>(args);
     const result = findMatch(
       payload?.name ?? "",
@@ -142,7 +176,15 @@ io.on("connection", (socket) => {
       return;
     }
 
-    if (data.roomCode) socket.leave(data.roomCode);
+    // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
+    if (data.roomCode && data.roomCode !== result.room.code && data.playerId) {
+      const leaveResult = leaveRoom(data.roomCode, data.playerId);
+      if (leaveResult.ok && !leaveResult.deleteRoom) {
+        publishRoom(leaveResult.room.code, leaveResult.states);
+      }
+      socket.leave(data.roomCode);
+    }
+
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
@@ -153,9 +195,9 @@ io.on("connection", (socket) => {
       result.room.code,
       new Map(result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)])),
     );
-  });
+  }));
 
-  socket.on("room:leave", (...args: unknown[]) => {
+  socket.on("room:leave", safeHandler("room:leave", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -179,9 +221,9 @@ io.on("connection", (socket) => {
       dropRoomSubscriptions(code);
     }
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("room:kick", (...args: unknown[]) => {
+  socket.on("room:kick", safeHandler("room:kick", (...args: unknown[]) => {
     const { payload, ack } = splitAck<KickPlayerPayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -207,9 +249,9 @@ io.on("connection", (socket) => {
 
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:vsComputer", (...args: unknown[]) => {
+  socket.on("game:vsComputer", safeHandler("game:vsComputer", (...args: unknown[]) => {
     const { payload, ack } = splitAck<VsComputerPayload>(args);
     const result = startVsComputer(
       payload?.name ?? "",
@@ -221,7 +263,16 @@ io.on("connection", (socket) => {
       ack?.({ ok: false, error: result.error });
       return;
     }
-    if (data.roomCode) socket.leave(data.roomCode);
+    
+    // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
+    if (data.roomCode && data.playerId) {
+      const leaveResult = leaveRoom(data.roomCode, data.playerId);
+      if (leaveResult.ok && !leaveResult.deleteRoom) {
+        publishRoom(leaveResult.room.code, leaveResult.states);
+      }
+      socket.leave(data.roomCode);
+    }
+    
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
@@ -230,9 +281,9 @@ io.on("connection", (socket) => {
       result.room.code,
       new Map(result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)])),
     );
-  });
+  }));
 
-  socket.on("game:start", (...args: unknown[]) => {
+  socket.on("game:start", safeHandler("game:start", (...args: unknown[]) => {
     const { payload, ack } = splitAck<StartGamePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -250,9 +301,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:setTurnLimit", (...args: unknown[]) => {
+  socket.on("game:setTurnLimit", safeHandler("game:setTurnLimit", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SetTurnLimitPayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -265,9 +316,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:setCode", (...args: unknown[]) => {
+  socket.on("game:setCode", safeHandler("game:setCode", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SetCodePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -280,9 +331,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:guessLine", (...args: unknown[]) => {
+  socket.on("game:guessLine", safeHandler("game:guessLine", (...args: unknown[]) => {
     const { payload, ack } = splitAck<GuessLinePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -301,9 +352,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:solve", (...args: unknown[]) => {
+  socket.on("game:solve", safeHandler("game:solve", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SolvePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -316,9 +367,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("game:requestRestart", (...args: unknown[]) => {
+  socket.on("game:requestRestart", safeHandler("game:requestRestart", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -331,9 +382,9 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("notes:updateLocked", (...args: unknown[]) => {
+  socket.on("notes:updateLocked", safeHandler("notes:updateLocked", (...args: unknown[]) => {
     const { payload, ack } = splitAck<UpdateLockedBoardPayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -346,16 +397,16 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
   // Personal dismiss is client-side; keep a no-op ack for older clients.
-  socket.on("game:continue", (...args: unknown[]) => {
+  socket.on("game:continue", safeHandler("game:continue", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     ack?.({ ok: true });
-  });
+  }));
 
   // Older clients called game:restart; treat as personal requestRestart.
-  socket.on("game:restart", (...args: unknown[]) => {
+  socket.on("game:restart", safeHandler("game:restart", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -368,14 +419,14 @@ io.on("connection", (socket) => {
     }
     publishRoom(result.room.code, result.states);
     ack?.({ ok: true });
-  });
+  }));
 
-  socket.on("push:key", (...args: unknown[]) => {
+  socket.on("push:key", safeHandler("push:key", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     ack?.({ ok: true, publicKey: getVapidPublicKey() });
-  });
+  }));
 
-  socket.on("push:subscribe", (...args: unknown[]) => {
+  socket.on("push:subscribe", safeHandler("push:subscribe", (...args: unknown[]) => {
     const { payload, ack } = splitAck<{ subscription?: unknown }>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
@@ -387,13 +438,13 @@ io.on("connection", (socket) => {
       return;
     }
     ack?.(saveSubscription(room, data.playerId, payload?.subscription));
-  });
+  }));
 
-  socket.on("push:unsubscribe", (...args: unknown[]) => {
+  socket.on("push:unsubscribe", safeHandler("push:unsubscribe", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (data.playerId) removeSubscription(data.playerId);
     ack?.({ ok: true });
-  });
+  }));
 
   socket.on("disconnect", () => {
     handleDisconnect(

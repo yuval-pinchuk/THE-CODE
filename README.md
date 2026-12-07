@@ -55,3 +55,33 @@ Set these environment variables on the server (e.g. Render → Environment) so k
 Without the keys the server still runs, but it uses temporary keys and logs a warning.
 
 iPhone: turn alerts only work after **Share → Add to Home Screen** and opening the app from the Home Screen (iOS 16.4+).
+
+## Native mobile apps (foundation)
+
+The iOS and Android projects in this repository package the same game UI and
+connect to the same Socket.IO backend as the browser. No remote webview
+navigation is required. Use Node.js 22+ (24 recommended), a current Android
+Studio / Android SDK 36, and macOS with Xcode 26+ for iOS.
+
+1. Run `npm ci`.
+2. Copy `.env.example` to `.env.mobile`, and set both public HTTPS origins:
+   `VITE_GAME_SERVER_URL` (Socket.IO backend) and `VITE_PUBLIC_GAME_URL`
+   (public game entry/invitation link). For a dev/test build they must point
+   to a reachable test environment. Never put credentials in a VITE variable.
+3. Run `npm run mobile:sync` to compile and sync the native bundle, then
+   `npx cap open android` or `npx cap open ios` on the corresponding platform.
+4. Re-run sync after changing the web code; the copied web bundle is generated,
+   not checked in.
+
+The normal `npm run build` and `npm start` remain the web/server deployment
+path. Native projects use a separate build directory. Native sharing,
+clipboard, haptic feedback and foreground session recovery are integrated.
+Browser Web Push remains available on the web; native turn alerts require a
+separate APNs/FCM integration and are not enabled yet. Links share a public
+browser URL and room code; verified Universal Links / Android App Links are
+a follow-up.
+
+The current app name and package identifier are provisional. Platform
+templates include placeholder icons and launch screens; do not ship them.
+Use [mobile release checklist](docs/mobile-release.md) before signing or
+submitting any release.

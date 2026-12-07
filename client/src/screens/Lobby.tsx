@@ -1,4 +1,7 @@
 import { FormEvent, useMemo, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Clipboard } from "@capacitor/clipboard";
+import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
 import { roomInviteUrl } from "../roomUrl";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
@@ -61,7 +64,11 @@ export default function Lobby({
   async function copyInvite() {
     if (!inviteUrl) return;
     try {
-      await navigator.clipboard.writeText(inviteUrl);
+      if (Capacitor.isNativePlatform()) {
+        await Clipboard.write({ string: inviteUrl });
+      } else {
+        await navigator.clipboard.writeText(inviteUrl);
+      }
       setShareStatus("Link copied");
     } catch {
       setShareStatus("Couldn’t copy — select the link instead");
@@ -71,6 +78,19 @@ export default function Lobby({
 
   async function shareInvite() {
     if (!inviteUrl || !state) return;
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Share.share({
+          title: "PIN CODE",
+          text: `Join my PIN CODE room ${state.code}`,
+          url: inviteUrl,
+        });
+        return;
+      } catch {
+        setShareStatus("Couldn’t share — use Copy link instead");
+        return;
+      }
+    }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
@@ -228,7 +248,7 @@ export default function Lobby({
     me?.isManager &&
     connectedCount >= neededToStart &&
     state.phase === "lobby";
-  const canShare = typeof navigator.share === "function";
+  const canShare = Capacitor.isNativePlatform() || typeof navigator.share === "function";
   const capacity = target ?? MAX_PLAYERS;
   const roomFull = state.players.length >= capacity;
   const waitingForPlayers = connectedCount < neededToStart;

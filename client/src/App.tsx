@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as NativeApp } from "@capacitor/app";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import type {
   Axis,
   Difficulty,
@@ -187,7 +190,18 @@ export default function App() {
     window.addEventListener("pageshow", resumeSession);
     window.addEventListener("focus", resumeSession);
 
+    const nativeListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) {
+            ensureConnected();
+            void rejoinFromStorage();
+          }
+        })
+      : null;
+
     return () => {
+      void nativeListener?.then((listener) => listener.remove()).catch(() => {});
+
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
       window.removeEventListener("pageshow", resumeSession);
@@ -322,6 +336,9 @@ export default function App() {
     const res = await guessLine({ axis, index, values });
     setBusy(false);
     if (!res.ok) setError(res.error);
+    if (res.ok && Capacitor.isNativePlatform()) {
+      void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    }
     return res.ok;
   }
 

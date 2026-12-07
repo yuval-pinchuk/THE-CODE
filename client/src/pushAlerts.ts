@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { getPushKey, removePushSubscription, savePushSubscription } from "./socket";
 
 const FLAG_KEY = "ofiny_turn_alerts";
@@ -21,10 +22,11 @@ function isStandalone(): boolean {
 }
 
 export function alertsSupported(): boolean {
-  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  return !Capacitor.isNativePlatform() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
 export function alertsStatus(): AlertsStatus {
+  if (Capacitor.isNativePlatform()) return "unsupported";
   if (!alertsSupported()) {
     // iOS only exposes web push to sites added to the Home Screen.
     return isIos() && !isStandalone() ? "ios-needs-home-screen" : "unsupported";

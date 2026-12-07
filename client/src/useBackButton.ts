@@ -1,43 +1,25 @@
 import { useEffect } from "react";
-import { Capacitor, registerPlugin } from "@capacitor/core";
-
-interface BackButtonPlugin {
-  addListener(
-    eventName: "backButton",
-    listenerFunc: () => void,
-  ): Promise<{ remove: () => void }>;
-  confirmExit(options: { message: string }): Promise<void>;
-  exitApp(): Promise<void>;
-}
-
-const BackButton = Capacitor.isNativePlatform()
-  ? registerPlugin<BackButtonPlugin>("BackButton")
-  : null;
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 
 export function useBackButton(handler: () => void | boolean) {
   useEffect(() => {
-    if (!BackButton) return;
+    if (!Capacitor.isNativePlatform()) return;
 
-    let listener: { remove: () => void } | null = null;
-
-    BackButton.addListener("backButton", () => {
+    const listener = App.addListener("backButton", () => {
       const result = handler();
       if (result === false) {
-        void BackButton.exitApp();
+        void App.exitApp();
       }
-    }).then((l) => {
-      listener = l;
     });
 
     return () => {
-      listener?.remove();
+      void listener.then((l) => l.remove());
     };
   }, [handler]);
 }
 
-export async function confirmExitApp(message?: string): Promise<void> {
-  if (!BackButton) return;
-  await BackButton.confirmExit({
-    message: message || "Are you sure you want to exit?",
-  });
+export function confirmExitApp(message: string): boolean {
+  if (!Capacitor.isNativePlatform()) return false;
+  return window.confirm(message);
 }

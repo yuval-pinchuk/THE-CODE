@@ -45,7 +45,7 @@ jobs:
       - name: Bundle and sync Android
         run: npm run mobile:sync:android
       - name: Set up signing (if secrets present)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         working-directory: android
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore

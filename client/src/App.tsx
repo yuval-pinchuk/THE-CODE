@@ -399,10 +399,10 @@ export default function App() {
     }
 
     if (state && phase === "playing" && !me?.wantsRestart) {
-      void confirmExitApp(
+      const shouldExit = confirmExitApp(
         "You're in an active game. Are you sure you want to leave the app?",
       );
-      return true;
+      return !shouldExit;
     }
 
     if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {

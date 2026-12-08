@@ -5,3 +5,9 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Android upload keys and local signing passwords.
+*.jks
+*.keystore
+keystore.properties
+android-smoke-artifacts/

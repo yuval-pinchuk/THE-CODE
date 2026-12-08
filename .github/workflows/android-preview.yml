@@ -21,9 +21,10 @@ jobs:
       # This does not deploy or send test traffic to the endpoint.
       VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
       VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
-      # Version derived from run number for reproducible increments
-      ANDROID_VERSION_CODE: ${{ github.run_number }}
-      ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
+      # Not a Play upload. versionCode stays 1 so it cannot collide with or
+      # decrease the release workflow's versionCode.
+      ANDROID_VERSION_CODE: "1"
+      ANDROID_VERSION_NAME: "1.0.0"
     steps:
       - uses: actions/checkout@v4
         with:

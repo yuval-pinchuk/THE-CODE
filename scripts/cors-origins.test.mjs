@@ -84,6 +84,15 @@ test("production allows the Capacitor https origin and rejects localhost", async
   });
 });
 
+test("an http Capacitor scheme does not replace the production WebView origin", async () => {
+  await withServer({ CAPACITOR_ANDROID_SCHEME: "http" }, async (url) => {
+    const native = await connect(url, "https://localhost");
+    native.disconnect();
+    await assert.rejects(connect(url, "http://localhost"));
+    await assert.rejects(connect(url, "http://localhost:5173"));
+  });
+});
+
 test("ALLOW_LOCALHOST_ORIGINS admits localhost for debug and smoke only", async () => {
   await withServer({ ALLOW_LOCALHOST_ORIGINS: "1" }, async (url) => {
     for (const origin of ["http://localhost", "http://localhost:5173", "http://localhost:3000", "https://localhost"]) {

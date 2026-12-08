@@ -1,19 +1,14 @@
 /* ES5 on purpose. Vite's module target is Chrome 87 (ESBUILD_MODULES_TARGET).
-   This file must run on older Android System WebView builds, before the bundle. */
+   Keep this a classic blocking script. Vite moves the module entry into
+   <head>, but that script is deferred, so this file still runs first and
+   boot.ts can see the flag. */
 (function () {
   var MIN_CHROME = 87;
   var PLAY_URL = "https://play.google.com/store/apps/details?id=com.google.android.webview";
   var match = /Chrome\/(\d+)/.exec(navigator.userAgent || "");
   var major = match ? parseInt(match[1], 10) : 0;
   if (!major || major >= MIN_CHROME) return;
-
-  var scripts = document.getElementsByTagName("script");
-  var i;
-  for (i = scripts.length - 1; i >= 0; i--) {
-    if (scripts[i].getAttribute("type") === "module" && scripts[i].parentNode) {
-      scripts[i].parentNode.removeChild(scripts[i]);
-    }
-  }
+  window.__PIN_WEBVIEW_BLOCKED = true;
 
   function show() {
     var root = document.getElementById("root");
@@ -44,6 +39,6 @@
     root.appendChild(panel);
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show);
-  else show();
+  if (document.getElementById("root")) show();
+  else document.addEventListener("DOMContentLoaded", show);
 })();

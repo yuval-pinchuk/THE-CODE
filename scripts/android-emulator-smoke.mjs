@@ -566,16 +566,15 @@ async function run() {
   await shot("08-in-game-back-confirm");
 
   await launch();
-  const restored = await waitForAny(["Enter a room", "Leave room"], 30000);
-  if (!restored.includes("Enter a room")) {
-    await clickButtonExpectingDialog("Leave room");
-    const leaveRestored = await waitForDialog("Leave this game?");
-    await tapLabeled(leaveRestored, "OK");
-    await waitDialogGone();
-    await connectCdp();
-    await waitForText("Enter a room");
-  }
-  if (!(await resumed())) throw new Error("Leaving the resumed game exited the app");
+  await waitForText("Leave room", 30000);
+  await shot("09-restored");
+  await clickButtonExpectingDialog("Leave room");
+  const leaveRestored = await waitForDialog("Leave this game?");
+  await tapLabeled(leaveRestored, "OK");
+  await waitDialogGone();
+  await connectCdp();
+  await waitForText("Enter a room");
+  if (!(await resumed())) throw new Error("Leaving the restored game exited the app");
   await shot("09-home");
   await pressBack();
   await waitUntilBackground("Home Back");
@@ -594,7 +593,7 @@ async function run() {
   if (!/Connection lost|Reconnecting|Unable to reach server/.test(offline)) {
     throw new Error(`Offline banner missing. Screen: ${offline.slice(0, 400)}`);
   }
-  if (!offline.includes("Enter a room") && !offline.includes("PIN")) {
+  if (!offline.includes("Enter a room")) {
     throw new Error("Offline launch did not render the home screen");
   }
   await delay(3000);

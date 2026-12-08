@@ -2,7 +2,7 @@
 
 The signed App Bundle pipeline needs to be usable before **15 December 2026**. The Play closed-testing track itself is targeted by **31 December 2026**. Nothing in this repository uploads to Play, creates a developer account, or spends money.
 
-`applicationId` is **`com.yuvalpinchuk.thecode`**. It is final and cannot be changed after the first upload. `targetSdk` is **36**, which is what Play requires for new apps as of 31 August 2026 (and it also meets the older API 35 floor). `versionCode` defaults to the GitHub Actions run number. `versionName` is the tag without a leading `v`, or `1.0.<run number>` on a manual run.
+`applicationId` is **`com.yuvalpinchuk.thecode`**. It is final and cannot be changed after the first upload. `targetSdk` is **36**, which is what Play requires for new apps as of 31 August 2026 (and it also meets the older API 35 floor). `versionCode` is this release workflow's run number, or the manual input. A re-run keeps that number. The preview workflow pins `versionCode` 1 and is not a Play upload, so the two workflows do not share or decrease version codes. `versionName` is the tag without a leading `v`, or `1.0.<run number>` on a manual run.
 
 ## Create the upload keystore
 

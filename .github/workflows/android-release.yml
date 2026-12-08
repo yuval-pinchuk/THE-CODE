@@ -17,6 +17,7 @@ on:
   pull_request:
     branches:
       - mobile/store-foundation
+      - fix/qa-release-blockers
 
 permissions:
   contents: read
@@ -163,26 +164,27 @@ jobs:
             exit 1
           fi
           echo "AAB: ${files[0]}"
-          # jarsigner exits 0 for both "jar verified" and "jar is unsigned".
-          verify_out="$(jarsigner -verify "${files[0]}" 2>&1 || true)"
-          printf '%s\n' "$verify_out" | head -n 20
-          if printf '%s\n' "$verify_out" | grep -q "jar is unsigned"; then
-            echo "jarsigner: not signed"
-            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-              echo "::error::Signing secrets were set but the AAB is unsigned"
-              exit 1
-            fi
-            echo "::warning title=Unsigned AAB::The uploaded artifact is an unsigned release bundle. It cannot be sent to the Play closed testing track."
-          elif printf '%s\n' "$verify_out" | grep -q "jar verified"; then
-            echo "jarsigner: signature present"
-            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
-              echo "::error::AAB is signed but the signing secrets were not used"
-              exit 1
-            fi
-          else
-            echo "::error::Could not tell whether the AAB is signed"
-            exit 1
-          fi
+          # A signature block is a META-INF/*.SF, RSA, DSA, or EC entry.
+          # jarsigner -verify exits 0 for an unsigned bundle, and a pipe under
+          # pipefail gets SIGPIPE when the bundle is signed.
+          entries="$(unzip -Z1 "${files[0]}")"
+          case "$entries" in
+            *META-INF/*.SF*|*META-INF/*.RSA*|*META-INF/*.DSA*|*META-INF/*.EC*)
+              echo "signature block present"
+              if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+                echo "::error::AAB is signed but the signing secrets were not used"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "no signature block"
+              if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+                echo "::error::Signing secrets were set but the AAB is unsigned"
+                exit 1
+              fi
+              echo "::warning title=Unsigned AAB::The uploaded artifact is an unsigned release bundle. It cannot be sent to the Play closed testing track."
+              ;;
+          esac
           out="android/app/build/outputs/bundle/release"
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             echo "SIGNED with the upload key from GitHub Actions secrets. Upload this AAB manually in Play Console. This workflow does not upload to Play." > "$out/SIGNING.txt"
@@ -204,6 +206,8 @@ jobs:
 
   emulator-smoke:
     name: Emulator smoke (${{ matrix.label }})
+    # A tag push builds the AAB only. Emulator runs stay on pull requests and manual runs.
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:

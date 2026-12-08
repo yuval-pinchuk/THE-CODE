@@ -1,0 +1,87 @@
+import { useEffect, useRef } from "react";
+
+/**
+ * Paint order for hardware Back. Higher priority runs first.
+ * Sheets share a z-index, so later siblings in Game get a higher number.
+ * Wrong-solve (z-index 30) and the celebration (z-index 40) sit above them.
+ */
+export const BackPriority = {
+  screen: 10,
+  solve: 20,
+  coinMarks: 21,
+  guessResult: 22,
+  assignment: 23,
+  assignmentPeek: 24,
+  wrongSolve: 30,
+  celebration: 40,
+} as const;
+
+type BackEntry = {
+  id: number;
+  priority: number;
+  handler: () => void;
+};
+
+let nextId = 1;
+const stack: BackEntry[] = [];
+
+export function pushBackHandler(handler: () => void, priority: number): () => void {
+  const entry: BackEntry = { id: nextId++, priority, handler };
+  stack.push(entry);
+  return () => {
+    const index = stack.indexOf(entry);
+    if (index !== -1) stack.splice(index, 1);
+  };
+}
+
+function topBackHandler(): BackEntry | undefined {
+  let best: BackEntry | undefined;
+  for (const entry of stack) {
+    if (
+      !best ||
+      entry.priority > best.priority ||
+      (entry.priority === best.priority && entry.id > best.id)
+    ) {
+      best = entry;
+    }
+  }
+  return best;
+}
+
+/** Run the top-most handler. Returns true when one ran. */
+export function consumeBack(): boolean {
+  const top = topBackHandler();
+  if (!top) return false;
+  top.handler();
+  return true;
+}
+
+export function resetBackStack(): void {
+  stack.length = 0;
+}
+
+/**
+ * Native Back: close the top overlay, otherwise ask the screen handler.
+ * The screen handler returns false to exit the app. Any other result keeps it open.
+ * Web builds never call this; `useBackButton` skips the listener off-device.
+ */
+export function runNativeBack(
+  screenHandler: () => void | boolean,
+  exitApp: () => void,
+): void {
+  if (consumeBack()) return;
+  if (screenHandler() === false) exitApp();
+}
+
+/** Register `handler` while `enabled`. Latest handler wins ties at the same priority. */
+export function useBackHandler(handler: () => void, enabled: boolean, priority: number) {
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+
+  useEffect(() => {
+    if (!enabled) return;
+    return pushBackHandler(() => {
+      handlerRef.current();
+    }, priority);
+  }, [enabled, priority]);
+}

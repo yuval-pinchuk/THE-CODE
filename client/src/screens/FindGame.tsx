@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { PlayerChoice, TimeChoice } from "@shared/types";
 import { MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS, TIME_CHOICES } from "@shared/types";
 
@@ -22,6 +23,7 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
   const [name, setName] = useState(initialName);
   const [players, setPlayers] = useState<PlayerChoice>("any");
   const [timeChoice, setTimeChoice] = useState<TimeChoice>("any");
+  useBackHandler(onBack, true, BackPriority.screen);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

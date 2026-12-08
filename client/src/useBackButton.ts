@@ -1,16 +1,16 @@
 import { useEffect } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { runNativeBack } from "./backStack";
 
 export function useBackButton(handler: () => void | boolean) {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     const listener = App.addListener("backButton", () => {
-      const result = handler();
-      if (result === false) {
+      runNativeBack(handler, () => {
         void App.exitApp();
-      }
+      });
     });
 
     return () => {

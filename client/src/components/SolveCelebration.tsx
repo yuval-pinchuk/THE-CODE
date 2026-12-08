@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { CelebrationState } from "@shared/types";
 
 type Props = {
@@ -80,6 +81,8 @@ export default function SolveCelebration({
     if (!canvas) return;
     return burstConfetti(canvas);
   }, [celebration.id]);
+
+  useBackHandler(onContinue, true, BackPriority.celebration);
 
   return (
     <div className="modal-backdrop celebration-backdrop" role="dialog" aria-modal="true">

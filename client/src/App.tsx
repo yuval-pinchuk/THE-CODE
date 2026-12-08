@@ -8,6 +8,7 @@ import type {
   Difficulty,
   Grid,
   LineValues,
+  PendingPlayer,
   PlayerChoice,
   PublicRoomState,
   TimeChoice,
@@ -23,22 +24,29 @@ import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import {
+  approvePending,
+  denyPending,
   ensureConnected,
   findMatch,
   guessLine,
   joinRoom,
   kickPlayer,
   leaveRoom,
+  onApproved,
   onConnect,
+  onJoinDenied,
   onKicked,
+  onPending,
   onRoomState,
   onSessionReplaced,
   requestRestart,
   setCode,
+  setRoomLocked,
   solveCode,
   startGame,
   startVsComputer,
   setTurnLimit,
+  type Ack,
 } from "./socket";
 
 const PLAYER_KEY = "ofiny_player_id";
@@ -67,6 +75,8 @@ export default function App() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingJoins, setPendingJoins] = useState<PendingPlayer[]>([]);
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
@@ -94,7 +104,20 @@ export default function App() {
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
+        setPendingJoins([]);
+        setAwaitingApproval(false);
         setError("The manager removed you from the room.");
+      }),
+    [],
+  );
+
+  useEffect(() => onPending((payload) => setPendingJoins(payload.pending)), []);
+
+  useEffect(
+    () =>
+      onJoinDenied(() => {
+        setAwaitingApproval(false);
+        setError("המנהל דחה את הבקשה להצטרף.");
       }),
     [],
   );
@@ -238,6 +261,30 @@ export default function App() {
     setLinkRoomCode(null);
   }
 
+  function applyJoin(res: Ack, name: string, fallbackCode: string) {
+    if (!res.ok) {
+      setAwaitingApproval(false);
+      if (res.errorCode === "ROOM_LOCKED") {
+        setError("החדר נעול. רק מי שכבר בחדר יכול לחזור.");
+        return;
+      }
+      if (res.errorCode === "INVALID_SESSION") {
+        localStorage.removeItem(ROOM_KEY);
+        localStorage.removeItem(SESSION_KEY);
+      }
+      setError(res.error);
+      return;
+    }
+    if (res.pending) {
+      setAwaitingApproval(true);
+      setState(null);
+      setError(null);
+      return;
+    }
+    setAwaitingApproval(false);
+    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? fallbackCode, name, res.state);
+  }
+
   async function handleJoin(name: string, roomCode: string) {
     replacedRef.current = false;
     setBusy(true);
@@ -250,15 +297,7 @@ export default function App() {
         : undefined,
     });
     setBusy(false);
-    if (!res.ok) {
-      if (res.errorCode === "INVALID_SESSION") {
-        localStorage.removeItem(ROOM_KEY);
-        localStorage.removeItem(SESSION_KEY);
-      }
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
+    applyJoin(res, name, roomCode);
   }
 
   function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
@@ -277,8 +316,39 @@ export default function App() {
     void syncAlerts();
   }
 
+  useEffect(
+    () =>
+      onApproved((payload) => {
+        setAwaitingApproval(false);
+        const name =
+          payload.state.players.find((player) => player.id === payload.playerId)?.name ??
+          localStorage.getItem(NAME_KEY) ??
+          "";
+        rememberSession(payload.playerId, payload.sessionToken, payload.state.code, name, payload.state);
+      }),
+    [],
+  );
+
   async function handleSetTurnLimit(turnSeconds: number) {
     const res = await setTurnLimit(turnSeconds);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleSetLocked(locked: boolean) {
+    setError(null);
+    const res = await setRoomLocked(locked);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleApprove(pendingId: string) {
+    setError(null);
+    const res = await approvePending(pendingId);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleDeny(pendingId: string) {
+    setError(null);
+    const res = await denyPending(pendingId);
     if (!res.ok) setError(res.error);
   }
 
@@ -302,11 +372,7 @@ export default function App() {
     setError(null);
     const res = await startVsComputer({ name, difficulty, turnSeconds });
     setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
+    applyJoin(res, name, res.ok ? res.state?.code ?? "" : "");
   }
 
   async function handleFindMatch(name: string, players: PlayerChoice, timeChoice: TimeChoice) {
@@ -314,11 +380,7 @@ export default function App() {
     setError(null);
     const res = await findMatch({ name, players, timeChoice });
     setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
+    applyJoin(res, name, res.ok ? res.state?.code ?? "" : "");
   }
 
   async function handleStartVsRound(difficulty: Difficulty, turnSeconds: number) {
@@ -384,6 +446,8 @@ export default function App() {
     setLinkRoomCode(null);
     setBusy(false);
     setState(null);
+    setPendingJoins([]);
+    setAwaitingApproval(false);
     leavingRef.current = false;
   }
 
@@ -478,6 +542,12 @@ export default function App() {
           onFindMatch={handleFindMatch}
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
+          pending={pendingJoins}
+          awaitingApproval={awaitingApproval}
+          onSetLocked={handleSetLocked}
+          onApprove={handleApprove}
+          onDeny={handleDeny}
+          onCancelWait={() => setAwaitingApproval(false)}
         />
       ) : null}
 

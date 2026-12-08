@@ -101,6 +101,35 @@ export interface PublicRoomState {
   matchmade: boolean;
   /** Players needed before the manager can start; null when undecided or not matchmade. */
   targetPlayers: number | null;
+  /** When true, a join without a valid session token is rejected. */
+  locked: boolean;
+  /** After a kick, tokenless joins wait for the manager instead of taking a seat. */
+  approvalRequired: boolean;
+}
+
+/** A tokenless join waiting for the manager. No session secret is included. */
+export interface PendingPlayer {
+  id: string;
+  name: string;
+}
+
+export interface PendingListPayload {
+  roomCode: string;
+  pending: PendingPlayer[];
+}
+
+export interface SetLockedPayload {
+  locked: boolean;
+}
+
+export interface PendingDecisionPayload {
+  pendingId: string;
+}
+
+export interface ApprovedJoinPayload {
+  playerId: string;
+  sessionToken: string;
+  state: PublicRoomState;
 }
 
 export interface JoinPayload {

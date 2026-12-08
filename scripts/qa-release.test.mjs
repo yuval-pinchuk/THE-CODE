@@ -253,6 +253,39 @@ test("kick holds a new name for approval and never broadcasts session tokens", a
   }
 });
 
+test("cancelled or disconnected pending join is not seated", async () => {
+  const manager = await connect();
+  const guest = await connect();
+  const mgr = await join(manager, "7303", "Manager");
+  const g = await join(guest, "7303", "Guest");
+  assert.equal((await emit(manager, "room:kick", { playerId: g.playerId })).ok, true);
+
+  const stranger = await connect();
+  const waiting = event(manager, "room:pending", (payload) => payload.pending.some((entry) => entry.name === "Newbie"));
+  const request = await emit(stranger, "room:join", { roomCode: "7303", name: "Newbie" });
+  assert.equal(request.pending, true);
+  await waiting;
+  const cleared = event(manager, "room:pending", (payload) => !payload.pending.some((entry) => entry.name === "Newbie"));
+  assert.equal((await emit(stranger, "room:cancelPending", null)).ok, true);
+  await cleared;
+  assert.equal((await emit(stranger, "room:cancelPending", {})).ok, true);
+  assert.equal((await emit(manager, "room:approve", { pendingId: request.pendingId })).ok, false);
+  const afterCancel = await join(manager, "7303", "Manager", { sessionToken: mgr.sessionToken });
+  assert.equal(afterCancel.state.players.some((player) => player.name === "Newbie"), false);
+
+  const again = event(manager, "room:pending", (payload) => payload.pending.some((entry) => entry.name === "Returner"));
+  const second = await emit(stranger, "room:join", { roomCode: "7303", name: "Returner" });
+  assert.equal(second.pending, true);
+  await again;
+  const dropped = event(manager, "room:pending", (payload) => !payload.pending.some((entry) => entry.name === "Returner"));
+  stranger.disconnect();
+  await dropped;
+  assert.equal((await emit(manager, "room:approve", { pendingId: second.pendingId })).ok, false);
+  const afterDrop = await join(manager, "7303", "Manager", { sessionToken: mgr.sessionToken });
+  assert.equal(afterDrop.state.players.some((player) => player.name === "Returner"), false);
+  assert.equal((await fetch(url + "/health")).ok, true);
+});
+
 test("locked room rejects a tokenless join and still accepts a valid session", async () => {
   const manager = await connect();
   const guest = await connect();

@@ -354,6 +354,12 @@ io.on("connection", (socket) => {
     ack?.({ ok: true });
   }));
 
+  socket.on("room:cancelPending", safeHandler("room:cancelPending", (...args: unknown[]) => {
+    const { ack } = splitAck(args);
+    notifyRooms(clearPendingForSocket(socket.id));
+    ack?.({ ok: true });
+  }));
+
   socket.on("room:deny", safeHandler("room:deny", (...args: unknown[]) => {
     const { payload, ack } = splitAck<unknown>(args);
     if (!data.roomCode || !data.playerId) {

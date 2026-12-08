@@ -126,6 +126,10 @@ export function denyPending(pendingId: string) {
   return emitAck("room:deny", { pendingId });
 }
 
+export function cancelPendingJoin() {
+  return emitAck("room:cancelPending", {});
+}
+
 export function onKicked(handler: () => void) {
   socket.on("room:kicked", handler);
   return () => {

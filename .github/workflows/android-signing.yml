@@ -1,0 +1,90 @@
+name: Android signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Optional Play versionName
+        type: string
+        required: false
+      version_code:
+        description: Optional Play versionCode (use a value above the last uploaded version)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/mobile/store-foundation'
+    uses: ./.github/workflows/android-release.yml
+    with:
+      version_name: ${{ inputs.version_name }}
+      version_code: ${{ inputs.version_code }}
+      skip_emulator: true
+
+  sign:
+    if: github.ref == 'refs/heads/mobile/store-foundation'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Configure required reviewer and selected branch protection in GitHub first.
+    environment: android-signing
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-unsigned-aab
+          path: unsigned-aab
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Do not check out the repo or run project scripts on the signing runner.
+      - name: Sign and verify AAB
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.RELEASE_PKCS12_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_PKCS12_PASSWORD }}
+          ANDROID_KEY_ALIAS: upload
+          ANDROID_KEY_PASSWORD: ${{ secrets.RELEASE_PKCS12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set both RELEASE_PKCS12_BASE64 and RELEASE_PKCS12_PASSWORD in the android-signing environment"
+              exit 1
+            fi
+          done
+
+          shopt -s nullglob
+          files=(unsigned-aab/*.aab)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one unsigned AAB"
+            exit 1
+          fi
+          entries="$(unzip -Z1 "${files[0]}")"
+          if grep -Eiq '^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)$' <<< "$entries"; then
+            echo "::error::Refusing to sign an already-signed AAB"
+            exit 1
+          fi
+
+          temp_dir="$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")"
+          trap 'rm -rf -- "$temp_dir"' EXIT
+          keystore="$temp_dir/upload.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$keystore"
+
+          jarsigner -keystore "$keystore" -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+            -signedjar "$temp_dir/app-release.aab" "${files[0]}" "$ANDROID_KEY_ALIAS"
+          jarsigner -verify -strict -keystore "$keystore" -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD "$temp_dir/app-release.aab" "$ANDROID_KEY_ALIAS"
+          mkdir -p signed-aab
+          mv "$temp_dir/app-release.aab" signed-aab/app-release.aab
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-signed-aab
+          path: signed-aab/app-release.aab
+          if-no-files-found: error
+          retention-days: 7

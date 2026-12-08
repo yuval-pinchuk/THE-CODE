@@ -4,16 +4,25 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Optional versionName (tag without v, or 1.0.<run number>)"
+        description: "Optional versionName (defaults to 1.0.<run number>)"
         required: false
         type: string
       version_code:
         description: "Optional versionCode (default: this workflow's run number)"
         required: false
         type: string
-  push:
-    tags:
-      - "*"
+  workflow_call:
+    inputs:
+      version_name:
+        required: false
+        type: string
+      version_code:
+        required: false
+        type: string
+      skip_emulator:
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches:
       - mobile/store-foundation
@@ -65,8 +74,6 @@ jobs:
           fi
           if [ -n "$VERSION_NAME_INPUT" ]; then
             name="$VERSION_NAME_INPUT"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            name="${GITHUB_REF_NAME#v}"
           else
             name="1.0.${GITHUB_RUN_NUMBER}"
           fi
@@ -107,97 +114,29 @@ jobs:
             exit 1
           fi
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
-      - name: Prepare release signing
-        id: signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          missing=0
-          present=0
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              missing=$((missing + 1))
-            else
-              present=$((present + 1))
-            fi
-          done
-          if [ "$present" -eq 0 ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Unsigned AAB::Signing secrets are missing. The release bundle is unsigned and cannot be uploaded to Google Play."
-            echo "UNSIGNED. Signing secrets are not set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). The AAB cannot be uploaded to Google Play. This workflow never uploads."
-            exit 0
-          fi
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Set all four Android signing secrets, or none of them. A partial set is not used."
-            exit 1
-          fi
-          keystore="$RUNNER_TEMP/upload-keystore.jks"
-          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \n\r' | base64 -d > "$keystore"; then
-            echo "::error::Could not decode ANDROID_KEYSTORE_BASE64"
-            exit 1
-          fi
-          if ! keytool -list -keystore "$keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
-            echo "::error::Keystore does not contain ANDROID_KEY_ALIAS, or the store password was rejected"
-            exit 1
-          fi
-          echo "ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
-          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-          echo "SIGNED. The upload key from GitHub Actions secrets will be used. Upload the AAB manually in Play Console. This workflow does not upload."
-      - name: Build release AAB
+      - name: Build unsigned AAB
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease
-      - name: Record whether the AAB is signed
+      - name: Verify unsigned AAB
+        shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
           files=(android/app/build/outputs/bundle/release/*.aab)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "::error::bundleRelease did not produce an AAB"
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one unsigned AAB"
             exit 1
           fi
-          echo "AAB: ${files[0]}"
-          # A signature block is a META-INF/*.SF, RSA, DSA, or EC entry.
-          # jarsigner -verify exits 0 for an unsigned bundle, and a pipe under
-          # pipefail gets SIGPIPE when the bundle is signed.
           entries="$(unzip -Z1 "${files[0]}")"
-          case "$entries" in
-            *META-INF/*.SF*|*META-INF/*.RSA*|*META-INF/*.DSA*|*META-INF/*.EC*)
-              echo "signature block present"
-              if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
-                echo "::error::AAB is signed but the signing secrets were not used"
-                exit 1
-              fi
-              ;;
-            *)
-              echo "no signature block"
-              if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-                echo "::error::Signing secrets were set but the AAB is unsigned"
-                exit 1
-              fi
-              echo "::warning title=Unsigned AAB::The uploaded artifact is an unsigned release bundle. It cannot be sent to the Play closed testing track."
-              ;;
-          esac
-          out="android/app/build/outputs/bundle/release"
-          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            echo "SIGNED with the upload key from GitHub Actions secrets. Upload this AAB manually in Play Console. This workflow does not upload to Play." > "$out/SIGNING.txt"
-          else
-            echo "UNSIGNED. Signing secrets are not set, so this AAB cannot be uploaded to Google Play. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD, then re-run. This workflow does not upload to Play." > "$out/SIGNING.txt"
+          if grep -Ei '^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)$' <<< "$entries"; then
+            echo "::error::The build job must produce an unsigned AAB"
+            exit 1
           fi
-          echo "### Android release AAB" >> "$GITHUB_STEP_SUMMARY"
-          echo "versionName=${ANDROID_VERSION_NAME} versionCode=${ANDROID_VERSION_CODE}" >> "$GITHUB_STEP_SUMMARY"
-          cat "$out/SIGNING.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo "UNSIGNED. This artifact is not for upload to Google Play." > android/app/build/outputs/bundle/release/SIGNING.txt
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:
-          name: android-release-aab
+          name: android-unsigned-aab
           path: |
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/bundle/release/SIGNING.txt
@@ -206,8 +145,8 @@ jobs:
 
   emulator-smoke:
     name: Emulator smoke (${{ matrix.label }})
-    # A tag push builds the AAB only. Emulator runs stay on pull requests and manual runs.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    # The manual signing workflow builds without rerunning the emulator matrix.
+    if: inputs.skip_emulator != true
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:

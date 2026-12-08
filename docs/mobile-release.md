@@ -121,3 +121,18 @@ Official references (recheck before release):
 - https://capacitorjs.com/docs/v8/android/setting-target-sdk
 - https://support.google.com/googleplay/android-developer/answer/11926878
 - https://support.google.com/googleplay/android-developer/answer/14151465
+
+### QA follow-up: session protocol and deployment origins
+- The server issues a room-scoped 256-bit session token in the join/match/bot
+  acknowledgement only. Public player IDs remain necessary for gameplay UI,
+  but are not credentials. Rejoin uses the token and revokes the old socket's
+  room access. Old ID-only saved sessions cannot be restored safely; players
+  must explicitly join again. Update mobile clients and server together.
+- Kick invalidates the removed seat's token; unauthenticated clients can still
+  create a new identity/name. This is not a durable account-level ban.
+- Render blueprint sets WEB_ORIGIN; RENDER_EXTERNAL_URL is a fallback. Verify
+  the actual production environment before deployment; no configuration change
+  was made to the live service.
+- Run `npm test` after installing dependencies. Tests start an isolated local
+  server, never the production backend. Device UI and release signing still
+  require independent QA.

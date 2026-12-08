@@ -2,7 +2,7 @@ name: Android preview
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, mobile/store-foundation]
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,7 @@ jobs:
         run: |
           npm run typecheck
           npm run build
+          npm run test:qa
       - name: Bundle and sync Android
         run: npm run mobile:sync:android
       - name: Build and test Android

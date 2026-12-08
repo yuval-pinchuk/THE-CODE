@@ -780,10 +780,10 @@ button {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: calc(1rem + env(safe-area-inset-right, 0px))
+  padding: calc(1rem + env(safe-area-inset-top, 0px))
+    calc(1rem + env(safe-area-inset-right, 0px))
     calc(1rem + env(safe-area-inset-bottom, 0px))
     calc(1rem + env(safe-area-inset-left, 0px));
-  padding-top: 1rem;
   z-index: 20;
   animation: fade-in 0.2s ease;
 }
@@ -797,7 +797,6 @@ button {
   animation: slide-up 0.25s ease;
   max-height: 90dvh;
   overflow: auto;
-  margin-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .guess-result-modal {

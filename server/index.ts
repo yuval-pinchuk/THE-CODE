@@ -49,28 +49,34 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const httpServer = createServer(app);
 
-// Allow web origin + native app origins
-const allowedOrigins = [
-  process.env.WEB_ORIGIN || "http://localhost:5173",
+// Explicit deployment origin plus Capacitor's bundled WebView origins.
+const allowedOrigins = new Set([
+  process.env.WEB_ORIGIN,
+  process.env.RENDER_EXTERNAL_URL,
   "capacitor://localhost",
   "https://localhost",
-  "http://localhost:3000",
-];
+  ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://localhost:3000"]),
+].filter(Boolean));
+
+if (process.env.NODE_ENV === "production" && !process.env.WEB_ORIGIN && !process.env.RENDER_EXTERNAL_URL) {
+  console.warn("Production web origin missing: set WEB_ORIGIN or RENDER_EXTERNAL_URL.");
+}
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  return !origin || allowedOrigins.has(origin);
+}
 
 const io = new Server(httpServer, {
   cors: {
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps or curl)
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS"));
-      }
+      if (isAllowedOrigin(origin)) callback(null, true);
+      else callback(new Error("Not allowed by CORS"));
     },
     methods: ["GET", "POST"],
     credentials: true,
   },
+  // CORS alone does not constrain WebSocket handshakes.
+  allowRequest: (req, callback) => callback(null, isAllowedOrigin(req.headers.origin)),
 });
 
 type SocketData = {
@@ -132,11 +138,12 @@ io.on("connection", (socket) => {
       payload?.roomCode ?? "",
       payload?.name ?? "",
       socket.id,
+      payload?.sessionToken,
       payload?.playerId,
     );
 
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      ack?.({ ok: false, error: result.error, errorCode: result.errorCode });
       return;
     }
 
@@ -149,11 +156,22 @@ io.on("connection", (socket) => {
       socket.leave(data.roomCode);
     }
 
+    if (result.previousSocketId && result.previousSocketId !== socket.id) {
+      const old = io.sockets.sockets.get(result.previousSocketId);
+      if (old) {
+        const oldData = old.data as SocketData;
+        oldData.playerId = undefined;
+        oldData.roomCode = undefined;
+        old.leave(result.room.code);
+        old.emit("room:sessionReplaced");
+      }
+    }
+
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
 
-    ack?.({ ok: true, playerId: result.playerId, state: result.state });
+    ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
 
     publishRoom(
       result.room.code,
@@ -189,7 +207,7 @@ io.on("connection", (socket) => {
     data.roomCode = result.room.code;
     socket.join(result.room.code);
 
-    ack?.({ ok: true, playerId: result.playerId, state: result.state });
+    ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
 
     publishRoom(
       result.room.code,
@@ -236,6 +254,7 @@ io.on("connection", (socket) => {
       return;
     }
 
+    removeSubscription(payload.playerId);
     if (result.kickedSocketId) {
       const kickedSocket = io.sockets.sockets.get(result.kickedSocketId);
       if (kickedSocket) {
@@ -276,7 +295,7 @@ io.on("connection", (socket) => {
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
-    ack?.({ ok: true, playerId: result.playerId, state: result.state });
+    ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
     publishRoom(
       result.room.code,
       new Map(result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)])),

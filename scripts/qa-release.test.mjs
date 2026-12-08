@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { io } from "socket.io-client";
+
+const origin = "https://the-code-fs7y.onrender.com";
+let server, url;
+const clients = [];
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+before(async () => {
+  const portProbe = createServer();
+  portProbe.listen(0, "127.0.0.1");
+  await once(portProbe, "listening");
+  const { port } = portProbe.address();
+  await new Promise((resolve) => portProbe.close(resolve));
+  url = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, ["dist/server/index.js"], {
+    env: { ...process.env, PORT: String(port), NODE_ENV: "production", WEB_ORIGIN: "", RENDER_EXTERNAL_URL: origin },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(url + "/health")).ok) return; } catch {}
+    if (server.exitCode !== null) throw new Error("Test server exited");
+    await delay(50);
+  }
+  throw new Error("Test server did not start");
+});
+
+after(async () => {
+  for (const client of clients) client.disconnect();
+  if (server && server.exitCode === null) {
+    const exited = once(server, "exit");
+    server.kill();
+    await exited;
+  }
+});
+
+function connect(transport = "websocket", requestOrigin) {
+  const client = io(url, {
+    transports: [transport], reconnection: false, timeout: 2000,
+    extraHeaders: requestOrigin ? { Origin: requestOrigin } : {},
+  });
+  clients.push(client);
+  return new Promise((resolve, reject) => {
+    client.once("connect", () => resolve(client));
+    client.once("connect_error", reject);
+  });
+}
+function emit(client, event, payload = {}) {
+  return client.timeout(3000).emitWithAck(event, payload);
+}
+async function join(client, roomCode, name, credentials = {}) {
+  const result = await emit(client, "room:join", { roomCode, name, ...credentials });
+  assert.equal(result.ok, true, result.error);
+  assert.match(result.sessionToken, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(result.state).includes(result.sessionToken));
+  return result;
+}
+async function event(client, name, predicate = () => true) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { client.off(name, listener); reject(new Error(name + " timeout")); }, 3000);
+    function listener(value) {
+      if (!predicate(value)) return;
+      clearTimeout(timer); client.off(name, listener); resolve(value);
+    }
+    client.on(name, listener);
+  });
+}
+
+test("production CORS allows deployed web and native; rejects untrusted origins", async () => {
+  for (const transport of ["polling", "websocket"]) {
+    for (const allowed of [origin, "https://localhost"]) {
+      const client = await connect(transport, allowed);
+      client.disconnect();
+    }
+    for (const denied of ["https://evil.example", "http://localhost:5173"]) {
+      await assert.rejects(connect(transport, denied));
+    }
+  }
+});
+
+test("public ID cannot take over; token reconnects connected and disconnected seats", async () => {
+  const a = await connect(), b = await connect(), attacker = await connect();
+  const alice = await join(a, "7101", "Alice");
+  const bob = await join(b, "7101", "Bob");
+  assert.notEqual(alice.sessionToken, bob.sessionToken);
+  assert.equal((await join(a, "7101", "Alice", { sessionToken: alice.sessionToken })).playerId, alice.playerId);
+  assert.equal(bob.state.players.find(p => p.name === "Alice").id, alice.playerId);
+  assert.ok(!JSON.stringify(bob.state).includes(alice.sessionToken));
+  assert.equal((await emit(a, "game:start")).ok, true);
+  const grid = [[1,2,3],[4,5,6],[7,8,9]];
+  assert.equal((await emit(a, "game:setCode", { grid })).ok, true);
+  assert.equal((await emit(b, "game:setCode", { grid: [[9,8,7],[6,5,4],[3,2,1]] })).ok, true);
+  assert.equal((await join(a, "7101", "Alice", { sessionToken: alice.sessionToken })).state.phase, "playing");
+  for (const credentials of [{ playerId: alice.playerId }, { sessionToken: alice.playerId }, { sessionToken: "a".repeat(64) }]) {
+    const denied = await emit(attacker, "room:join", { roomCode: "7101", name: "Alice", ...credentials });
+    assert.equal(denied.ok, false);
+    assert.equal(denied.errorCode, "INVALID_SESSION");
+  }
+  const replacement = await connect();
+  const replaced = event(a, "room:sessionReplaced");
+  const recovered = await join(replacement, "7101", "Alice", { sessionToken: alice.sessionToken });
+  await replaced;
+  assert.equal(recovered.playerId, alice.playerId);
+  assert.deepEqual(recovered.state.yourGrid, grid);
+  assert.equal((await emit(a, "room:leave")).ok, false);
+  const disconnected = event(b, "room:state", state => !state.players.find(p => p.id === alice.playerId)?.connected);
+  replacement.disconnect();
+  await disconnected;
+  assert.equal((await emit(attacker, "room:join", { roomCode: "7101", name: "Mallory", playerId: alice.playerId })).ok, false);
+  assert.equal((await emit(attacker, "room:join", { roomCode: "7101", name: "Alice" })).ok, false);
+  const again = await join(attacker, "7101", "Alice", { sessionToken: alice.sessionToken });
+  assert.deepEqual(again.state.yourGrid, grid);
+  assert.equal(again.playerId, alice.playerId);
+});
+
+test("kicked session cannot rejoin and cannot act on old seat", async () => {
+  const manager = await connect(), guest = await connect();
+  await join(manager, "7102", "Manager");
+  const g = await join(guest, "7102", "Guest");
+  assert.equal((await emit(manager, "room:kick", { playerId: g.playerId })).ok, true);
+  const denied = await emit(guest, "room:join", { roomCode: "7102", name: "New name", sessionToken: g.sessionToken });
+  assert.equal(denied.errorCode, "INVALID_SESSION");
+  assert.equal((await emit(guest, "room:leave")).ok, false);
+});
+
+test("same socket cannot create duplicate seats and switching removes old seat", async () => {
+  const a = await connect(), b = await connect();
+  const first = await join(a, "7103", "One");
+  await join(b, "7103", "Two");
+  assert.equal((await emit(a, "room:join", { roomCode: "7103", name: "Other" })).ok, false);
+  const updated = event(b, "room:state", s => !s.players.some(p => p.id === first.playerId));
+  await join(a, "7104", "One");
+  await updated;
+  const computer = await emit(a, "game:vsComputer", { name: "One", difficulty: "easy", turnSeconds: 0 });
+  assert.equal(computer.ok, true);
+  assert.match(computer.sessionToken, /^[a-f0-9]{64}$/);
+  const resumed = await join(a, computer.state.code, "One", { sessionToken: computer.sessionToken });
+  assert.equal(resumed.playerId, computer.playerId);
+  const match = await emit(a, "match:find", { name: "One", players: 2, timeChoice: "quick" });
+  assert.equal(match.ok, true);
+  assert.match(match.sessionToken, /^[a-f0-9]{64}$/);
+  const duplicate = await emit(a, "match:find", { name: "Other", players: 2, timeChoice: "quick" });
+  assert.equal(duplicate.ok, true);
+  assert.notEqual(duplicate.state.code, match.state.code);
+});
+
+test("malformed join and game payloads do not stop the server", async () => {
+  const client = await connect();
+  for (const payload of [null, 1234, "bad", [], {}, { roomCode: 1234, name: "X" }, { roomCode: "7110", name: 1234 }]) {
+    assert.equal((await emit(client, "room:join", payload)).ok, false);
+    assert.equal((await emit(client, "game:vsComputer", payload)).ok, false);
+  }
+  assert.equal((await fetch(url + "/health")).ok, true);
+});

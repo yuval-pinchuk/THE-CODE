@@ -12,8 +12,8 @@ import type {
 } from "@shared/types";
 
 export type Ack<T = unknown> =
-  | { ok: true; playerId?: string; state?: PublicRoomState }
-  | { ok: false; error: string };
+  | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
 
 if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
   throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
@@ -160,4 +160,9 @@ export function onConnect(handler: () => void) {
   return () => {
     socket.off("connect", handler);
   };
+}
+
+export function onSessionReplaced(handler: () => void) {
+  socket.on("room:sessionReplaced", handler);
+  return () => { socket.off("room:sessionReplaced", handler); };
 }

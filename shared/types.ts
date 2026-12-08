@@ -106,6 +106,8 @@ export interface PublicRoomState {
 export interface JoinPayload {
   roomCode: string;
   name: string;
+  sessionToken?: string;
+  /** Deprecated public identifier; never accepted as proof of ownership. */
   playerId?: string;
 }
 

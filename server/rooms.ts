@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import type {
   AssignmentEdge,
   Axis,
@@ -77,6 +77,7 @@ function lockedBoardsEqual(a: LockedBoard, b: LockedBoard): boolean {
 
 interface Player {
   id: string;
+  sessionToken: string;
   name: string;
   socketId: string | null;
   connected: boolean;
@@ -324,6 +325,7 @@ function bumpTurn(room: Room): void {
 function newPlayer(id: string, name: string, socketId: string): Player {
   return {
     id,
+    sessionToken: randomBytes(32).toString("hex"),
     name,
     socketId,
     connected: true,
@@ -489,14 +491,15 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
 }
 
 export type JoinResult =
-  | { ok: true; playerId: string; room: Room; state: PublicRoomState }
-  | { ok: false; error: string };
+  | { ok: true; playerId: string; sessionToken: string; previousSocketId?: string | null; room: Room; state: PublicRoomState }
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
 
 export function joinRoom(
   roomCodeRaw: unknown,
   nameRaw: unknown,
   socketId: string,
-  existingPlayerId?: string,
+  sessionToken?: unknown,
+  legacyPlayerId?: unknown,
 ): JoinResult {
   const roomCode = normalizeRoomCode(roomCodeRaw);
   if (!roomCode) {
@@ -510,47 +513,37 @@ export function joinRoom(
 
   let room = rooms.get(roomCode);
 
-  if (
-    room &&
-    ((existingPlayerId && room.kickedIds.has(existingPlayerId)) ||
-      room.kickedNames.has(name.toLowerCase()))
-  ) {
+  // Public player IDs are game identifiers, never credentials. Legacy sessions
+  // cannot safely be migrated: require an explicit fresh join.
+  if (sessionToken !== undefined || legacyPlayerId !== undefined) {
+    const player = typeof sessionToken === "string" && /^[a-f0-9]{64}$/.test(sessionToken)
+      ? room?.players.find((p) => !p.isBot && p.sessionToken === sessionToken)
+      : undefined;
+    if (!room || !player) {
+      return { ok: false, error: "Session expired or invalid. Please join again.", errorCode: "INVALID_SESSION" };
+    }
+    if (room.players.some((p) => p !== player && p.socketId === socketId)) {
+      return { ok: false, error: "Leave your current seat before rejoining another." };
+    }
+    const previousSocketId = player.socketId;
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+    player.socketId = socketId;
+    player.connected = true;
+    promoteManager(room);
+    return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
+      previousSocketId, room, state: toPublicState(room, player.id) };
+  }
+
+  if (room?.kickedNames.has(name.toLowerCase())) {
     return { ok: false, error: "The manager removed you from this room." };
   }
-
-  if (room) {
-    // Only allow reconnecting to your OWN disconnected seat by ID, never someone else's
-    const byId = existingPlayerId
-      ? room.players.find((p) => p.id === existingPlayerId && !p.connected)
-      : undefined;
-    
-    // Name-based reconnection is REMOVED to prevent seat takeover (issue #3)
-    // Players must use their playerId to reconnect
-    
-    if (byId) {
-      if (isNameTaken(room, name, byId.id)) {
-        return { ok: false, error: "That name is already taken in this room." };
-      }
-      if (byId.disconnectTimer) {
-        clearTimeout(byId.disconnectTimer);
-        byId.disconnectTimer = null;
-      }
-      byId.socketId = socketId;
-      byId.connected = true;
-      byId.name = name;
-      promoteManager(room);
-      return {
-        ok: true,
-        playerId: byId.id,
-        room,
-        state: toPublicState(room, byId.id),
-      };
-    }
+  if (room?.players.some((p) => p.socketId === socketId)) {
+    return { ok: false, error: "Already in this room. Rejoin with your session token." };
   }
-
-  if (room?.vsComputer && !(existingPlayerId && room.players.some((p) => p.id === existingPlayerId && !p.isBot))) {
-    return { ok: false, error: "This room is private." };
-  }
+  if (room?.vsComputer) return { ok: false, error: "This room is private." };
 
   if (!room) {
     const playerId = randomUUID();
@@ -587,6 +580,7 @@ export function joinRoom(
     return {
       ok: true,
       playerId,
+      sessionToken: player.sessionToken,
       room,
       state: toPublicState(room, playerId),
     };
@@ -606,11 +600,13 @@ export function joinRoom(
   }
 
   const playerId = randomUUID();
-  room.players.push(newPlayer(playerId, name, socketId));
+  const player = newPlayer(playerId, name, socketId);
+  room.players.push(player);
 
   return {
     ok: true,
     playerId,
+    sessionToken: player.sessionToken,
     room,
     state: toPublicState(room, playerId),
   };
@@ -693,6 +689,7 @@ export function findMatch(
 
   let best: { room: Room; locks: number } | null = null;
   for (const room of rooms.values()) {
+    if (room.players.some((p) => p.socketId === socketId)) continue;
     const locks = matchLocks(room, name, players, time);
     if (locks === null) continue;
     if (
@@ -716,8 +713,9 @@ export function findMatch(
       room.turnLimitSeconds = timeChoiceSeconds(time) ?? room.turnLimitSeconds;
     }
     const playerId = randomUUID();
-    room.players.push(newPlayer(playerId, name, socketId));
-    return { ok: true, playerId, room, state: toPublicState(room, playerId) };
+    const player = newPlayer(playerId, name, socketId);
+    room.players.push(player);
+    return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
   }
 
   let code = "";
@@ -730,10 +728,11 @@ export function findMatch(
   }
 
   const playerId = randomUUID();
+  const player = newPlayer(playerId, name, socketId);
   const room: Room = {
     code,
     managerId: playerId,
-    players: [newPlayer(playerId, name, socketId)],
+    players: [player],
     phase: "lobby",
     roundId: null,
     turnPlayerId: null,
@@ -759,7 +758,7 @@ export function findMatch(
     timeChoice: time,
   };
   rooms.set(code, room);
-  return { ok: true, playerId, room, state: toPublicState(room, playerId) };
+  return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
 }
 
 export type ActionResult =
@@ -894,6 +893,7 @@ export function startVsComputer(
   return {
     ok: true,
     playerId: humanId,
+    sessionToken: human.sessionToken,
     room,
     state: toPublicState(room, humanId),
   };

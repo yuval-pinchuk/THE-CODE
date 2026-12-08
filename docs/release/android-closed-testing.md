@@ -59,8 +59,9 @@ When the app is created in Play Console, enroll in **Play App Signing**. Google 
 
 The same workflow runs a matrix on a free GitHub-hosted Ubuntu runner (no GCP):
 
-- API **24** (`default` / `x86_64`), the minSdk image
-- API **35** (`google_apis` / `x86_64`). If that system image fails to download, change the matrix entry to API **36** / `google_apis` / `x86_64`.
+- API **24** stock (`default` / `x86_64`). This image's WebView is Chrome 52. The job expects the Hebrew update screen (`01-webview-update`) and a Play button for Android System WebView, not a crash and not the home screen.
+- API **24** Play (`google_apis_playstore` / `x86`; there is no x86_64 Play image for API 24). This is the real-user image. It runs the full smoke. API 35 remains the required pass if that image cannot boot.
+- API **35** (`google_apis` / `x86_64`). If that system image fails to download, change the matrix entry to API **36** / `google_apis` / `x86_64`. This is the run that must pass.
 
 It installs the **debug** APK (always debug-signed, so it does not need the upload key) and checks:
 
@@ -71,14 +72,15 @@ It installs the **debug** APK (always debug-signed, so it does not need the uplo
 5. Android Back on the home screen leaves the app.
 6. With airplane mode on and the local server stopped, relaunch shows the offline banner instead of crashing.
 
-Screenshots and the full logcat are uploaded per API level:
+Screenshots and the full logcat are uploaded per run:
 
-- `android-smoke-api-24-screenshots` and `android-smoke-api-24-logcat`
+- `android-smoke-api-24-stock-screenshots` and `android-smoke-api-24-stock-logcat`
+- `android-smoke-api-24-playstore-screenshots` and `android-smoke-api-24-playstore-logcat`
 - `android-smoke-api-35-screenshots` and `android-smoke-api-35-logcat`
 
 The debug APK is the one under test because an unsigned release APK will not install. The release AAB is the other job. The smoke build is the only build allowed to call `http://10.0.2.2:3000`. Release sync still requires a bare HTTPS origin and keeps `usesCleartextTraffic="false"`.
 
-The API 24 emulator image ships the old system WebView (Chrome 52). It stops on `Uncaught SyntaxError: Unexpected token` before the home screen renders, because that WebView cannot parse the Capacitor bridge. Real API 24 phones get WebView updates from Play. The API 24 job still uploads its screenshot and logcat, and that known image failure does not fail the workflow. The API 35 job is the one that must pass.
+`client/public/webview-guard.js` runs before the Vite bundle. If the Chrome major version is below 87 (the Vite module target), it removes the module scripts and shows a Hebrew message with a button to the Android System WebView listing on Play. Production CORS allows the release WebView origin `https://localhost`, which is Capacitor's default `androidScheme`, plus `WEB_ORIGIN` and `RENDER_EXTERNAL_URL`. `http://localhost` and the dev ports are added only when `ALLOW_LOCALHOST_ORIGINS=1` or `ANDROID_EMULATOR_SMOKE=1`.
 
 ## Closed-testing checklist
 

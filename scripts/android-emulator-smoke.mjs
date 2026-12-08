@@ -18,7 +18,9 @@ import { setTimeout as delay } from "node:timers/promises";
 const PKG = "com.yuvalpinchuk.thecode";
 const APK = "android/app/build/outputs/apk/debug/app-debug.apk";
 const API = process.env.ANDROID_API_LEVEL || "unknown";
-const OUT = path.resolve("android-smoke-artifacts", `api-${API}`);
+const MODE = process.env.ANDROID_SMOKE_MODE || "full";
+const LABEL = process.env.ANDROID_SMOKE_LABEL || `api-${API}`;
+const OUT = path.resolve("android-smoke-artifacts", LABEL);
 const SHOTS = path.join(OUT, "screenshots");
 const LOGCAT = path.join(OUT, "logcat.txt");
 const RESULT = path.join(OUT, "result.txt");
@@ -29,7 +31,7 @@ mkdirSync(SHOTS, { recursive: true });
 
 const notes = [];
 function note(message) {
-  const line = `[smoke api ${API}] ${message}`;
+  const line = `[smoke ${LABEL}] ${message}`;
   notes.push(line);
   console.log(line);
 }
@@ -443,15 +445,49 @@ let logcat;
 async function run() {
   assertSmokeBuild();
   note(`WebView package: ${await webViewVersion()}`);
-  server = await startServer();
-  note("local game server is healthy");
   await adb(["install", "-r", "-d", APK]);
   await adb(["shell", "pm", "clear", PKG]);
   logcat = startLogcat();
-
   await launch();
   const agent = await evaluate("navigator.userAgent");
   note(`userAgent ${agent}`);
+
+  if (MODE === "webview-fallback") {
+    await waitForText("ישנה מדי", 20000);
+    const visible = Date.now() + 15000;
+    while (Date.now() < visible) {
+      const xml = await dumpUi();
+      if (xml.includes("GOT IT")) {
+        const node = uiNodes(xml).find((item) => (item.text || "").trim() === "GOT IT");
+        const bounds = node?.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+        if (bounds) {
+          const x = Math.round((Number(bounds[1]) + Number(bounds[3])) / 2);
+          const y = Math.round((Number(bounds[2]) + Number(bounds[4])) / 2);
+          await adb(["shell", "input", "tap", String(x), String(y)]);
+        }
+      }
+      if (await resumed()) break;
+      await delay(300);
+    }
+    if (!(await resumed())) throw new Error("WebView fallback did not come to the foreground");
+    await delay(600);
+    await shot("01-webview-update");
+    const playUrl = await evaluate(`(function () {
+      var button = document.getElementById("webview-update-play");
+      return button ? button.getAttribute("data-play-url") : "";
+    })()`);
+    if (playUrl !== "https://play.google.com/store/apps/details?id=com.google.android.webview") {
+      throw new Error(`WebView fallback is missing the Play listing (${playUrl})`);
+    }
+    await assertNoCrash();
+    if (!(await resumed())) throw new Error("WebView fallback exited the app");
+    note("webview fallback shown");
+    return;
+  }
+
+  server = await startServer();
+  note("local game server is healthy");
+  await launch();
   await waitForText("Enter a room", 45000);
   await shot("01-launch");
   await assertNoCrash();

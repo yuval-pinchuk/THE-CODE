@@ -197,24 +197,36 @@ jobs:
           retention-days: 14
 
   emulator-smoke:
-    name: Emulator smoke (API ${{ matrix.api-level }})
+    name: Emulator smoke (${{ matrix.label }})
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        # API 35 google_apis x86_64 is the current image. If that image fails
-        # to download, switch this entry to api-level 36 / google_apis / x86_64.
+        # API 35 google_apis x86_64 is the required pass. If that image fails
+        # to download, switch that entry to api-level 36 / google_apis / x86_64.
+        # API 24 playstore exists only as x86. The debug APK has no native libs.
         include:
           - api-level: 24
             target: default
             arch: x86_64
+            label: api-24-stock
+            smoke-mode: webview-fallback
+          - api-level: 24
+            target: google_apis_playstore
+            arch: x86
+            label: api-24-playstore
+            smoke-mode: full
           - api-level: 35
             target: google_apis
             arch: x86_64
+            label: api-35
+            smoke-mode: full
     env:
       ANDROID_EMULATOR_SMOKE: "1"
       ANDROID_API_LEVEL: ${{ matrix.api-level }}
+      ANDROID_SMOKE_MODE: ${{ matrix.smoke-mode }}
+      ANDROID_SMOKE_LABEL: ${{ matrix.label }}
       VITE_GAME_SERVER_URL: http://10.0.2.2:3000
       VITE_PUBLIC_GAME_URL: https://the-code-fs7y.onrender.com
     steps:
@@ -244,11 +256,11 @@ jobs:
           npm run mobile:sync:android
           grep -q '10.0.2.2' dist/client-mobile/assets/*.js
           cd android && ./gradlew --no-daemon :app:assembleDebug
-      - name: Smoke on API ${{ matrix.api-level }}
-        # The API 24 system image ships WebView Chrome 52, which cannot parse
-        # the Capacitor bridge. That job still uploads screenshots and logcat.
-        # API 35 is the run that must pass.
-        continue-on-error: ${{ matrix.api-level == 24 }}
+      - name: Smoke on ${{ matrix.label }}
+        # The stock API 24 image must show the WebView update screen.
+        # API 35 is the full-smoke run that must pass. The Play image is the
+        # real-user API 24 run; a missing image should not hide an API 35 failure.
+        continue-on-error: ${{ matrix.label == 'api-24-playstore' }}
         uses: reactivecircus/android-emulator-runner@v2.34.0
         with:
           api-level: ${{ matrix.api-level }}
@@ -260,29 +272,29 @@ jobs:
           cores: 2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: node scripts/android-emulator-smoke.mjs
-      - name: Upload screenshots (API ${{ matrix.api-level }})
+      - name: Upload screenshots (${{ matrix.label }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-smoke-api-${{ matrix.api-level }}-screenshots
-          path: android-smoke-artifacts/api-${{ matrix.api-level }}/screenshots/
+          name: android-smoke-${{ matrix.label }}-screenshots
+          path: android-smoke-artifacts/${{ matrix.label }}/screenshots/
           if-no-files-found: warn
           retention-days: 14
-      - name: Upload logcat (API ${{ matrix.api-level }})
+      - name: Upload logcat (${{ matrix.label }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-smoke-api-${{ matrix.api-level }}-logcat
+          name: android-smoke-${{ matrix.label }}-logcat
           path: |
-            android-smoke-artifacts/api-${{ matrix.api-level }}/logcat.txt
-            android-smoke-artifacts/api-${{ matrix.api-level }}/result.txt
+            android-smoke-artifacts/${{ matrix.label }}/logcat.txt
+            android-smoke-artifacts/${{ matrix.label }}/result.txt
           if-no-files-found: warn
           retention-days: 14
       - name: Smoke summary
         if: always()
         run: |
-          echo "### Emulator smoke API ${{ matrix.api-level }}" >> "$GITHUB_STEP_SUMMARY"
-          result="android-smoke-artifacts/api-${{ matrix.api-level }}/result.txt"
+          echo "### Emulator smoke ${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
+          result="android-smoke-artifacts/${{ matrix.label }}/result.txt"
           if [ -f "$result" ]; then
             cat "$result" >> "$GITHUB_STEP_SUMMARY"
           else

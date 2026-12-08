@@ -18,7 +18,16 @@ before(async () => {
   await new Promise((resolve) => portProbe.close(resolve));
   url = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["dist/server/index.js"], {
-    env: { ...process.env, PORT: String(port), NODE_ENV: "production", WEB_ORIGIN: "", RENDER_EXTERNAL_URL: origin },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NODE_ENV: "production",
+      WEB_ORIGIN: "",
+      RENDER_EXTERNAL_URL: origin,
+      ALLOW_LOCALHOST_ORIGINS: "",
+      ANDROID_EMULATOR_SMOKE: "",
+      CAPACITOR_ANDROID_SCHEME: "",
+    },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let i = 0; i < 100; i++) {

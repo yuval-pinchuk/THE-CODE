@@ -163,19 +163,25 @@ jobs:
             exit 1
           fi
           echo "AAB: ${files[0]}"
-          if jarsigner -verify "${files[0]}" >/dev/null 2>&1; then
-            echo "jarsigner: signature present"
-            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
-              echo "::error::AAB is signed but the signing secrets were not used"
-              exit 1
-            fi
-          else
+          # jarsigner exits 0 for both "jar verified" and "jar is unsigned".
+          verify_out="$(jarsigner -verify "${files[0]}" 2>&1 || true)"
+          printf '%s\n' "$verify_out" | head -n 20
+          if printf '%s\n' "$verify_out" | grep -q "jar is unsigned"; then
             echo "jarsigner: not signed"
             if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
               echo "::error::Signing secrets were set but the AAB is unsigned"
               exit 1
             fi
             echo "::warning title=Unsigned AAB::The uploaded artifact is an unsigned release bundle. It cannot be sent to the Play closed testing track."
+          elif printf '%s\n' "$verify_out" | grep -q "jar verified"; then
+            echo "jarsigner: signature present"
+            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+              echo "::error::AAB is signed but the signing secrets were not used"
+              exit 1
+            fi
+          else
+            echo "::error::Could not tell whether the AAB is signed"
+            exit 1
           fi
           out="android/app/build/outputs/bundle/release"
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then

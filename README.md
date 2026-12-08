@@ -81,10 +81,10 @@ separate FCM integration for Android and are not enabled yet. Links share a publ
 browser URL and room code; verified Android App Links are
 a follow-up.
 
-The current app name and package identifier are provisional. Platform
+The Play applicationId is `com.yuvalpinchuk.thecode` and is final after the first upload. The display name is still PIN CODE. Platform
 templates include placeholder icons and launch screens; do not ship them.
-Use [mobile release checklist](docs/mobile-release.md) before signing or
+Use [mobile release checklist](docs/mobile-release.md) and the [closed-testing runbook](docs/release/android-closed-testing.md) before signing or
 submitting any release.
 
 The Android preview GitHub Actions workflow produces a debug APK and an unsigned
-AAB for build verification; see the release checklist for scope and limitations.
+AAB for build verification. The Android release workflow builds a Play AAB (signed only when keystore secrets exist) and does not upload it.

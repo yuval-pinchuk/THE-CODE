@@ -1,14 +1,58 @@
 apply plugin: 'com.android.application'
 
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def firstNonBlank = { String envName, String propertyName ->
+    def fromEnv = System.getenv(envName)
+    if (fromEnv?.trim()) {
+        return fromEnv.trim()
+    }
+    def fromFile = keystoreProperties.getProperty(propertyName)
+    if (fromFile?.trim()) {
+        return fromFile.trim()
+    }
+    return null
+}
+
+// Env vars win so CI can inject a decoded keystore without a properties file.
+// A local android/keystore.properties (gitignored) is the fallback.
+def releaseStorePath = firstNonBlank("ANDROID_KEYSTORE_FILE", "storeFile")
+def releaseStorePassword = firstNonBlank("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+def releaseKeyAlias = firstNonBlank("ANDROID_KEY_ALIAS", "keyAlias")
+def releaseKeyPassword = firstNonBlank("ANDROID_KEY_PASSWORD", "keyPassword")
+def hasReleaseSigning = releaseStorePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
+def releaseStoreFile = null
+if (hasReleaseSigning) {
+    releaseStoreFile = new File(releaseStorePath)
+    if (!releaseStoreFile.isAbsolute()) {
+        releaseStoreFile = rootProject.file(releaseStorePath)
+    }
+    if (!releaseStoreFile.isFile()) {
+        throw new GradleException("Release keystore not found at ${releaseStoreFile}. Refusing to fall back to an unsigned bundle when a keystore path is configured.")
+    }
+} else if (keystorePropertiesFile.exists() || System.getenv("ANDROID_KEYSTORE_FILE")) {
+    logger.warn("Release signing is incomplete. bundleRelease will be UNSIGNED and cannot be uploaded to Play.")
+} else {
+    logger.lifecycle("Release signing is not configured. bundleRelease will be UNSIGNED.")
+}
+
 android {
     namespace = "com.yuvalpinchuk.thecode"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        // Final Play applicationId. Do not change it after the first upload.
         applicationId "com.yuvalpinchuk.thecode"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')
-        versionName (System.getenv('ANDROID_VERSION_NAME') ?: '1.0.0')
+        // Play versionCode comes only from the release workflow. Preview builds pin 1
+        // and must not be uploaded, so the two workflows cannot collide or go backwards.
+        versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "1")
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,12 +61,12 @@ android {
         }
     }
     signingConfigs {
-        release {
-            if (System.getenv('ANDROID_KEYSTORE_FILE')) {
-                storeFile file(System.getenv('ANDROID_KEYSTORE_FILE'))
-                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('ANDROID_KEY_ALIAS')
-                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+        if (hasReleaseSigning) {
+            release {
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
@@ -32,7 +76,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (System.getenv('ANDROID_KEYSTORE_FILE')) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
         }

@@ -38,14 +38,14 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 ## Implementation Status (as of this branch)
 
 ### ✅ Completed
-- **Release signing configuration**: Optional keystore-based signing reads credentials from environment variables (ANDROID_KEYSTORE_FILE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Build works unsigned when secrets are absent.
+- **Release signing configuration**: Optional keystore signing reads `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, or the same values from gitignored `android/keystore.properties`. The release build type uses that config only when it is complete, so a checkout without secrets still builds an unsigned bundle.
 - **Version management**: versionCode and versionName derive from CI environment variables (ANDROID_VERSION_CODE, ANDROID_VERSION_NAME) with sensible defaults.
 - **R8 minification and resource shrinking**: Enabled with Capacitor-specific ProGuard keep rules for WebView JavaScript bridge and plugin reflection.
 - **Manifest hardening**: Set `allowBackup="false"`, `usesCleartextTraffic="false"`, `hardwareAccelerated="true"`, and `windowLayoutInDisplayCutoutMode="shortEdges"` for edge-to-edge support.
 - **Android Back button behavior**: Custom native plugin (`BackButtonPlugin`) with JavaScript bridge. App confirms exit during active gameplay, navigates back through screens (leaves room before exiting), and handles reconnect screen cancellation.
 - **Display cutouts and safe areas**: Edge-to-edge layout with `windowLayoutInDisplayCutoutMode` and CSS `env(safe-area-inset-*)` already present in global styles.
 - **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
-- **CI signing support**: Updated `android-preview.yml` workflow to decode and use keystore from base64 GitHub secret (ANDROID_KEYSTORE_BASE64), producing a signed AAB when secrets are present and unsigned AAB otherwise.
+- **CI signing support**: The Android release workflow produces an unsigned AAB without secrets. The separate Android signing workflow runs manually on the designated branch and signs only after protected environment approval. See `docs/release/android-closed-testing.md`.
 - **Store documentation**: Created draft privacy policy (`docs/privacy-policy-draft.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)
@@ -65,7 +65,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 - **Device testing**: Test on real Android devices (various API levels, screen sizes, cutouts). Verify back button, offline behavior, reconnection, push notifications, haptics, sharing, clipboard.
 - **Gameplay QA**: End-to-end testing across Android and web: private rooms, 2-8 player matchmaking, bot game, guess/solve, timed turns, notification opt-in, reconnect on background/foreground, network change, server restart.
 - **Store listing content**: Write short description (≤80 chars), full description (≤4000 chars), select category, complete content rating questionnaire, finalize Data Safety form.
-- **Beta testing**: Recruit 20+ closed beta testers for minimum 14 continuous days (required for new Google Play accounts before production eligibility).
+- **Beta testing**: For a new personal Play account, production access needs at least 12 opted-in testers for 14 continuous days. See `docs/release/android-closed-testing.md`.
 - **Security and moderation**: Audit multiplayer name handling, room-code guessing, session identity, socket payload validation, rate limits, Web Push endpoint validation. Plan abuse reporting and moderation (current manager kick is not sufficient for public release).
 
 ## P0: before store submission (original checklist preserved below for reference)

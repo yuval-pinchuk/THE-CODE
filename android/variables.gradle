@@ -1,5 +1,7 @@
 ext {
     minSdkVersion = 24
+    // Play requires new apps to target API 36 as of 2026-08-31.
+    // That also meets the previous API 35 floor.
     compileSdkVersion = 36
     targetSdkVersion = 36
     androidxActivityVersion = '1.11.0'

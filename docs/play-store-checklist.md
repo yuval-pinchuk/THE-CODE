@@ -143,7 +143,7 @@ This checklist covers all requirements for submitting PIN CODE to the Google Pla
 - [ ] **Closed Testing:** Promote to Closed Testing track after internal testing passes
   - Invite external testers (friends, beta testers)
   - Closed testing requires Play Store review (1-3 days)
-  - Minimum 14 continuous days of closed testing with 20+ testers required for new developer accounts before public release eligibility
+  - For a new personal account, production access requires at least 12 opted-in testers for 14 continuous days
 - [ ] **Pre-Launch Report:** Review Google Play's automated pre-launch testing results
   - Google tests app on real devices and reports crashes, performance issues
   - Fix any critical issues before proceeding to production
@@ -226,7 +226,7 @@ Before proceeding with submission, the following decisions must be made:
 8. **Support Contact:** Set up a dedicated support email (e.g., `support@pincode-game.com`)
 9. **Pricing:** Free app or paid? (currently free, no in-app purchases)
 10. **Age Rating:** Confirm target audience and content rating expectations
-11. **Testing Team:** Recruit 20+ beta testers for 14-day closed testing period (required for new accounts)
+11. **Testing Team:** For a new personal account, 12 opted-in testers for 14 continuous days before production access
 12. **Launch Timing:** When to target public release? (Closed testing + 14 days minimum)
 
 ---

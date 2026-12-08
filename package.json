@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "ALLOW_LOCALHOST_ORIGINS=1 tsx watch server/index.ts",
     "dev:client": "vite --config client/vite.config.ts",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build --config client/vite.config.ts",
@@ -19,7 +19,7 @@
     "mobile:android": "npm run mobile:sync:android && cap open android",
     "mobile:ios": "npm run build:mobile && cap sync ios && cap open ios",
     "mobile:sync:android": "npm run build:mobile && cap sync android",
-    "test:qa": "node --test scripts/qa-release.test.mjs",
+    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs",
     "test": "npm run build:server && npm run test:qa"
   },
   "dependencies": {

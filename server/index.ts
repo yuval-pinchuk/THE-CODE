@@ -49,13 +49,22 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const httpServer = createServer(app);
 
-// Explicit deployment origin plus Capacitor's bundled WebView origins.
+// capacitor.config.ts leaves androidScheme unset, so the release WebView
+// origin is always https://localhost. An env scheme of http must not replace
+// that origin. http://localhost and localhost ports are added only for an
+// explicit debug or smoke flag.
+function localhostOriginsAllowed(): boolean {
+  return process.env.ALLOW_LOCALHOST_ORIGINS === "1" || process.env.ANDROID_EMULATOR_SMOKE === "1";
+}
+
 const allowedOrigins = new Set([
   process.env.WEB_ORIGIN,
   process.env.RENDER_EXTERNAL_URL,
   "capacitor://localhost",
   "https://localhost",
-  ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://localhost:3000"]),
+  ...(localhostOriginsAllowed()
+    ? ["http://localhost", "http://localhost:5173", "http://localhost:3000"]
+    : []),
 ].filter(Boolean));
 
 if (process.env.NODE_ENV === "production" && !process.env.WEB_ORIGIN && !process.env.RENDER_EXTERNAL_URL) {

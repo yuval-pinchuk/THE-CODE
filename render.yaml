@@ -8,3 +8,5 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: WEB_ORIGIN
+        value: https://the-code-fs7y.onrender.com

@@ -21,6 +21,7 @@ import {
   approvePending,
   clearPendingForSocket,
   denyPending,
+  drainPending,
   findMatch,
   getConnectedSocketIds,
   getRoom,
@@ -31,6 +32,7 @@ import {
   leaveRoom,
   listPending,
   requestRestart,
+  resumePendingJoin,
   setCode,
   setRoomLocked,
   startGame,
@@ -152,6 +154,12 @@ function notifyRooms(list: Room[] | undefined): void {
   for (const room of list) notifyPending(room);
 }
 
+function expirePendingSockets(roomCode: string, socketIds: string[]): void {
+  for (const socketId of socketIds) {
+    io.sockets.sockets.get(socketId)?.emit("room:pendingExpired", { roomCode });
+  }
+}
+
 function publishRoom(roomCode: string, states: Map<string, ReturnType<typeof toPublicState>>): void {
   emitStates(roomCode, states);
   const room = getRoom(roomCode);
@@ -251,6 +259,7 @@ io.on("connection", (socket) => {
     if (!result.deleteRoom) {
       publishRoom(result.room.code, result.states);
     } else {
+      expirePendingSockets(code, drainPending(result.room));
       stopRoomAutomation(getRoom(code));
       dropRoomSubscriptions(code);
     }
@@ -358,6 +367,26 @@ io.on("connection", (socket) => {
     const { ack } = splitAck(args);
     notifyRooms(clearPendingForSocket(socket.id));
     ack?.({ ok: true });
+  }));
+
+  socket.on("room:resumePending", safeHandler("room:resumePending", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<unknown>(args);
+    const result = resumePendingJoin(
+      isRecord(payload) ? payload.roomCode : undefined,
+      isRecord(payload) ? payload.name : undefined,
+      socket.id,
+    );
+    if (!result.ok) {
+      ack?.({ ok: false, error: result.error, errorCode: result.errorCode });
+      return;
+    }
+    if (!("pending" in result)) {
+      ack?.({ ok: false, error: "The join request expired.", errorCode: "PENDING_EXPIRED" });
+      return;
+    }
+    notifyRooms(result.stalePendingRooms);
+    notifyPending(result.room);
+    ack?.({ ok: true, pending: true, pendingId: result.pendingId });
   }));
 
   socket.on("room:deny", safeHandler("room:deny", (...args: unknown[]) => {
@@ -559,7 +588,8 @@ io.on("connection", (socket) => {
     handleDisconnect(
       socket.id,
       (room, states) => publishRoom(room.code, states),
-      (code) => {
+      (code, pendingSocketIds) => {
+        expirePendingSockets(code, pendingSocketIds);
         dropRoomSubscriptions(code);
       },
     );

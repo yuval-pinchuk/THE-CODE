@@ -27,10 +27,12 @@ type Props = {
   onSetTurnLimit: (turnSeconds: number) => void;
   pending: PendingPlayer[];
   awaitingApproval: boolean;
+  requestExpired: boolean;
   onSetLocked: (locked: boolean) => void;
   onApprove: (pendingId: string) => void;
   onDeny: (pendingId: string) => void;
   onCancelWait: () => void;
+  onRetryWait: () => void;
 };
 
 export default function Lobby({
@@ -50,10 +52,12 @@ export default function Lobby({
   onSetTurnLimit,
   pending,
   awaitingApproval,
+  requestExpired,
   onSetLocked,
   onApprove,
   onDeny,
   onCancelWait,
+  onRetryWait,
 }: Props) {
   const [name, setName] = useState(() => localStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
@@ -116,6 +120,24 @@ export default function Lobby({
       }
     }
     await copyInvite();
+  }
+
+  if (!state && requestExpired) {
+    return (
+      <div className="panel">
+        <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Join room"}</h2>
+        <div className="error">הבקשה להצטרפות פגה. אפשר לנסות שוב.</div>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={onRetryWait}>
+          נסה שוב
+        </button>
+        <div style={{ height: "0.65rem" }} />
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          <button type="button" className="btn btn-ghost" onClick={onCancelWait}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!state && awaitingApproval) {
@@ -376,6 +398,9 @@ export default function Lobby({
       {me?.isManager && pending.length > 0 ? (
         <div className="share-card" style={{ marginTop: "0.85rem" }}>
           <div className="banner warn">Waiting for approval</div>
+          <p className="lobby-lead" style={{ textAlign: "center" }}>
+            שים לב: מישהו הוסר מהחדר הזה, ייתכן שזה אותו אדם
+          </p>
           <ul className="player-list">
             {pending.map((entry) => (
               <li key={entry.id}>

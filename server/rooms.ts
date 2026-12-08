@@ -521,13 +521,19 @@ export type JoinResult =
       state: PublicRoomState;
       stalePendingRooms?: Room[];
     }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "ROOM_LOCKED" };
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "ROOM_LOCKED" | "PENDING_EXPIRED" };
 
 export function listPending(room: Room): { id: string; name: string }[] {
   return room.pending.map((entry) => ({ id: entry.id, name: entry.name }));
 }
 
 /** Drop this socket's waiting requests. Those people never received a seat or a token. */
+export function drainPending(room: Room): string[] {
+  const socketIds = room.pending.map((entry) => entry.socketId);
+  room.pending = [];
+  return socketIds;
+}
+
 export function clearPendingForSocket(socketId: string): Room[] {
   const touched: Room[] = [];
   for (const room of rooms.values()) {
@@ -544,6 +550,27 @@ function pendingNameTaken(room: Room, name: string, exceptSocketId?: string): bo
   return room.pending.some(
     (entry) => entry.socketId !== exceptSocketId && namesMatch(entry.name, name),
   );
+}
+
+const pendingExpired = { ok: false as const, error: "The join request expired.", errorCode: "PENDING_EXPIRED" as const };
+
+/** Re-queue a dropped request. Never creates a room and never grants a seat. */
+export function resumePendingJoin(roomCodeRaw: unknown, nameRaw: unknown, socketId: string): JoinResult {
+  const roomCode = normalizeRoomCode(roomCodeRaw);
+  const name = validateName(nameRaw);
+  if (!roomCode || !name) return pendingExpired;
+  const room = rooms.get(roomCode);
+  if (!room || room.vsComputer || room.phase !== "lobby" || !room.approvalRequired) return pendingExpired;
+  if (room.locked) return { ok: false, error: "This room is locked.", errorCode: "ROOM_LOCKED" };
+  if (room.kickedNames.has(name.toLowerCase())) {
+    return { ok: false, error: "The manager removed you from this room." };
+  }
+  const cap = room.targetPlayers ?? MAX_PLAYERS;
+  if (room.players.length >= cap) return { ok: false, error: `Room is full (max ${cap} players).` };
+  if (isNameTaken(room, name) || pendingNameTaken(room, name, socketId)) {
+    return { ok: false, error: "That name is already taken in this room." };
+  }
+  return queuePending(room, name, socketId);
 }
 
 function queuePending(room: Room, name: string, socketId: string): JoinResult {
@@ -1247,7 +1274,7 @@ export function updateLockedBoard(
 export function handleDisconnect(
   socketId: string,
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
-  onRoomDeleted: (code: string) => void,
+  onRoomDeleted: (code: string, pendingSocketIds: string[]) => void,
 ): void {
   for (const room of rooms.values()) {
     const player = room.players.find((p) => p.socketId === socketId);
@@ -1272,8 +1299,9 @@ export function handleDisconnect(
       current.players = current.players.filter((p) => p.id !== removedId);
 
       if (current.players.length === 0) {
+        const pendingSocketIds = drainPending(current);
         rooms.delete(current.code);
-        onRoomDeleted(current.code);
+        onRoomDeleted(current.code, pendingSocketIds);
         return;
       }
 

@@ -22,7 +22,7 @@ export type Ack<T = unknown> =
       pending?: boolean;
       pendingId?: string;
     }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "ROOM_LOCKED" };
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "ROOM_LOCKED" | "PENDING_EXPIRED" };
 
 if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
   throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
@@ -130,6 +130,10 @@ export function cancelPendingJoin() {
   return emitAck("room:cancelPending", {});
 }
 
+export function resumePendingRequest(payload: { roomCode: string; name: string }) {
+  return emitAck("room:resumePending", payload);
+}
+
 export function onKicked(handler: () => void) {
   socket.on("room:kicked", handler);
   return () => {
@@ -155,6 +159,20 @@ export function onJoinDenied(handler: () => void) {
   socket.on("room:denied", handler);
   return () => {
     socket.off("room:denied", handler);
+  };
+}
+
+export function onPendingExpired(handler: () => void) {
+  socket.on("room:pendingExpired", handler);
+  return () => {
+    socket.off("room:pendingExpired", handler);
+  };
+}
+
+export function onSocketDisconnect(handler: () => void) {
+  socket.on("disconnect", handler);
+  return () => {
+    socket.off("disconnect", handler);
   };
 }
 

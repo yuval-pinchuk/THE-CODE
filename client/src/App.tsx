@@ -38,9 +38,12 @@ import {
   onJoinDenied,
   onKicked,
   onPending,
+  onPendingExpired,
   onRoomState,
+  onSocketDisconnect,
   onSessionReplaced,
   requestRestart,
+  resumePendingRequest,
   setCode,
   setRoomLocked,
   solveCode,
@@ -78,6 +81,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [pendingJoins, setPendingJoins] = useState<PendingPlayer[]>([]);
   const [awaitingApproval, setAwaitingApproval] = useState(false);
+  const [requestExpired, setRequestExpired] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
@@ -113,6 +117,7 @@ export default function App() {
         approvalDismissedRef.current = false;
         setPendingJoins([]);
         setAwaitingApproval(false);
+        setRequestExpired(false);
         setError("The manager removed you from the room.");
       }),
     [],
@@ -122,10 +127,33 @@ export default function App() {
 
   useEffect(
     () =>
+      onPendingExpired(() => {
+        if (approvalDismissedRef.current || !pendingJoinRef.current) return;
+        setAwaitingApproval(false);
+        setRequestExpired(true);
+        setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
+      onSocketDisconnect(() => {
+        if (approvalDismissedRef.current || !pendingJoinRef.current) return;
+        setAwaitingApproval(false);
+        setRequestExpired(true);
+        setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
       onJoinDenied(() => {
         pendingJoinRef.current = null;
         approvalDismissedRef.current = false;
         setAwaitingApproval(false);
+        setRequestExpired(false);
         setError("המנהל דחה את הבקשה להצטרף.");
       }),
     [],
@@ -284,6 +312,7 @@ export default function App() {
       pendingJoinRef.current = null;
       approvalDismissedRef.current = false;
       setAwaitingApproval(false);
+      setRequestExpired(false);
       if (res.errorCode === "ROOM_LOCKED") {
         setError("החדר נעול. רק מי שכבר בחדר יכול לחזור.");
         return;
@@ -298,6 +327,7 @@ export default function App() {
     if (res.pending) {
       approvalDismissedRef.current = false;
       pendingJoinRef.current = { name, roomCode: fallbackCode };
+      setRequestExpired(false);
       setAwaitingApproval(true);
       setState(null);
       setError(null);
@@ -305,6 +335,7 @@ export default function App() {
     }
     pendingJoinRef.current = null;
     approvalDismissedRef.current = false;
+    setRequestExpired(false);
     setAwaitingApproval(false);
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? fallbackCode, name, res.state);
   }
@@ -312,13 +343,22 @@ export default function App() {
   async function resumePendingJoin() {
     const pending = pendingJoinRef.current;
     if (!pending || approvalDismissedRef.current) return;
-    const res = await joinRoom({ name: pending.name, roomCode: pending.roomCode });
+    setAwaitingApproval(false);
+    setRequestExpired(true);
+    const res = await resumePendingRequest({ name: pending.name, roomCode: pending.roomCode });
     if (approvalDismissedRef.current || pendingJoinRef.current !== pending) {
       if (res.ok && res.pending) await cancelPendingJoin();
-      else if (res.ok && res.playerId) await leaveRoom();
       return;
     }
-    applyJoin(res, pending.name, pending.roomCode);
+    if (res.ok && res.pending) {
+      setRequestExpired(false);
+      setAwaitingApproval(true);
+      setError(null);
+      return;
+    }
+    setAwaitingApproval(false);
+    setRequestExpired(true);
+    setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
   }
   resumePendingRef.current = resumePendingJoin;
 
@@ -326,7 +366,19 @@ export default function App() {
     approvalDismissedRef.current = true;
     pendingJoinRef.current = null;
     setAwaitingApproval(false);
+    setRequestExpired(false);
+    setError(null);
     void cancelPendingJoin();
+  }
+
+  async function handleRetryWait() {
+    const pending = pendingJoinRef.current;
+    if (!pending) return;
+    setBusy(true);
+    setError(null);
+    const res = await joinRoom({ name: pending.name, roomCode: pending.roomCode });
+    setBusy(false);
+    applyJoin(res, pending.name, pending.roomCode);
   }
   cancelWaitRef.current = handleCancelWait;
 
@@ -367,11 +419,13 @@ export default function App() {
         if (approvalDismissedRef.current) {
           pendingJoinRef.current = null;
           setAwaitingApproval(false);
+          setRequestExpired(false);
           setState(null);
           void leaveRoom();
           return;
         }
         pendingJoinRef.current = null;
+        setRequestExpired(false);
         setAwaitingApproval(false);
         const name =
           payload.state.players.find((player) => player.id === payload.playerId)?.name ??
@@ -503,6 +557,7 @@ export default function App() {
     approvalDismissedRef.current = false;
     setPendingJoins([]);
     setAwaitingApproval(false);
+    setRequestExpired(false);
     leavingRef.current = false;
   }
 
@@ -604,10 +659,12 @@ export default function App() {
           onSetTurnLimit={handleSetTurnLimit}
           pending={pendingJoins}
           awaitingApproval={awaitingApproval}
+          requestExpired={requestExpired}
           onSetLocked={handleSetLocked}
           onApprove={handleApprove}
           onDeny={handleDeny}
           onCancelWait={handleCancelWait}
+          onRetryWait={handleRetryWait}
         />
       ) : null}
 

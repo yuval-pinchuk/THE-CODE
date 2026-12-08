@@ -156,6 +156,7 @@ test("malformed join and game payloads do not stop the server", async () => {
     assert.equal((await emit(client, "room:setLocked", payload)).ok, false);
     assert.equal((await emit(client, "room:approve", payload)).ok, false);
     assert.equal((await emit(client, "room:deny", payload)).ok, false);
+    assert.equal((await emit(client, "room:resumePending", payload)).ok, false);
   }
   assert.equal((await fetch(url + "/health")).ok, true);
 });
@@ -284,6 +285,32 @@ test("cancelled or disconnected pending join is not seated", async () => {
   const afterDrop = await join(manager, "7303", "Manager", { sessionToken: mgr.sessionToken });
   assert.equal(afterDrop.state.players.some((player) => player.name === "Returner"), false);
   assert.equal((await fetch(url + "/health")).ok, true);
+
+  const restoredNotice = event(manager, "room:pending", (payload) =>
+    payload.pending.some((entry) => entry.name === "Returner"));
+  const restoredSocket = await connect();
+  const restored = await emit(restoredSocket, "room:resumePending", { roomCode: "7303", name: "Returner" });
+  assert.equal(restored.ok, true);
+  assert.equal(restored.pending, true);
+  assert.equal(restored.sessionToken, undefined);
+  assert.equal(restored.state, undefined);
+  await restoredNotice;
+  const stillWaiting = await join(manager, "7303", "Manager", { sessionToken: mgr.sessionToken });
+  assert.equal(stillWaiting.state.players.some((player) => player.name === "Returner"), false);
+  assert.equal((await emit(manager, "room:approve", { pendingId: second.pendingId })).ok, false);
+
+  const expired = event(restoredSocket, "room:pendingExpired");
+  assert.equal((await emit(manager, "room:leave")).ok, true);
+  await expired;
+  const gone = await emit(restoredSocket, "room:resumePending", { roomCode: "7303", name: "Returner" });
+  assert.equal(gone.ok, false);
+  assert.equal(gone.errorCode, "PENDING_EXPIRED");
+  assert.equal(gone.playerId, undefined);
+  assert.equal(gone.sessionToken, undefined);
+  const fresh = await connect();
+  const created = await join(fresh, "7303", "Only");
+  assert.equal(created.state.players.length, 1);
+  assert.equal(created.state.players[0].name, "Only");
 });
 
 test("locked room rejects a tokenless join and still accepts a valid session", async () => {

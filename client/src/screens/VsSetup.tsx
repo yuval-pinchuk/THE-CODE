@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { Difficulty } from "@shared/types";
 import TurnTimeControl from "../components/TurnTimeControl";
 
@@ -32,6 +33,7 @@ export default function VsSetup({
   const [name, setName] = useState(initialName);
   const [difficulty, setDifficulty] = useState<Difficulty>(initialDifficulty);
   const [turnSeconds, setTurnSeconds] = useState(initialTurnSeconds);
+  useBackHandler(() => onBack?.(), Boolean(onBack), BackPriority.screen);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

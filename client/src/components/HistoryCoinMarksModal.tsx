@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { GuessHistoryEntry } from "@shared/types";
 import type { CoinMarks } from "../notesStorage";
 import Coins from "./Coins";
@@ -30,6 +31,7 @@ export default function HistoryCoinMarksModal({
   );
 
   const guessDigits = [...new Set(entry.values)];
+  useBackHandler(onClose, true, BackPriority.coinMarks);
 
   function setMark(kind: "gold" | "silver", index: number, digit: number | null) {
     const next: CoinMarks = {

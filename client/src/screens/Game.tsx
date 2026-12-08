@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type {
   Axis,
   Grid,
@@ -251,6 +252,14 @@ export default function Game({
     }
     return set;
   }, [solveGrid]);
+
+  useBackHandler(() => setSolveOpen(false), solveOpen, BackPriority.solve);
+  useBackHandler(() => setWrongSolveFlash(false), wrongSolveFlash, BackPriority.wrongSolve);
+  useBackHandler(
+    dismissGuessPopup,
+    Boolean(guessPopup) && !showCelebration,
+    BackPriority.guessResult,
+  );
 
   function placeSolve(digit: number) {
     if (!selected) return;

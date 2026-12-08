@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 
@@ -26,6 +27,8 @@ export default function AssignmentCircle({
   onClose,
 }: Props) {
   const [peekId, setPeekId] = useState<string | null>(null);
+  useBackHandler(onClose, true, BackPriority.assignment);
+  useBackHandler(() => setPeekId(null), peekId !== null, BackPriority.assignmentPeek);
   const size = 300;
   const cx = size / 2;
   const cy = size / 2;

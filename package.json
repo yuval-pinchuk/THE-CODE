@@ -19,8 +19,9 @@
     "mobile:android": "npm run mobile:sync:android && cap open android",
     "mobile:ios": "npm run build:mobile && cap sync ios && cap open ios",
     "mobile:sync:android": "npm run build:mobile && cap sync android",
+    "test:client": "node --import tsx --test client/src/backStack.test.ts",
     "test:qa": "node --test scripts/qa-release.test.mjs",
-    "test": "npm run build:server && npm run test:qa"
+    "test": "npm run test:client && npm run build:server && npm run test:qa"
   },
   "dependencies": {
     "@capacitor/android": "8.6.3",

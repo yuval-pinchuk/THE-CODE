@@ -116,7 +116,20 @@ jobs:
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
       - name: Build unsigned AAB
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease
+        run: |
+          set -euo pipefail
+          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle bundleRelease failed"
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting before retry."
+            sleep $((attempt * 30))
+          done
       - name: Verify unsigned AAB
         shell: bash
         run: |
@@ -133,6 +146,9 @@ jobs:
             exit 1
           fi
           echo "UNSIGNED. This artifact is not for upload to Google Play." > android/app/build/outputs/bundle/release/SIGNING.txt
+          printf 'versionCode=%s\nversionName=%s\napplicationId=com.yuvalpinchuk.ninelock\n' \
+            "$ANDROID_VERSION_CODE" "$ANDROID_VERSION_NAME" \
+            > android/app/build/outputs/bundle/release/VERSION.txt
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:
@@ -140,6 +156,7 @@ jobs:
           path: |
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/bundle/release/SIGNING.txt
+            android/app/build/outputs/bundle/release/VERSION.txt
           if-no-files-found: error
           retention-days: 14
 

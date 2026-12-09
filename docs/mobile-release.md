@@ -45,7 +45,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 - **Android Back button behavior**: Custom native plugin (`BackButtonPlugin`) with JavaScript bridge. App confirms exit during active gameplay, navigates back through screens (leaves room before exiting), and handles reconnect screen cancellation.
 - **Display cutouts and safe areas**: Edge-to-edge layout with `windowLayoutInDisplayCutoutMode` and CSS `env(safe-area-inset-*)` already present in global styles.
 - **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
-- **CI signing support**: The Android release workflow produces an unsigned AAB without secrets. The separate Android signing workflow runs manually on the designated branch and signs only after protected environment approval. See `docs/release/android-closed-testing.md`.
+- **CI signing support**: Pull requests build an unsigned AAB and do not read signing secrets. The manual Android signing workflow signs that bundle in a separate job gated by the `android-signing` environment, using `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. The signing job does not run Gradle. Nothing is uploaded to Play. See `docs/release/android-closed-testing.md`.
 - **Store documentation**: Created draft privacy policy (`docs/privacy-policy-draft.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)

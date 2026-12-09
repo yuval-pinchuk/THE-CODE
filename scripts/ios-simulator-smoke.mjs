@@ -82,48 +82,26 @@ async function deviceIsBooted(udid) {
   }
 }
 
-async function springBoardIsUp(udid) {
-  const printed = await simctl(
-    ["spawn", udid, "launchctl", "print", "system"],
-    { allowFail: true, timeout: 15000 },
-  );
-  return /com\.apple\.springboard/i.test(printed);
-}
-
 async function boot(device) {
   note(`simulator ${device.name} ${device.runtime} ${device.udid}`);
   if (device.state !== "Booted") {
     await simctl(["boot", device.udid], { allowFail: true, timeout: 180000 });
   }
-  // simctl reports Booted while a fresh runner is still on the Apple logo.
-  // Installing then is possible; launching is not, until SpringBoard is up.
-  const deadline = Date.now() + 10 * 60 * 1000;
-  let bootedNoted = false;
+  // "Booted" arrives while the Apple logo is still on screen. Launch is retried
+  // until the socket connects, so this wait only has to reach that state.
+  const deadline = Date.now() + 8 * 60 * 1000;
   while (Date.now() < deadline) {
-    let booted = false;
     try {
-      booted = await deviceIsBooted(device.udid);
+      if (await deviceIsBooted(device.udid)) {
+        note("simulator reports Booted");
+        return;
+      }
     } catch (error) {
       note(error instanceof Error ? error.message : String(error));
     }
-    if (booted && !bootedNoted) {
-      note("simulator reports Booted; waiting until SpringBoard is running");
-      bootedNoted = true;
-    }
-    if (booted) {
-      try {
-        if (await springBoardIsUp(device.udid)) {
-          note("SpringBoard is running");
-          await delay(5000);
-          return;
-        }
-      } catch (error) {
-        note(error instanceof Error ? error.message : String(error));
-      }
-    }
     await delay(5000);
   }
-  throw new Error(`Simulator ${device.name} did not finish booting`);
+  throw new Error(`Simulator ${device.name} did not reach Booted`);
 }
 
 function startOsLog(udid) {
@@ -242,28 +220,31 @@ async function runSmoke() {
     consoleText += chunk.toString();
     if (consoleText.length > 1_000_000) consoleText = consoleText.slice(-800_000);
   };
-  function launchApp() {
+  async function launchApp() {
     if (consoleProc && consoleProc.exitCode === null) consoleProc.kill("SIGTERM");
+    await simctl(["terminate", device.udid, bundleId], { allowFail: true, timeout: 20000 });
     consoleProc = spawn("xcrun", ["simctl", "launch", "--console-pty", device.udid, bundleId], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     consoleProc.stdout.on("data", appendConsole);
     consoleProc.stderr.on("data", appendConsole);
   }
-  launchApp();
-  const deadline = Date.now() + 90000;
-  let relaunched = false;
+  // A fresh runner keeps the Apple logo up for several minutes after simctl
+  // says Booted. Launch during that window produces no process. Keep launching
+  // until the home screen can start the app and the socket connects.
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let lastLaunch = 0;
   while (Date.now() < deadline) {
     if (server.log().includes(MARKER)) break;
     if (server.child.exitCode !== null) {
       throw new Error(`Local game server exited while waiting: ${server.log().slice(-500)}`);
     }
-    if (!relaunched && Date.now() > deadline - 70000 && consoleText.trim() === "") {
-      relaunched = true;
-      note("launch produced no console output; launching again");
-      launchApp();
+    if (Date.now() - lastLaunch >= 25000) {
+      note("launching app");
+      await launchApp();
+      lastLaunch = Date.now();
     }
-    await delay(500);
+    await delay(1000);
   }
   writeFileSync(CONSOLE_LOG, consoleText);
   if (!server.log().includes(MARKER)) {

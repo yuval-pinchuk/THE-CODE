@@ -183,7 +183,6 @@ async function screenshot(udid, name) {
 
 let server;
 let osLog;
-let consoleProc;
 
 async function runSmoke() {
   const bundleId = readIosBundleId();
@@ -216,33 +215,38 @@ async function runSmoke() {
   if (!installed) throw new Error(installError);
   note("installed");
   let consoleText = "";
-  const appendConsole = (chunk) => {
-    consoleText += chunk.toString();
-    if (consoleText.length > 1_000_000) consoleText = consoleText.slice(-800_000);
-  };
   async function launchApp() {
-    if (consoleProc && consoleProc.exitCode === null) consoleProc.kill("SIGTERM");
-    await simctl(["terminate", device.udid, bundleId], { allowFail: true, timeout: 20000 });
-    consoleProc = spawn("xcrun", ["simctl", "launch", "--console-pty", device.udid, bundleId], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    consoleProc.stdout.on("data", appendConsole);
-    consoleProc.stderr.on("data", appendConsole);
+    // --console-pty stays attached and produced no output on the runner.
+    // terminate also hung when the app was not running. A plain launch
+    // prints the pid, or the error, and returns.
+    const output = await simctl(["launch", device.udid, bundleId], { allowFail: true, timeout: 60000 });
+    const text = output.trim();
+    consoleText += `${text}\n`;
+    note(`launch: ${text.slice(0, 400) || "(empty)"}`);
+    return /: \d+\s*$/.test(text) || /^\d+\s*$/.test(text);
   }
   // A fresh runner keeps the Apple logo up for several minutes after simctl
-  // says Booted. Launch during that window produces no process. Keep launching
-  // until the home screen can start the app and the socket connects.
+  // says Booted. Launch during that window fails. Retry until the socket connects.
   const deadline = Date.now() + 10 * 60 * 1000;
-  let lastLaunch = 0;
+  let nextLaunch = 0;
+  let shotAfterLaunch = false;
   while (Date.now() < deadline) {
     if (server.log().includes(MARKER)) break;
     if (server.child.exitCode !== null) {
       throw new Error(`Local game server exited while waiting: ${server.log().slice(-500)}`);
     }
-    if (Date.now() - lastLaunch >= 25000) {
-      note("launching app");
-      await launchApp();
-      lastLaunch = Date.now();
+    if (Date.now() >= nextLaunch) {
+      const started = await launchApp();
+      nextLaunch = Date.now() + (started ? 40000 : 10000);
+      if (started && !shotAfterLaunch) {
+        shotAfterLaunch = true;
+        await delay(4000);
+        try {
+          await screenshot(device.udid, "02-launched");
+        } catch (error) {
+          note(error instanceof Error ? error.message : String(error));
+        }
+      }
     }
     await delay(1000);
   }
@@ -272,7 +276,6 @@ try {
     note(`failure screenshot skipped: ${shotError instanceof Error ? shotError.message : shotError}`);
   }
 } finally {
-  if (consoleProc && consoleProc.exitCode === null) consoleProc.kill("SIGTERM");
   if (server) await server.stop();
   if (osLog) await osLog.stop();
   const summary = [

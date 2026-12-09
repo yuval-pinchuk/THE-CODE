@@ -2,7 +2,7 @@ import { FormEvent, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
-import type { Difficulty, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
+import type { Difficulty, PendingPlayer, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
 import { roomInviteUrl } from "../roomUrl";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
@@ -25,6 +25,14 @@ type Props = {
   onFindMatch: (name: string, players: PlayerChoice, timeChoice: TimeChoice) => void;
   onStartVsRound: (difficulty: Difficulty, turnSeconds: number) => void;
   onSetTurnLimit: (turnSeconds: number) => void;
+  pending: PendingPlayer[];
+  awaitingApproval: boolean;
+  requestExpired: boolean;
+  onSetLocked: (locked: boolean) => void;
+  onApprove: (pendingId: string) => void;
+  onDeny: (pendingId: string) => void;
+  onCancelWait: () => void;
+  onRetryWait: () => void;
 };
 
 export default function Lobby({
@@ -42,6 +50,14 @@ export default function Lobby({
   onFindMatch,
   onStartVsRound,
   onSetTurnLimit,
+  pending,
+  awaitingApproval,
+  requestExpired,
+  onSetLocked,
+  onApprove,
+  onDeny,
+  onCancelWait,
+  onRetryWait,
 }: Props) {
   const [name, setName] = useState(() => localStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
@@ -104,6 +120,39 @@ export default function Lobby({
       }
     }
     await copyInvite();
+  }
+
+  if (!state && requestExpired) {
+    return (
+      <div className="panel">
+        <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Join room"}</h2>
+        <div className="error">הבקשה להצטרפות פגה. אפשר לנסות שוב.</div>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={onRetryWait}>
+          נסה שוב
+        </button>
+        <div style={{ height: "0.65rem" }} />
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          <button type="button" className="btn btn-ghost" onClick={onCancelWait}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!state && awaitingApproval) {
+    return (
+      <div className="panel">
+        <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Join room"}</h2>
+        <div className="banner warn">ממתין לאישור המנהל…</div>
+        <div style={{ height: "0.65rem" }} />
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          <button type="button" className="btn btn-ghost" onClick={onCancelWait}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!state && vsOpen && !fromInviteLink) {
@@ -325,6 +374,58 @@ export default function Lobby({
             </button>
           </div>
           {shareStatus ? <p className="share-status">{shareStatus}</p> : null}
+        </div>
+      ) : null}
+
+      {me?.isManager ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ marginTop: "0.85rem" }}
+          disabled={busy}
+          onClick={() => onSetLocked(!state.locked)}
+        >
+          {state.locked ? "Unlock room" : "Lock room"}
+        </button>
+      ) : null}
+
+      {me?.isManager && state.approvalRequired ? (
+        <div className="banner warn" style={{ marginTop: "0.85rem" }}>
+          New players need your approval
+        </div>
+      ) : null}
+
+      {me?.isManager && pending.length > 0 ? (
+        <div className="share-card" style={{ marginTop: "0.85rem" }}>
+          <div className="banner warn">Waiting for approval</div>
+          <p className="lobby-lead" style={{ textAlign: "center" }}>
+            שים לב: מישהו הוסר מהחדר הזה, ייתכן שזה אותו אדם
+          </p>
+          <ul className="player-list">
+            {pending.map((entry) => (
+              <li key={entry.id}>
+                <span>{entry.name}</span>
+                <span className="btn-row">
+                  <button
+                    type="button"
+                    className="queued-guess-btn"
+                    disabled={busy}
+                    onClick={() => onApprove(entry.id)}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    className="kick-btn"
+                    disabled={busy}
+                    onClick={() => onDeny(entry.id)}
+                  >
+                    Deny
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

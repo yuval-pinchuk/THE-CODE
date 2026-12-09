@@ -2,7 +2,12 @@ name: Android preview
 
 on:
   pull_request:
-    branches: [main, mobile/store-foundation]
+    branches:
+      - main
+      - mobile/store-foundation
+      - fix/qa-release-blockers
+      - "fix/**"
+      - "cursor/**"
   workflow_dispatch:
 
 permissions:

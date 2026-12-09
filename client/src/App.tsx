@@ -8,6 +8,7 @@ import type {
   Difficulty,
   Grid,
   LineValues,
+  PendingPlayer,
   PlayerChoice,
   PublicRoomState,
   TimeChoice,
@@ -23,22 +24,33 @@ import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import {
+  approvePending,
+  cancelPendingJoin,
+  denyPending,
   ensureConnected,
   findMatch,
   guessLine,
   joinRoom,
   kickPlayer,
   leaveRoom,
+  onApproved,
   onConnect,
+  onJoinDenied,
   onKicked,
+  onPending,
+  onPendingExpired,
   onRoomState,
+  onSocketDisconnect,
   onSessionReplaced,
   requestRestart,
+  resumePendingRequest,
   setCode,
+  setRoomLocked,
   solveCode,
   startGame,
   startVsComputer,
   setTurnLimit,
+  type Ack,
 } from "./socket";
 
 const PLAYER_KEY = "ofiny_player_id";
@@ -67,10 +79,17 @@ export default function App() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingJoins, setPendingJoins] = useState<PendingPlayer[]>([]);
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
+  const [requestExpired, setRequestExpired] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
+  const pendingJoinRef = useRef<{ name: string; roomCode: string } | null>(null);
+  const approvalDismissedRef = useRef(false);
+  const resumePendingRef = useRef<(() => Promise<void>) | null>(null);
+  const cancelWaitRef = useRef<() => void>(() => {});
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
 
@@ -94,7 +113,48 @@ export default function App() {
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
+        pendingJoinRef.current = null;
+        approvalDismissedRef.current = false;
+        setPendingJoins([]);
+        setAwaitingApproval(false);
+        setRequestExpired(false);
         setError("The manager removed you from the room.");
+      }),
+    [],
+  );
+
+  useEffect(() => onPending((payload) => setPendingJoins(payload.pending)), []);
+
+  useEffect(
+    () =>
+      onPendingExpired(() => {
+        if (approvalDismissedRef.current || !pendingJoinRef.current) return;
+        setAwaitingApproval(false);
+        setRequestExpired(true);
+        setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
+      onSocketDisconnect(() => {
+        if (approvalDismissedRef.current || !pendingJoinRef.current) return;
+        setAwaitingApproval(false);
+        setRequestExpired(true);
+        setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
+      onJoinDenied(() => {
+        pendingJoinRef.current = null;
+        approvalDismissedRef.current = false;
+        setAwaitingApproval(false);
+        setRequestExpired(false);
+        setError("המנהל דחה את הבקשה להצטרף.");
       }),
     [],
   );
@@ -184,11 +244,13 @@ export default function App() {
       if (document.visibilityState && document.visibilityState !== "visible") return;
       ensureConnected();
       void rejoinFromStorage();
+      void resumePendingRef.current?.();
     }
 
     void rejoinFromStorage();
     const offConnect = onConnect(() => {
       void rejoinFromStorage();
+      void resumePendingRef.current?.();
     });
 
     document.addEventListener("visibilitychange", resumeSession);
@@ -200,6 +262,7 @@ export default function App() {
           if (isActive) {
             ensureConnected();
             void rejoinFromStorage();
+            void resumePendingRef.current?.();
           }
         })
       : null;
@@ -238,6 +301,87 @@ export default function App() {
     setLinkRoomCode(null);
   }
 
+  function applyJoin(res: Ack, name: string, fallbackCode: string) {
+    if (!res.ok) {
+      const retryable =
+        res.error === "Not connected. Try again." || res.error === "Connection timed out. Try again.";
+      if (retryable && pendingJoinRef.current) {
+        setAwaitingApproval(true);
+        return;
+      }
+      pendingJoinRef.current = null;
+      approvalDismissedRef.current = false;
+      setAwaitingApproval(false);
+      setRequestExpired(false);
+      if (res.errorCode === "ROOM_LOCKED") {
+        setError("החדר נעול. רק מי שכבר בחדר יכול לחזור.");
+        return;
+      }
+      if (res.errorCode === "INVALID_SESSION") {
+        localStorage.removeItem(ROOM_KEY);
+        localStorage.removeItem(SESSION_KEY);
+      }
+      setError(res.error);
+      return;
+    }
+    if (res.pending) {
+      approvalDismissedRef.current = false;
+      pendingJoinRef.current = { name, roomCode: fallbackCode };
+      setRequestExpired(false);
+      setAwaitingApproval(true);
+      setState(null);
+      setError(null);
+      return;
+    }
+    pendingJoinRef.current = null;
+    approvalDismissedRef.current = false;
+    setRequestExpired(false);
+    setAwaitingApproval(false);
+    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? fallbackCode, name, res.state);
+  }
+
+  async function resumePendingJoin() {
+    const pending = pendingJoinRef.current;
+    if (!pending || approvalDismissedRef.current) return;
+    setAwaitingApproval(false);
+    setRequestExpired(true);
+    const res = await resumePendingRequest({ name: pending.name, roomCode: pending.roomCode });
+    if (approvalDismissedRef.current || pendingJoinRef.current !== pending) {
+      if (res.ok && res.pending) await cancelPendingJoin();
+      return;
+    }
+    if (res.ok && res.pending) {
+      setRequestExpired(false);
+      setAwaitingApproval(true);
+      setError(null);
+      return;
+    }
+    setAwaitingApproval(false);
+    setRequestExpired(true);
+    setError("הבקשה להצטרפות פגה. אפשר לנסות שוב.");
+  }
+  resumePendingRef.current = resumePendingJoin;
+
+  function handleCancelWait() {
+    approvalDismissedRef.current = true;
+    pendingJoinRef.current = null;
+    setAwaitingApproval(false);
+    setRequestExpired(false);
+    setError(null);
+    void cancelPendingJoin();
+  }
+
+  async function handleRetryWait() {
+    const pending = pendingJoinRef.current;
+    if (!pending) return;
+    setBusy(true);
+    setError(null);
+    const res = await joinRoom({ name: pending.name, roomCode: pending.roomCode });
+    setBusy(false);
+    applyJoin(res, pending.name, pending.roomCode);
+  }
+  cancelWaitRef.current = handleCancelWait;
+
   async function handleJoin(name: string, roomCode: string) {
     replacedRef.current = false;
     setBusy(true);
@@ -250,15 +394,7 @@ export default function App() {
         : undefined,
     });
     setBusy(false);
-    if (!res.ok) {
-      if (res.errorCode === "INVALID_SESSION") {
-        localStorage.removeItem(ROOM_KEY);
-        localStorage.removeItem(SESSION_KEY);
-      }
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
+    applyJoin(res, name, roomCode);
   }
 
   function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
@@ -277,8 +413,49 @@ export default function App() {
     void syncAlerts();
   }
 
+  useEffect(
+    () =>
+      onApproved((payload) => {
+        if (approvalDismissedRef.current) {
+          pendingJoinRef.current = null;
+          setAwaitingApproval(false);
+          setRequestExpired(false);
+          setState(null);
+          void leaveRoom();
+          return;
+        }
+        pendingJoinRef.current = null;
+        setRequestExpired(false);
+        setAwaitingApproval(false);
+        const name =
+          payload.state.players.find((player) => player.id === payload.playerId)?.name ??
+          localStorage.getItem(NAME_KEY) ??
+          "";
+        rememberSession(payload.playerId, payload.sessionToken, payload.state.code, name, payload.state);
+      }),
+    [],
+  );
+
   async function handleSetTurnLimit(turnSeconds: number) {
     const res = await setTurnLimit(turnSeconds);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleSetLocked(locked: boolean) {
+    setError(null);
+    const res = await setRoomLocked(locked);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleApprove(pendingId: string) {
+    setError(null);
+    const res = await approvePending(pendingId);
+    if (!res.ok) setError(res.error);
+  }
+
+  async function handleDeny(pendingId: string) {
+    setError(null);
+    const res = await denyPending(pendingId);
     if (!res.ok) setError(res.error);
   }
 
@@ -302,11 +479,7 @@ export default function App() {
     setError(null);
     const res = await startVsComputer({ name, difficulty, turnSeconds });
     setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
+    applyJoin(res, name, res.ok ? res.state?.code ?? "" : "");
   }
 
   async function handleFindMatch(name: string, players: PlayerChoice, timeChoice: TimeChoice) {
@@ -314,11 +487,7 @@ export default function App() {
     setError(null);
     const res = await findMatch({ name, players, timeChoice });
     setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
+    applyJoin(res, name, res.ok ? res.state?.code ?? "" : "");
   }
 
   async function handleStartVsRound(difficulty: Difficulty, turnSeconds: number) {
@@ -384,6 +553,11 @@ export default function App() {
     setLinkRoomCode(null);
     setBusy(false);
     setState(null);
+    pendingJoinRef.current = null;
+    approvalDismissedRef.current = false;
+    setPendingJoins([]);
+    setAwaitingApproval(false);
+    setRequestExpired(false);
     leavingRef.current = false;
   }
 
@@ -399,6 +573,11 @@ export default function App() {
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
 
   const handleBackButton = useCallback(() => {
+    if (pendingJoinRef.current) {
+      cancelWaitRef.current();
+      return true;
+    }
+
     if (reconnecting && hasSavedSession()) {
       cancelReconnect();
       return true;
@@ -478,6 +657,14 @@ export default function App() {
           onFindMatch={handleFindMatch}
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
+          pending={pendingJoins}
+          awaitingApproval={awaitingApproval}
+          requestExpired={requestExpired}
+          onSetLocked={handleSetLocked}
+          onApprove={handleApprove}
+          onDeny={handleDeny}
+          onCancelWait={handleCancelWait}
+          onRetryWait={handleRetryWait}
         />
       ) : null}
 

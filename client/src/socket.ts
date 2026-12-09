@@ -1,10 +1,12 @@
 import { io, Socket } from "socket.io-client";
 import { Capacitor } from "@capacitor/core";
 import type {
+  ApprovedJoinPayload,
   Difficulty,
   FindMatchPayload,
   GuessLinePayload,
   JoinPayload,
+  PendingListPayload,
   PublicRoomState,
   SetCodePayload,
   SolvePayload,
@@ -12,8 +14,15 @@ import type {
 } from "@shared/types";
 
 export type Ack<T = unknown> =
-  | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+  | {
+      ok: true;
+      playerId?: string;
+      sessionToken?: string;
+      state?: PublicRoomState;
+      pending?: boolean;
+      pendingId?: string;
+    }
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "ROOM_LOCKED" | "PENDING_EXPIRED" };
 
 if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
   throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
@@ -105,10 +114,65 @@ export function kickPlayer(playerId: string) {
   return emitAck("room:kick", { playerId });
 }
 
+export function setRoomLocked(locked: boolean) {
+  return emitAck("room:setLocked", { locked });
+}
+
+export function approvePending(pendingId: string) {
+  return emitAck("room:approve", { pendingId });
+}
+
+export function denyPending(pendingId: string) {
+  return emitAck("room:deny", { pendingId });
+}
+
+export function cancelPendingJoin() {
+  return emitAck("room:cancelPending", {});
+}
+
+export function resumePendingRequest(payload: { roomCode: string; name: string }) {
+  return emitAck("room:resumePending", payload);
+}
+
 export function onKicked(handler: () => void) {
   socket.on("room:kicked", handler);
   return () => {
     socket.off("room:kicked", handler);
+  };
+}
+
+export function onPending(handler: (payload: PendingListPayload) => void) {
+  socket.on("room:pending", handler);
+  return () => {
+    socket.off("room:pending", handler);
+  };
+}
+
+export function onApproved(handler: (payload: ApprovedJoinPayload) => void) {
+  socket.on("room:approved", handler);
+  return () => {
+    socket.off("room:approved", handler);
+  };
+}
+
+export function onJoinDenied(handler: () => void) {
+  socket.on("room:denied", handler);
+  return () => {
+    socket.off("room:denied", handler);
+  };
+}
+
+export function onPendingExpired(handler: () => void) {
+  socket.on("room:pendingExpired", handler);
+  return () => {
+    socket.off("room:pendingExpired", handler);
+  };
+}
+
+export function onSocketDisconnect(handler: () => void) {
+  socket.on("disconnect", handler);
+  return () => {
+    socket.off("disconnect", handler);
   };
 }
 

@@ -51,7 +51,24 @@ jobs:
         run: npm run mobile:sync:android
       - name: Build and test Android
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/gradle-preview.log"
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease >"$log" 2>&1
+          code=$?
+          set -e
+          cat "$log"
+          if [ "$code" -eq 0 ]; then
+            exit 0
+          fi
+          if grep -q "status code 429" "$log"; then
+            echo "Maven Central returned 429. Retrying Gradle once after 45s."
+            sleep 45
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+            exit 0
+          fi
+          exit "$code"
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:

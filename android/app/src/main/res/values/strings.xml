@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">PIN CODE</string>
-    <string name="title_activity_main">PIN CODE</string>
+    <string name="app_name">Nine Lock</string>
+    <string name="title_activity_main">Nine Lock</string>
     <string name="package_name">com.yuvalpinchuk.thecode</string>
     <string name="custom_url_scheme">com.yuvalpinchuk.thecode</string>
 </resources>

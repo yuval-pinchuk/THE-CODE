@@ -20,7 +20,7 @@
     panel.setAttribute("lang", "he");
     panel.style.cssText = "margin:24px auto;max-width:28rem;padding:24px;border-radius:16px;background:#fff;color:#0b3d4a;font-family:sans-serif;line-height:1.5;text-align:right;";
     var title = document.createElement("h1");
-    title.textContent = "PIN CODE";
+    title.textContent = "Nine Lock";
     title.style.marginTop = "0";
     var text = document.createElement("p");
     text.textContent = "גרסת הדפדפן המובנה במכשיר ישנה מדי, ולכן האפליקציה לא יכולה להיפתח. עדכנו את Android System WebView או את Chrome מחנות Play, ואז פתחו את האפליקציה שוב.";

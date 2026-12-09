@@ -16,7 +16,7 @@ keytool -genkeypair -v \
   -keysize 2048 \
   -validity 10000 \
   -storetype PKCS12 \
-  -dname "CN=PIN CODE, OU=Android, O=Yuval Pinchuk, C=IL"
+  -dname "CN=Nine Lock, OU=Android, O=Yuval Pinchuk, C=IL"
 ```
 
 Keep the `.p12` file and its password somewhere outside the repository (a password manager and an offline copy). Losing the upload key does not by itself block updates once Play App Signing is on, but replacing it is a Play Console support step. `*.jks`, `*.p12`, `*.keystore`, and `keystore.properties` are gitignored.

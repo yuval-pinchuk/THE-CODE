@@ -1,14 +1,14 @@
 # Privacy Policy (DRAFT)
 
 **Last Updated:** [DATE - To be set before publication]  
-**App Name:** PIN CODE (provisional)  
+**App Name:** Nine Lock  
 **Developer:** [Developer name and contact - To be confirmed]
 
 ---
 
 ## Overview
 
-This privacy policy describes how PIN CODE collects, uses, and protects your information when you use our mobile application and web service.
+This privacy policy describes how Nine Lock collects, uses, and protects your information when you use our mobile application and web service.
 
 ---
 
@@ -87,7 +87,7 @@ The Android app requests the following device permissions:
 
 ## Children's Privacy
 
-PIN CODE does not knowingly collect personal information from children under 13. The game does not require an account or any age-verified registration. If you are a parent or guardian and believe your child has provided us with information, please contact us, and we will delete it promptly.
+Nine Lock does not knowingly collect personal information from children under 13. The game does not require an account or any age-verified registration. If you are a parent or guardian and believe your child has provided us with information, please contact us, and we will delete it promptly.
 
 **Age Rating**: [TO BE DETERMINED based on content rating and store requirements]
 
@@ -131,7 +131,7 @@ If you have questions about this privacy policy or our data practices, please co
 ## Open Questions / To Be Resolved Before Publication
 
 1. **Developer Identity**: Confirm the official developer name, entity (individual vs. company), and contact information.
-2. **App Name**: Confirm whether "PIN CODE" is the final app name or if it will change.
+2. **App Name**: Nine Lock.
 3. **Hosting Provider**: Confirm whether Render.com free tier will be used for production, or if a different hosting/backend solution will be deployed before launch.
 4. **Support Contact**: Establish an official support email address and support page URL.
 5. **VAPID Keys**: Confirm whether production will use persistent VAPID keys (recommended) or continue generating temporary keys on each server restart.

@@ -156,7 +156,7 @@ export function notifyTurnPlayers(room: Room): void {
   entry.lastNotifiedKey = key;
 
   void send(current.id, entry, {
-    title: "PIN CODE",
+    title: "Nine Lock",
     body: `It's your turn in room ${room.code}`,
     tag: `turn-${room.code}`,
     url: "/",

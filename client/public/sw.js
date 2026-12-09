@@ -9,7 +9,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "PIN CODE", body: "It's your turn", tag: "pin-code-turn", url: "/" };
+  let data = { title: "Nine Lock", body: "It's your turn", tag: "nine-lock-turn", url: "/" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {

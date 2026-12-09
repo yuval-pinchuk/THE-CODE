@@ -1,9 +1,9 @@
 # Google Play Data Safety Questionnaire (DRAFT)
 
-**App Name:** PIN CODE (provisional)  
+**App Name:** Nine Lock  
 **Last Updated:** [DATE]
 
-This document provides answers for the Google Play Console Data Safety form based on the current implementation of PIN CODE.
+This document provides answers for the Google Play Console Data Safety form based on the current implementation of Nine Lock.
 
 ---
 

@@ -502,7 +502,7 @@ if (existsSync(clientIndex)) {
 const PORT = Number(process.env.PORT) || 3000;
 
 httpServer.listen(PORT, () => {
-  console.log(`PIN CODE server listening on :${PORT}`);
+  console.log(`Nine Lock server listening on :${PORT}`);
   if (existsSync(clientIndex)) {
     console.log(`Serving client from ${clientDist}`);
   }

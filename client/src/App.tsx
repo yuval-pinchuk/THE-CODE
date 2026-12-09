@@ -427,7 +427,7 @@ export default function App() {
       <div className="app-shell">
         <header>
           <h1 className="brand">
-            PIN <span>CODE</span>
+            Nine <span>Lock</span>
           </h1>
           <p className="tagline">Crack the 3×3 code</p>
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (

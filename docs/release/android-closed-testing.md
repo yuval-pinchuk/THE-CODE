@@ -2,7 +2,7 @@
 
 Play closed testing depends on account verification and the store listing. A build or passing CI check does not start Play's tester opt-in clock. Nothing in this repository uploads to Play, creates a developer account, or spends money.
 
-`applicationId` is **`com.yuvalpinchuk.thecode`**. It is final and cannot be changed after the first upload. `targetSdk` is **36**, which is what Play requires for new apps as of 31 August 2026 (and it also meets the older API 35 floor). `versionCode` is the manual Android signing workflow's run number, or the manual input. A re-run keeps that number. The preview workflow pins `versionCode` 1 and is not a Play upload, so the two workflows do not share or decrease version codes. `versionName` is `1.0.<run number>` unless supplied manually.
+`applicationId` is **`com.yuvalpinchuk.ninelock`**. It is final and cannot be changed after the first upload. `targetSdk` is **36**, which is what Play requires for new apps as of 31 August 2026 (and it also meets the older API 35 floor). `versionCode` is the manual Android signing workflow's run number, or the manual input. A re-run keeps that number. The preview workflow pins `versionCode` 1 and is not a Play upload, so the two workflows do not share or decrease version codes. `versionName` is `1.0.<run number>` unless supplied manually.
 
 ## Create the upload keystore
 
@@ -16,7 +16,7 @@ keytool -genkeypair -v \
   -keysize 2048 \
   -validity 10000 \
   -storetype PKCS12 \
-  -dname "CN=PIN CODE, OU=Android, O=Yuval Pinchuk, C=IL"
+  -dname "CN=Nine Lock, OU=Android, O=Yuval Pinchuk, C=IL"
 ```
 
 Keep the `.p12` file and its password somewhere outside the repository (a password manager and an offline copy). Losing the upload key does not by itself block updates once Play App Signing is on, but replacing it is a Play Console support step. `*.jks`, `*.p12`, `*.keystore`, and `keystore.properties` are gitignored.

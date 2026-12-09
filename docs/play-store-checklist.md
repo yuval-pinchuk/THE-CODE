@@ -1,10 +1,10 @@
 # Google Play Store Launch Checklist
 
-**App Name:** PIN CODE (provisional)  
+**App Name:** Nine Lock  
 **Status:** Pre-submission preparation  
 **Last Updated:** [DATE]
 
-This checklist covers all requirements for submitting PIN CODE to the Google Play Store for internal testing, closed testing, and eventual public release.
+This checklist covers all requirements for submitting Nine Lock to the Google Play Store for internal testing, closed testing, and eventual public release.
 
 ---
 
@@ -23,10 +23,10 @@ This checklist covers all requirements for submitting PIN CODE to the Google Pla
 ---
 
 ### 2. App Identity and Branding
-- [ ] **App Name:** Confirm final app name (currently "PIN CODE")
+- [x] **App Name:** Nine Lock
   - Check availability on Google Play (search for conflicting names)
   - Ensure no trademark conflicts
-- [ ] **Package ID:** Confirm `com.yuvalpinchuk.thecode` is final
+- [x] **Package ID:** `com.yuvalpinchuk.ninelock`
   - ⚠️ **Cannot be changed after first upload**
 - [ ] **App Icon:** Design and prepare 512×512 PNG icon (required for Play Console)
   - Must be unique and not violate trademarks
@@ -166,7 +166,7 @@ This checklist covers all requirements for submitting PIN CODE to the Google Pla
   - Or use CI: Add keystore secrets to GitHub Actions
 - [ ] **Upload to Play Console:** Upload AAB to Internal Testing or Closed Testing
 - [ ] **Release Notes:** Write clear release notes for each version
-  - For first release: "Initial release. Play PIN CODE with 2-8 players online!"
+  - For first release: "Initial release. Play Nine Lock with 2-8 players online!"
 - [ ] **Rollout Strategy:** Choose gradual rollout percentage (optional for production)
   - Start with 10-20% of users, increase if no issues
   - Allows for safe rollout and quick rollback if needed
@@ -211,9 +211,9 @@ This checklist covers all requirements for submitting PIN CODE to the Google Pla
 
 Before proceeding with submission, the following decisions must be made:
 
-1. **App Name:** Confirm "PIN CODE" is the final name or choose a new one
+1. **App Name:** Nine Lock
    - Check Google Play for name availability and trademark conflicts
-2. **Package ID:** Confirm `com.yuvalpinchuk.thecode` (cannot be changed later)
+2. **Package ID:** `com.yuvalpinchuk.ninelock` (cannot be changed after the first upload)
 3. **Developer Account Owner:** Personal account or company account? (affects name displayed on Play Store)
 4. **Icon and Branding:** Design app icon, feature graphic, and screenshots
 5. **Domain and Backend:** Upgrade to paid hosting or stick with free tier?

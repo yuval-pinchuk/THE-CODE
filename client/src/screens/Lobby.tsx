@@ -81,8 +81,8 @@ export default function Lobby({
     if (Capacitor.isNativePlatform()) {
       try {
         await Share.share({
-          title: "PIN CODE",
-          text: `Join my PIN CODE room ${state.code}`,
+          title: "Nine Lock",
+          text: `Join my Nine Lock room ${state.code}`,
           url: inviteUrl,
         });
         return;
@@ -94,8 +94,8 @@ export default function Lobby({
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: "PIN CODE",
-          text: `Join my PIN CODE room ${state.code}`,
+          title: "Nine Lock",
+          text: `Join my Nine Lock room ${state.code}`,
           url: inviteUrl,
         });
         return;

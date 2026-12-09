@@ -23,14 +23,13 @@ jobs:
       version_name: ${{ inputs.version_name }}
       version_code: ${{ inputs.version_code }}
       skip_emulator: true
+      sign_release: false
 
   sign:
     if: github.ref == 'refs/heads/mobile/store-foundation'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Configure required reviewer and selected branch protection in GitHub first.
-    environment: android-signing
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -41,22 +40,30 @@ jobs:
           distribution: temurin
           java-version: '21'
       # Do not check out the repo or run project scripts on the signing runner.
+      # Reads the four repository Action secrets from issue #30. Does not print them.
       - name: Sign and verify AAB
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.RELEASE_PKCS12_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_PKCS12_PASSWORD }}
-          ANDROID_KEY_ALIAS: upload
-          ANDROID_KEY_PASSWORD: ${{ secrets.RELEASE_PKCS12_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          set +x
           umask 077
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Set both RELEASE_PKCS12_BASE64 and RELEASE_PKCS12_PASSWORD in the android-signing environment"
-              exit 1
+
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name-}" ]; then
+              echo "::error::Repository secret ${name} is empty."
+              missing=1
             fi
           done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Signing needs ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD. Their values are not printed."
+            exit 1
+          fi
 
           shopt -s nullglob
           files=(unsigned-aab/*.aab)
@@ -70,21 +77,88 @@ jobs:
             exit 1
           fi
 
-          temp_dir="$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")"
+          temp_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/android-signing.XXXXXX")"
           trap 'rm -rf -- "$temp_dir"' EXIT
           keystore="$temp_dir/upload.p12"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$keystore"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$keystore"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64. The value was not printed."
+            exit 1
+          fi
+          if [ ! -s "$keystore" ]; then
+            echo "::error::Decoded keystore is empty."
+            exit 1
+          fi
 
-          jarsigner -keystore "$keystore" -storetype PKCS12 \
-            -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
-            -signedjar "$temp_dir/app-release.aab" "${files[0]}" "$ANDROID_KEY_ALIAS"
+          sign_aab() {
+            jarsigner -keystore "$keystore" -storetype PKCS12 \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env "$1" \
+              -signedjar "$temp_dir/app-release.aab" "${files[0]}" "$ANDROID_KEY_ALIAS"
+          }
+
+          set +e
+          sign_aab ANDROID_KEY_PASSWORD
+          sign_status=$?
+          set -e
+          if [ "$sign_status" -ne 0 ]; then
+            rm -f -- "$temp_dir/app-release.aab"
+            echo "PKCS12 rejected the key password. Retrying with the store password."
+            export ANDROID_PKCS12_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+            sign_aab ANDROID_PKCS12_KEY_PASSWORD
+          fi
+
           jarsigner -verify -strict -keystore "$keystore" -storetype PKCS12 \
             -storepass:env ANDROID_KEYSTORE_PASSWORD "$temp_dir/app-release.aab" "$ANDROID_KEY_ALIAS"
+          rm -f -- "$keystore"
+
           mkdir -p signed-aab
-          mv "$temp_dir/app-release.aab" signed-aab/app-release.aab
+          cp "$temp_dir/app-release.aab" signed-aab/app-release.aab
+          jarsigner -verify -verbose -certs signed-aab/app-release.aab > signed-aab/signing-verify.txt
+          keytool -printcert -jarfile signed-aab/app-release.aab > signed-aab/printcert.txt
+
+          if grep -Eq 'CN=Android Debug' signed-aab/printcert.txt; then
+            echo "::error::AAB is signed with the Android debug certificate."
+            exit 1
+          fi
+          if ! grep -q 'jar verified.' signed-aab/signing-verify.txt; then
+            echo "::error::jarsigner did not verify the AAB."
+            exit 1
+          fi
+          if ! grep -q 'SHA256:' signed-aab/printcert.txt; then
+            echo "::error::Signer certificate has no SHA-256 fingerprint."
+            exit 1
+          fi
+
+          {
+            echo "Signed with the upload key. This artifact is not uploaded to Google Play."
+            echo "The Android debug certificate (CN=Android Debug) is not the signer."
+            echo
+            echo "Certificate:"
+            grep -E '^(Owner|Issuer|Serial number|Valid from):' signed-aab/printcert.txt || true
+            grep 'SHA256:' signed-aab/printcert.txt || true
+            echo
+            if [ -f unsigned-aab/VERSION.txt ]; then
+              echo "Build version (from the unsigned bundle job):"
+              cat unsigned-aab/VERSION.txt
+            fi
+          } > signed-aab/signing-report.txt
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Upload key certificate"
+              grep -E '^(Owner|Issuer|Valid from):|^[[:space:]]*SHA256:' signed-aab/printcert.txt
+              echo
+              if [ -f unsigned-aab/VERSION.txt ]; then
+                cat unsigned-aab/VERSION.txt
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-signed-aab
-          path: signed-aab/app-release.aab
+          path: |
+            signed-aab/app-release.aab
+            signed-aab/signing-report.txt
+            signed-aab/signing-verify.txt
+            signed-aab/printcert.txt
           if-no-files-found: error
           retention-days: 7

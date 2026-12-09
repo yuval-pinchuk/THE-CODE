@@ -23,26 +23,23 @@ Keep the `.p12` file and its password somewhere outside the repository (a passwo
 
 For a local signed bundle, copy `android/keystore.properties.example` to `android/keystore.properties` and point `storeFile` at the keystore (relative to `android/` unless absolute). If that file or the environment variables are incomplete, `bundleRelease` stays unsigned.
 
-## GitHub Actions: unsigned checks and manual signing
+## GitHub Actions: unsigned build, then upload-key signing
 
-- **Android release** (`.github/workflows/android-release.yml`) runs PR checks and builds an unsigned bundle. It never reads signing secrets. Its `android-unsigned-aab` artifact is for verification, not for Play.
-- **Android signing** (`.github/workflows/android-signing.yml`) is manual only. It builds without secrets, then runs a separate signing job after approval. The signing job downloads the unsigned bundle and does not check out the repository or run npm, Gradle, or project scripts. It signs and verifies the exact bundle, then retains only the signed AAB for seven days. It never uploads to Play.
+- **Android release** (`.github/workflows/android-release.yml`) runs PR checks. The bundle job never reads signing secrets and uploads `android-unsigned-aab` for verification. On a pull request from this repository, and on a manual run, a later job signs that exact bundle. Fork pull requests stay unsigned because GitHub does not pass secrets to them.
+- **Android signing** (`.github/workflows/android-signing.yml`) is manual only, on `mobile/store-foundation`. It builds without secrets (`sign_release: false`), then signs in a separate job. That job does not check out the repository or run npm, Gradle, or project scripts. It keeps the signed AAB for seven days.
 
-Before storing any secrets:
-
-1. Get the release code reviewed. Set or verify protection for `mobile/store-foundation`. GitHub requires the manual workflow file to exist on the default branch before it can be dispatched; don't merge the mobile stack into the default branch only to make a workflow appear.
-2. In **Settings → Environments**, explicitly create `android-signing`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only the branch `mobile/store-foundation`; don't add tags or PR refs.
-3. Add a required reviewer and disable administrative bypass. Use a separate trusted reviewer if enabling **Prevent self-review**; otherwise the account running the workflow must be able to approve it. Verify these controls on GitHub before entering any values. If the controls aren't available, keep the key local and sign locally instead.
-4. Add the following secrets to **that environment only**, not to repository or organization secrets. Do not put the keystore or its Base64 value in source, messages, logs or build artifacts.
+Neither workflow uploads to Google Play. The signing jobs read these **repository** Action secrets (issue #30), not an environment and not `RELEASE_PKCS12_*`:
 
 | Secret | Value |
 | --- | --- |
-| `RELEASE_PKCS12_BASE64` | Base64 of `the-code-upload.p12` (one line, entered privately) |
-| `RELEASE_PKCS12_PASSWORD` | The PKCS12 password (used for both the store and key) |
+| `ANDROID_KEYSTORE_BASE64` | Base64 of `the-code-upload.p12` (one line, entered privately) |
+| `ANDROID_KEYSTORE_PASSWORD` | PKCS12 store password |
+| `ANDROID_KEY_ALIAS` | Key alias (`upload` if you used the command above) |
+| `ANDROID_KEY_PASSWORD` | Key password. For PKCS12 this is the same as the store password. If it differs, signing retries with the store password and does not print either value. |
 
-The signing workflow expects the alias `upload`. It does not use the old repository-level `ANDROID_*` secrets listed in the original signing plan.
+Do not put the keystore or its Base64 value in source, messages, logs, or build artifacts. The signed artifact contains the public certificate only, not the private key. A build artifact in this public repository is not a private delivery channel. Use a local signing flow if the signed binary must remain private.
 
-Run **Actions → Android signing → Run workflow**, choose `mobile/store-foundation`, and review the commit before approving the job. Download `android-signed-aab` after successful verification. A build artifact in this public repository is not a private delivery channel; the artifact contains no private key. Use a local signing flow if the signed binary must remain private. Use only the signed AAB for a manual Play submission, after separate approval.
+GitHub requires the manual workflow file to exist on the default branch before it can be dispatched. Don't merge the mobile stack into the default branch only to make that workflow appear. Until then, a same-repo pull request into `mobile/store-foundation` runs the release workflow, which signs when the four secrets are set. Download `android-signed-aab` after `jarsigner` verification. Use only that signed AAB for a manual Play submission, after separate approval.
 
 ## Play App Signing
 

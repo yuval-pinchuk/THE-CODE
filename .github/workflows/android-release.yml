@@ -11,11 +11,6 @@ on:
         description: "Optional versionCode (default: this workflow's run number)"
         required: false
         type: string
-      sign_release:
-        description: "Sign the AAB with the upload key (repository signing secrets)"
-        required: false
-        type: boolean
-        default: true
   workflow_call:
     inputs:
       version_name:
@@ -25,12 +20,6 @@ on:
         required: false
         type: string
       skip_emulator:
-        required: false
-        type: boolean
-        default: false
-      # Callers that sign in their own job pass false so this workflow does not
-      # read the keystore. A direct pull_request or workflow_dispatch still signs.
-      sign_release:
         required: false
         type: boolean
         default: false
@@ -168,158 +157,6 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/bundle/release/SIGNING.txt
             android/app/build/outputs/bundle/release/VERSION.txt
-          if-no-files-found: error
-          retention-days: 14
-
-  sign:
-    name: Sign release AAB
-    needs: bundle
-    # Same-repo pull requests and a direct manual run sign with the four
-    # repository secrets from issue #30. The manual Android signing workflow
-    # passes sign_release: false and signs in its own job, which does not
-    # check out the repo. Fork pull requests do not receive secrets.
-    if: >-
-      needs.bundle.result == 'success' &&
-      (
-        (
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ) ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          inputs.sign_release
-        )
-      )
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: android-unsigned-aab
-          path: unsigned-aab
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Sign and verify AAB
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          set +x
-          umask 077
-
-          missing=0
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name-}" ]; then
-              echo "::error::Repository secret ${name} is empty."
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Signing needs ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD. Their values are not printed."
-            exit 1
-          fi
-
-          shopt -s nullglob
-          files=(unsigned-aab/*.aab)
-          if [ "${#files[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one unsigned AAB"
-            exit 1
-          fi
-          entries="$(unzip -Z1 "${files[0]}")"
-          if grep -Eiq '^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)$' <<< "$entries"; then
-            echo "::error::Refusing to sign an already-signed AAB"
-            exit 1
-          fi
-
-          temp_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/android-signing.XXXXXX")"
-          trap 'rm -rf -- "$temp_dir"' EXIT
-          keystore="$temp_dir/upload.p12"
-          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$keystore"; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64. The value was not printed."
-            exit 1
-          fi
-          if [ ! -s "$keystore" ]; then
-            echo "::error::Decoded keystore is empty."
-            exit 1
-          fi
-
-          sign_aab() {
-            jarsigner -keystore "$keystore" -storetype PKCS12 \
-              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env "$1" \
-              -signedjar "$temp_dir/app-release.aab" "${files[0]}" "$ANDROID_KEY_ALIAS"
-          }
-
-          set +e
-          sign_aab ANDROID_KEY_PASSWORD
-          sign_status=$?
-          set -e
-          if [ "$sign_status" -ne 0 ]; then
-            rm -f -- "$temp_dir/app-release.aab"
-            echo "PKCS12 rejected the key password. Retrying with the store password."
-            export ANDROID_PKCS12_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
-            sign_aab ANDROID_PKCS12_KEY_PASSWORD
-          fi
-
-          jarsigner -verify -strict -keystore "$keystore" -storetype PKCS12 \
-            -storepass:env ANDROID_KEYSTORE_PASSWORD "$temp_dir/app-release.aab" "$ANDROID_KEY_ALIAS"
-          rm -f -- "$keystore"
-
-          mkdir -p signed-aab
-          cp "$temp_dir/app-release.aab" signed-aab/app-release.aab
-          jarsigner -verify -verbose -certs signed-aab/app-release.aab > signed-aab/signing-verify.txt
-          keytool -printcert -jarfile signed-aab/app-release.aab > signed-aab/printcert.txt
-
-          if grep -Eq 'CN=Android Debug' signed-aab/printcert.txt; then
-            echo "::error::AAB is signed with the Android debug certificate."
-            exit 1
-          fi
-          if ! grep -q 'jar verified.' signed-aab/signing-verify.txt; then
-            echo "::error::jarsigner did not verify the AAB."
-            exit 1
-          fi
-          if ! grep -q 'SHA256:' signed-aab/printcert.txt; then
-            echo "::error::Signer certificate has no SHA-256 fingerprint."
-            exit 1
-          fi
-
-          {
-            echo "Signed with the upload key. This artifact is not uploaded to Google Play."
-            echo "The Android debug certificate (CN=Android Debug) is not the signer."
-            echo
-            echo "Certificate:"
-            grep -E '^(Owner|Issuer|Serial number|Valid from):' signed-aab/printcert.txt || true
-            grep 'SHA256:' signed-aab/printcert.txt || true
-            echo
-            if [ -f unsigned-aab/VERSION.txt ]; then
-              echo "Build version (from the unsigned bundle job):"
-              cat unsigned-aab/VERSION.txt
-            fi
-          } > signed-aab/signing-report.txt
-
-          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            {
-              echo "### Upload key certificate"
-              grep -E '^(Owner|Issuer|Valid from):|^[[:space:]]*SHA256:' signed-aab/printcert.txt
-              echo
-              if [ -f unsigned-aab/VERSION.txt ]; then
-                cat unsigned-aab/VERSION.txt
-              fi
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-signed-aab
-          path: |
-            signed-aab/app-release.aab
-            signed-aab/signing-report.txt
-            signed-aab/signing-verify.txt
-            signed-aab/printcert.txt
           if-no-files-found: error
           retention-days: 14
 

@@ -23,13 +23,15 @@ jobs:
       version_name: ${{ inputs.version_name }}
       version_code: ${{ inputs.version_code }}
       skip_emulator: true
-      sign_release: false
 
   sign:
     if: github.ref == 'refs/heads/mobile/store-foundation'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # The upload key is available only after this environment's protection rules pass.
+    # Pull requests do not run this job, and the Gradle build job does not receive these secrets.
+    environment: android-signing
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

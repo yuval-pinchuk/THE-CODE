@@ -1,20 +1,10 @@
 # Nine Lock privacy policy / מדיניות הפרטיות של Nine Lock
 
-**Status:** Approved text, not yet published. This change does not deploy it, does not enable GitHub Pages, and does not add a server route.
-
 **Effective date / תאריך תחולה:** 15 December 2026 (15.12.2026)
 **Contact / יצירת קשר:** ninelock.app@gmail.com
 **App / אפליקציה:** Nine Lock
 **Android application id:** `com.yuvalpinchuk.ninelock`
 **Publisher / מפרסם:** Yuval Pinchuk
-
-An earlier English draft is `docs/privacy-policy-draft.md`. This file is the bilingual copy prepared against the code on `mobile/store-foundation` (head `6b5a42a`). Where the two differ, this file matches the code. Anything still open is marked **TODO** and listed again at the end.
-
----
-
-## How this would be hosted
-
-Google Play needs a public HTTPS URL for the privacy policy. This file is the source text only. This change does not enable GitHub Pages, does not add a Pages workflow, and does not add a route on the game server. A GitHub source-view URL (`github.com/.../blob/...`) is the file in the repository, not a policy page to put in the Play listing. The listing should use the public page only after that page exists.
 
 ---
 
@@ -46,25 +36,17 @@ The app opens a Socket.IO connection over HTTPS to the game server. While you ar
 
 The game code does not record your IP address in the room, the player record, or a database. The machine that accepts the connection, and the hosting provider in front of it, can see connection metadata such as IP address, time, and the HTTP path. See retention.
 
-**TODO:** Confirm what Render keeps in platform logs, and for how long. A failed web-push send logs the error object from the push library (`server/push.ts`). That object may include the push endpoint. Confirm whether production logs should redact it.
-
 ### Push notifications
 
 **Android app.** Turn alerts are not implemented. On a native build the alerts code reports itself as unsupported. The repository has no `google-services.json` and does not collect a Firebase Cloud Messaging registration token.
 
 **Web browser.** If you turn alerts on, the site asks for notification permission and sends a Web Push subscription to the server: the subscription endpoint URL and the `p256dh` and `auth` keys. The server keeps that subscription in memory, tied to your player id and room, and uses it only to say that it is your turn. The browser's push service might be Google (Firebase Cloud Messaging, hosts such as `fcm.googleapis.com`), Mozilla, Apple, or Microsoft, depending on the browser. The subscription is deleted when you turn alerts off, when the room is deleted, or when the push service responds that the subscription is gone (HTTP 404 or 410).
 
-If `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are not set, the server generates a new key pair every time it starts. The default VAPID subject is `mailto:admin@example.com`.
-
-**TODO:** Decide whether production will set persistent VAPID keys and a real subject. Until the Android app actually uses FCM, the Play Data safety form should not say the Android app collects an FCM token.
-
 ### Device features that do not send extra content to us
 
 The app manifest in source requests **INTERNET**, which is required to reach the server. Android backup is off (`allowBackup="false"`), and cleartext traffic is off for release builds.
 
 Vibration is local gameplay feedback (the Web Vibration API and Capacitor Haptics). It is not sent to the server. The Capacitor Haptics library manifest requests the **VIBRATE** permission, which the Android build merges in.
-
-**TODO:** Confirm the merged release manifest from a signed AAB. The source app manifest lists only INTERNET.
 
 When you tap copy, the app writes the invite (the game name, room code, and link) to the clipboard. It does not read the clipboard. When you tap share, Android's share sheet, or the browser share sheet, receives that same invite. The app you pick there gets it from the share sheet, not from our server.
 
@@ -89,13 +71,11 @@ When you tap copy, the app writes the invite (the game name, room code, and link
 
 **The device.** The display name and player id stay in local storage until you clear the app's storage (on Android, the app's storage, which includes the WebView store). The room code and session token are removed when you leave or are removed. Notes are removed as described above. Android backup of the app is disabled.
 
-**Host logs.** The app does not set a retention period for them. **TODO:** Confirm Render's log retention and write that period here before publication.
+**Host logs.** The app does not set a retention period for them.
 
 ### Third parties
 
 **Render.** The current server is the Render service `the-code` in `render.yaml` (free plan). Its public origin is `https://the-code-fs7y.onrender.com`. The Android release build uses that origin unless the repository variables `ANDROID_PREVIEW_SERVER_URL` and `ANDROID_PREVIEW_PUBLIC_URL` override it. Render can see traffic to that service and its own platform logs, under Render's privacy policy.
-
-**TODO:** Confirm this is the host that closed testing will use.
 
 **Google.** The Android app does not ship Firebase or Google Analytics. Publishing on Google Play would mean Google receives the store listing and the binary you choose to upload. This repository does not upload to Play. Web push, only in the browser, may deliver through Firebase Cloud Messaging when that is the browser's push service. Google then processes that delivery under Google's privacy policy. The native Android app does not use FCM today.
 
@@ -124,7 +104,7 @@ Release builds talk to the server over HTTPS and do not allow cleartext traffic.
 
 ### Changes
 
-The effective date of this policy is 15 December 2026 (15.12.2026). When the policy changes, that date changes with it. This file does not add a link from the app or from the Play listing.
+The effective date of this policy is 15 December 2026 (15.12.2026). When the policy changes, that date changes with it.
 
 ### Contact
 
@@ -160,25 +140,17 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 קוד המשחק לא רושם את כתובת ה־IP שלכם בחדר, ברשומת השחקן, או במסד נתונים. המכונה שמקבלת את החיבור, וספק האירוח שנמצא לפניה, יכולים לראות מטא־נתונים של החיבור כגון כתובת IP, שעה, ונתיב ה־HTTP. ראו שמירה.
 
-**TODO:** לאשר מה Render שומר ביומני הפלטפורמה, ולכמה זמן. כשליחת דחיפה מהדפדפן נכשלת, נרשם אובייקט השגיאה מספריית הדחיפה (`server/push.ts`). האובייקט עשוי לכלול את כתובת נקודת הדחיפה. לאשר אם ביומני הייצור צריך להסתיר אותו.
-
 ### התראות דחיפה
 
 **אפליקציית אנדרואיד.** התראות תור לא ממומשות. בבנייה נייטיב הקוד מדווח שההתראות לא נתמכות. אין במאגר `google-services.json`, והאפליקציה לא אוספת אסימון רישום של Firebase Cloud Messaging.
 
 **דפדפן.** אם מפעילים התראות, האתר מבקש הרשאת התראות ושולח לשרת מנוי Web Push: כתובת נקודת הקצה והמפתחות `p256dh` ו־`auth`. השרת שומר את המנוי בזיכרון, קשור למזהה השחקן ולחדר, ומשתמש בו רק כדי להגיד שהגיע התור שלכם. שירות הדחיפה של הדפדפן יכול להיות Google ‏(Firebase Cloud Messaging, מארחים כגון `fcm.googleapis.com`), Mozilla,‏ Apple או Microsoft, לפי הדפדפן. המנוי נמחק כשמכבים התראות, כשהחדר נמחק, או כששירות הדחיפה עונה שהמנוי כבר לא קיים (HTTP 404 או 410).
 
-אם `VAPID_PUBLIC_KEY` ו־`VAPID_PRIVATE_KEY` לא מוגדרים, השרת יוצר זוג מפתחות חדש בכל הפעלה. נושא ה־VAPID שמוגדר כברירת מחדל הוא `mailto:admin@example.com`.
-
-**TODO:** להחליט אם בייצור יוגדרו מפתחות VAPID קבועים ונושא אמיתי. כל עוד אפליקציית האנדרואיד לא משתמשת בפועל ב־FCM, טופס Data safety ב־Play לא צריך לומר שהאפליקציה אוספת אסימון FCM.
-
 ### יכולות מכשיר שלא שולחות לנו תוכן נוסף
 
 מניפסט האפליקציה בקוד המקור מבקש **INTERNET**, כדי להגיע לשרת. גיבוי אנדרואיד כבוי (`allowBackup="false"`), ותעבורה לא מוצפנת כבויה בבניית שחרור.
 
 רטט הוא משוב מקומי למשחק (ממשק הרטט של הדפדפן ו־Capacitor Haptics). הוא לא נשלח לשרת. מניפסט הספרייה של Capacitor Haptics מבקש את ההרשאה **VIBRATE**, ובניית האנדרואיד ממזגת אותה.
-
-**TODO:** לאשר את מניפסט השחרור הממוזג מתוך AAB חתום. מניפסט האפליקציה במקור מציין רק INTERNET.
 
 כשלוחצים על העתקה, האפליקציה כותבת את ההזמנה (שם המשחק, קוד החדר והקישור) ללוח. היא לא קוראת את הלוח. כשלוחצים על שיתוף, גיליון השיתוף של אנדרואיד, או של הדפדפן, מקבל את אותה הזמנה. האפליקציה שבוחרים שם מקבלת את זה מגיליון השיתוף, לא מהשרת שלנו.
 
@@ -203,13 +175,11 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 **המכשיר.** שם התצוגה ומזהה השחקן נשארים באחסון המקומי עד שמנקים את אחסון האפליקציה (באנדרואיד, אחסון האפליקציה, כולל האחסון של ה־WebView). קוד החדר ואסימון ההפעלה נמחקים כשעוזבים או כשמסירים אתכם. הערות נמחקות כפי שתואר למעלה. גיבוי אנדרואיד של האפליקציה כבוי.
 
-**יומני המארח.** האפליקציה לא קובעת להם תקופת שמירה. **TODO:** לאשר את תקופת השמירה של יומני Render ולכתוב אותה כאן לפני פרסום.
+**יומני המארח.** האפליקציה לא קובעת להם תקופת שמירה.
 
 ### צדדים שלישיים
 
 **Render.** השרת הנוכחי הוא שירות Render בשם `the-code` בקובץ `render.yaml` (מסלול חינמי). הכתובת הציבורית שלו היא `https://the-code-fs7y.onrender.com`. בניית השחרור לאנדרואיד משתמשת בכתובת הזאת אלא אם משתני המאגר `ANDROID_PREVIEW_SERVER_URL` ו־`ANDROID_PREVIEW_PUBLIC_URL` דורסים אותה. Render יכול לראות תעבורה אל השירות הזה ואת יומני הפלטפורמה שלו, לפי מדיניות הפרטיות של Render.
-
-**TODO:** לאשר שזה המארח שישמש לבדיקה הסגורה.
 
 **Google.** אפליקציית האנדרואיד לא כוללת Firebase או Google Analytics. פרסום ב־Google Play אומר ש־Google מקבלת את דף החנות ואת הקובץ שבוחרים להעלות. המאגר הזה לא מעלה ל־Play. דחיפה מהדפדפן, רק בדפדפן, עשויה לעבור דרך Firebase Cloud Messaging כשזה שירות הדחיפה של הדפדפן. Google מעבדת את המסירה הזאת לפי מדיניות הפרטיות של Google. אפליקציית האנדרואיד הנייטיב לא משתמשת ב־FCM היום.
 
@@ -238,19 +208,8 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 ### שינויים
 
-תאריך התחולה של המדיניות הזאת הוא 15 בדצמבר 2026 (15.12.2026). כשהמדיניות משתנה, גם התאריך משתנה. הקובץ הזה לא מוסיף קישור מהאפליקציה או מדף ה־Play.
+תאריך התחולה של המדיניות הזאת הוא 15 בדצמבר 2026 (15.12.2026). כשהמדיניות משתנה, גם התאריך משתנה.
 
 ### יצירת קשר
 
 ninelock.app@gmail.com
-
----
-
-## TODOs still open
-
-1. Confirm the production host. The repo currently points at Render (`the-code`, free plan, `https://the-code-fs7y.onrender.com`). Write Render's log retention into the policy, including IP addresses that appear in platform logs. The game process does not store IPs.
-2. Confirm whether a failed web-push log line may contain the push endpoint, and redact it if you do not want that in Render logs.
-3. Do not tell Play that the Android app collects an FCM token. Native turn alerts are off, and there is no `google-services.json`. Web push can still use the browser's push service, which may be FCM.
-4. Decide whether production sets persistent `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a real VAPID subject. Do not publish `mailto:admin@example.com`. That string is only the default VAPID subject in code.
-5. Confirm the merged release manifest. Source requests INTERNET. Capacitor Haptics is expected to add VIBRATE. Vibration stays on the device.
-6. **TODO (jurisdiction):** This text does not add a GDPR, UK GDPR, or Israeli Privacy Protection Law section. Add one if those laws apply.

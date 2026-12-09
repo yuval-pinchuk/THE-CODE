@@ -222,6 +222,7 @@ async function runSmoke() {
     const output = await simctl(["launch", device.udid, bundleId], { allowFail: true, timeout: 60000 });
     const text = output.trim();
     consoleText += `${text}\n`;
+    // An empty result means the simulator is still on the boot logo.
     note(`launch: ${text.slice(0, 400) || "(empty)"}`);
     return /: \d+\s*$/.test(text) || /^\d+\s*$/.test(text);
   }

@@ -14,7 +14,7 @@ Add these under Settings → Secrets and variables → Actions. If any one is mi
 
 | Secret | Contents |
 | --- | --- |
-| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | The `AuthKey_XXXX.p8` file, base64-encoded (`base64 -i AuthKey_XXXX.p8`) |
+| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | The `AuthKey_XXXX.p8` file, base64-encoded (`base64 -i AuthKey_XXXX.p8`). Line breaks from that command are removed before decoding. |
 | `APP_STORE_CONNECT_API_KEY_ID` | Key ID (10 characters) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (UUID, Users and Access → Integrations) |
 | `APPLE_TEAM_ID` | Team ID (10 characters, from Membership) |

@@ -53,13 +53,8 @@ jobs:
           key_dir="$RUNNER_TEMP/private_keys"
           mkdir -p "$key_dir"
           key_path="$key_dir/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
-          KEY_PATH="$key_path" python3 -c 'import os, base64, pathlib; pathlib.Path(os.environ["KEY_PATH"]).write_bytes(base64.b64decode(os.environ["APP_STORE_CONNECT_API_KEY_P8_BASE64"], validate=True))'
+          KEY_PATH="$key_path" python3 scripts/write-asc-api-key.py
           chmod 600 "$key_path"
-          header="$(head -c 27 "$key_path" || true)"
-          if [ "$header" != "-----BEGIN PRIVATE KEY-----" ]; then
-            echo "::error::APP_STORE_CONNECT_API_KEY_P8_BASE64 did not decode to a PEM private key."
-            exit 1
-          fi
           echo "KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4

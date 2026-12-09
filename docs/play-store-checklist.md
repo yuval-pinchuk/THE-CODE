@@ -64,7 +64,7 @@ This checklist covers all requirements for submitting Nine Lock to the Google Pl
 
 ### 4. Privacy and Legal
 - [ ] **Privacy Policy:** Publish a public-facing privacy policy (required for apps that collect data)
-  - Use `docs/privacy-policy.md` (Hebrew and English). `docs/privacy-policy-draft.md` is the earlier English draft.
+  - Use `docs/privacy-policy.md` (Hebrew and English).
   - Host on a publicly accessible URL (e.g., GitHub Pages, your website)
   - Update with final developer contact info and app name
 - [ ] **Data Safety Form:** Complete Google Play Data Safety questionnaire

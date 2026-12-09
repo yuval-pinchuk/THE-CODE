@@ -46,7 +46,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 - **Display cutouts and safe areas**: Edge-to-edge layout with `windowLayoutInDisplayCutoutMode` and CSS `env(safe-area-inset-*)` already present in global styles.
 - **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
 - **CI signing support**: The Android release workflow produces an unsigned AAB without secrets. The separate Android signing workflow runs manually on the designated branch and signs only after protected environment approval. See `docs/release/android-closed-testing.md`.
-- **Store documentation**: Created draft privacy policy (`docs/privacy-policy-draft.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
+- **Store documentation**: Created privacy policy (`docs/privacy-policy.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)
 

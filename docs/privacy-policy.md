@@ -1,12 +1,12 @@
 # Nine Lock privacy policy / מדיניות הפרטיות של Nine Lock
 
-**Status:** Review draft for Yuval. Not a published policy. This change does not deploy it, does not enable GitHub Pages, and does not add a server route.
+**Status:** Approved text, not yet published. This change does not deploy it, does not enable GitHub Pages, and does not add a server route.
 
-**Effective date / תאריך תחולה:** [EFFECTIVE_DATE]
-**Contact / יצירת קשר:** [CONTACT_EMAIL]
+**Effective date / תאריך תחולה:** 15 December 2026 (15.12.2026)
+**Contact / יצירת קשר:** ninelock.app@gmail.com
 **App / אפליקציה:** Nine Lock
 **Android application id:** `com.yuvalpinchuk.ninelock`
-**Developer / מפתח:** Yuval Pinchuk
+**Publisher / מפרסם:** Yuval Pinchuk
 
 An earlier English draft is `docs/privacy-policy-draft.md`. This file is the bilingual copy prepared against the code on `mobile/store-foundation` (head `6b5a42a`). Where the two differ, this file matches the code. Anything still open is marked **TODO** and listed again at the end.
 
@@ -14,14 +14,7 @@ An earlier English draft is `docs/privacy-policy-draft.md`. This file is the bil
 
 ## How this would be hosted
 
-Google Play needs a public HTTPS URL for the privacy policy. This file is the source text only.
-
-Two ways to publish it, neither of which is done here:
-
-1. **GitHub Pages** for `yuval-pinchuk/THE-CODE`. After Yuval enables Pages, a static page could live at a URL such as `https://yuval-pinchuk.github.io/THE-CODE/privacy-policy.html`. Enabling Pages, adding a Pages workflow, or pushing a `gh-pages` branch is a separate decision. This pull request does not do that.
-2. **A static route on the game server**, for example `https://the-code-fs7y.onrender.com/privacy`, serving this text. The app does not have that route today. This pull request does not add one and does not deploy the server.
-
-The Play Console listing should use the final URL only after Yuval fills `[CONTACT_EMAIL]` and `[EFFECTIVE_DATE]` and accepts the text. A GitHub source-view URL (`github.com/.../blob/...`) is the file in the repository, not a policy page to put in the listing.
+Google Play needs a public HTTPS URL for the privacy policy. This file is the source text only. This change does not enable GitHub Pages, does not add a Pages workflow, and does not add a route on the game server. A GitHub source-view URL (`github.com/.../blob/...`) is the file in the repository, not a policy page to put in the Play listing. The listing should use the public page only after that page exists.
 
 ---
 
@@ -31,7 +24,7 @@ The Play Console listing should use the final URL only after Yuval fills `[CONTA
 
 Nine Lock is a multiplayer code-guessing game. The Android app is a Capacitor shell: the game runs on the device and talks to a game server. The same game runs in a web browser. There is no user account.
 
-**TODO:** Confirm the legal publisher name (Yuval Pinchuk as an individual, or another entity) before publication.
+The publisher is Yuval Pinchuk.
 
 ### Information used to run a game
 
@@ -77,7 +70,7 @@ When you tap copy, the app writes the invite (the game name, room code, and link
 
 ### What we do not collect
 
-- No account, email address, or phone number. `[CONTACT_EMAIL]` is how you write to us. The app does not ask for it.
+- No account, email address, or phone number. ninelock.app@gmail.com is how you write to us. The app does not ask for it.
 - No advertising id, no ads, and no sale of personal information.
 - No analytics SDK and no crash-reporting SDK. Dependencies do not include Firebase Analytics, Crashlytics, Sentry, or a similar product. Fonts ship inside the app. The app does not request fonts from `fonts.googleapis.com` or `fonts.gstatic.com`.
 - No precise location, contacts, photos, microphone, or camera.
@@ -114,9 +107,9 @@ We do not sell personal information.
 
 The app does not ask your age and has no children's mode. The current build is not enrolled in Google Play's Families program. Display names are whatever a person types, they are visible to others in the room, and there is no profanity filter. In the lobby, the room manager can remove a player.
 
-If the Play listing's target audience includes children, the [Families policy](https://support.google.com/googleplay/android-developer/answer/9893335) applies. That includes extra limits on data collection and ads, and separate eligibility rules if the app is meant for Designed for Families. This build has no ads and no analytics SDK. It still sends a display name and a session token to the server. That can be personal information when the name identifies a child.
+The app is for people aged 13 and over. It is not directed at children, and it is not in the Google Play Families program. The app is not intended for children under 13. This build has no ads and no analytics SDK. It still sends a display name and a session token to the server.
 
-**TODO:** Choose the target age group. If children are included, do not treat this draft as Families-compliant until that review is done, and do not list the app as designed for children until Yuval says so. We do not knowingly collect personal information from children under 13. There is no age gate, so we cannot tell a child's name from any other display name. A parent can write to `[CONTACT_EMAIL]` and ask us to drop a room that is still in memory. Once the room is gone, the server has nothing left to delete.
+The app does not ask for an age, so it cannot tell a child's name from any other display name. A parent can write to ninelock.app@gmail.com and ask us to drop a room that is still in memory. Once the room is gone, the server has nothing left to delete.
 
 ### Security
 
@@ -131,13 +124,11 @@ Release builds talk to the server over HTTPS and do not allow cleartext traffic.
 
 ### Changes
 
-When this policy changes, `[EFFECTIVE_DATE]` changes with it. **TODO:** After a public URL exists, link it from the app and from the Play listing. This draft does not add that link.
+The effective date of this policy is 15 December 2026 (15.12.2026). When the policy changes, that date changes with it. This file does not add a link from the app or from the Play listing.
 
 ### Contact
 
-`[CONTACT_EMAIL]`
-
-**TODO:** Replace the placeholder with an address Yuval actually reads. Do not publish `admin@example.com` (that string is only the default VAPID subject in code).
+ninelock.app@gmail.com
 
 ---
 
@@ -147,7 +138,7 @@ When this policy changes, `[EFFECTIVE_DATE]` changes with it. **TODO:** After a 
 
 Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפליקציית האנדרואיד היא מעטפת Capacitor: המשחק רץ על המכשיר ומדבר עם שרת המשחק. אותו משחק רץ גם בדפדפן. אין חשבון משתמש.
 
-**TODO:** לאשר לפני פרסום את השם המשפטי של המפרסם (יובל פינצ'וק כאדם פרטי, או גוף אחר).
+המפרסם הוא יובל פינצ'וק (Yuval Pinchuk).
 
 ### מידע שמשמש להפעלת משחק
 
@@ -193,7 +184,7 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 ### מה אנחנו לא אוספים
 
-- אין חשבון, כתובת דוא״ל או מספר טלפון. `[CONTACT_EMAIL]` הוא האופן שבו כותבים אלינו. האפליקציה לא מבקשת אותו.
+- אין חשבון, כתובת דוא״ל או מספר טלפון. ninelock.app@gmail.com הוא האופן שבו כותבים אלינו. האפליקציה לא מבקשת אותו.
 - אין מזהה פרסום, אין פרסומות, ואין מכירה של מידע אישי.
 - אין ערכת אנליטיקה ואין ערכת דיווח קריסות. התלויות לא כוללות Firebase Analytics,‏ Crashlytics,‏ Sentry או מוצר דומה. הגופנים ארוזים בתוך האפליקציה. האפליקציה לא מבקשת גופנים מ־`fonts.googleapis.com` או מ־`fonts.gstatic.com`.
 - אין מיקום מדויק, אנשי קשר, תמונות, מיקרופון או מצלמה.
@@ -230,9 +221,9 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 האפליקציה לא שואלת גיל ואין בה מצב ילדים. הבנייה הנוכחית לא רשומה בתוכנית Families של Google Play. שמות תצוגה הם מה שאדם מקליד, הם גלויים לאחרים בחדר, ואין מסנן ניבול פה. בלובי, מנהל החדר יכול להסיר שחקן.
 
-אם קהל היעד בדף ה־Play כולל ילדים, חלה [מדיניות Families](https://support.google.com/googleplay/android-developer/answer/9893335). זה כולל מגבלות נוספות על איסוף מידע ועל פרסומות, וכללי זכאות נפרדים אם האפליקציה מיועדת ל־Designed for Families. בבנייה הזאת אין פרסומות ואין ערכת אנליטיקה. היא עדיין שולחת שם תצוגה ואסימון הפעלה לשרת. זה יכול להיות מידע אישי כשהשם מזהה ילד.
+האפליקציה מיועדת לבני 13 ומעלה. היא לא מכוונת לילדים, והיא לא בתוכנית Google Play Families. האפליקציה אינה מיועדת לילדים מתחת לגיל 13. בבנייה הזאת אין פרסומות ואין ערכת אנליטיקה. היא עדיין שולחת שם תצוגה ואסימון הפעלה לשרת.
 
-**TODO:** לבחור את קבוצת הגיל. אם נכללים ילדים, אין להתייחס לטיוטה הזאת כעומדת במדיניות Families עד שהבדיקה הזאת תושלם, ואין לרשום את האפליקציה כמיועדת לילדים עד שיובל יאמר זאת. אנחנו לא אוספים ביודעין מידע אישי מילדים מתחת לגיל 13. אין שער גיל, ולכן אי אפשר להבדיל בין שם של ילד לבין כל שם תצוגה אחר. הורה יכול לכתוב אל `[CONTACT_EMAIL]` ולבקש למחוק חדר שעדיין בזיכרון. אחרי שהחדר נעלם, לא נשאר בשרת מה למחוק.
+האפליקציה לא שואלת גיל, ולכן אי אפשר להבדיל בין שם של ילד לבין כל שם תצוגה אחר. הורה יכול לכתוב אל ninelock.app@gmail.com ולבקש למחוק חדר שעדיין בזיכרון. אחרי שהחדר נעלם, לא נשאר בשרת מה למחוק.
 
 ### אבטחה
 
@@ -247,26 +238,19 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 ### שינויים
 
-כשמדיניות הזאת משתנה, גם `[EFFECTIVE_DATE]` משתנה. **TODO:** אחרי שתהיה כתובת ציבורית, לקשר אליה מהאפליקציה ומדף ה־Play. הטיוטה הזאת לא מוסיפה את הקישור.
+תאריך התחולה של המדיניות הזאת הוא 15 בדצמבר 2026 (15.12.2026). כשהמדיניות משתנה, גם התאריך משתנה. הקובץ הזה לא מוסיף קישור מהאפליקציה או מדף ה־Play.
 
 ### יצירת קשר
 
-`[CONTACT_EMAIL]`
-
-**TODO:** להחליף את מציין המיקום בכתובת שיובל באמת קורא. לא לפרסם את `admin@example.com` (המחרוזת הזאת היא רק נושא ברירת המחדל של VAPID בקוד).
+ninelock.app@gmail.com
 
 ---
 
-## TODOs for Yuval
+## TODOs still open
 
-1. Replace `[CONTACT_EMAIL]` with an address you read. Do not publish `mailto:admin@example.com`.
-2. Replace `[EFFECTIVE_DATE]` with the date this text goes live.
-3. Confirm the legal publisher name and whether you are publishing as an individual.
-4. Confirm the production host. The repo currently points at Render (`the-code`, free plan, `https://the-code-fs7y.onrender.com`). Write Render's log retention into the policy, including IP addresses that appear in platform logs. The game process does not store IPs.
-5. Confirm whether a failed web-push log line may contain the push endpoint, and redact it if you do not want that in Render logs.
-6. Choose the target age group. If it includes children, review the Play Families policy before listing the app. This draft is not a Families approval. There is no age gate and no name filter.
-7. Do not tell Play that the Android app collects an FCM token. Native turn alerts are off, and there is no `google-services.json`. Web push can still use the browser's push service, which may be FCM.
-8. Decide whether production sets persistent `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a real VAPID subject.
-9. Confirm the merged release manifest. Source requests INTERNET. Capacitor Haptics is expected to add VIBRATE. Vibration stays on the device.
-10. Pick the public URL (GitHub Pages or a static route such as `/privacy`) and only then link it from the app and the Play listing. This change does not deploy either.
-11. **TODO (jurisdiction):** This draft does not add a GDPR, UK GDPR, or Israeli Privacy Protection Law section. Add one if you decide those laws apply to you.
+1. Confirm the production host. The repo currently points at Render (`the-code`, free plan, `https://the-code-fs7y.onrender.com`). Write Render's log retention into the policy, including IP addresses that appear in platform logs. The game process does not store IPs.
+2. Confirm whether a failed web-push log line may contain the push endpoint, and redact it if you do not want that in Render logs.
+3. Do not tell Play that the Android app collects an FCM token. Native turn alerts are off, and there is no `google-services.json`. Web push can still use the browser's push service, which may be FCM.
+4. Decide whether production sets persistent `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a real VAPID subject. Do not publish `mailto:admin@example.com`. That string is only the default VAPID subject in code.
+5. Confirm the merged release manifest. Source requests INTERNET. Capacitor Haptics is expected to add VIBRATE. Vibration stays on the device.
+6. **TODO (jurisdiction):** This text does not add a GDPR, UK GDPR, or Israeli Privacy Protection Law section. Add one if those laws apply.

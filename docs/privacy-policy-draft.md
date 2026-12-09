@@ -1,5 +1,7 @@
 # Privacy Policy (DRAFT)
 
+The bilingual review copy is [`privacy-policy.md`](privacy-policy.md). This file is the earlier English draft. Where they differ, `privacy-policy.md` matches the current code. Neither file is published.
+
 **Last Updated:** [DATE - To be set before publication]  
 **App Name:** Nine Lock  
 **Developer:** [Developer name and contact - To be confirmed]

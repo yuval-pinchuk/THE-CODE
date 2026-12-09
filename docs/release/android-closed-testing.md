@@ -79,7 +79,7 @@ The debug APK is the one under test because an unsigned release APK will not ins
 
 - [ ] Play Console developer account (handled separately from this repository)
 - [ ] App listing: name, short and full description, 512×512 icon, 1024×500 feature graphic, phone screenshots
-- [ ] Privacy policy URL, public and linked from the listing (draft: `docs/privacy-policy-draft.md`)
+- [ ] Privacy policy URL, public and linked from the listing (`docs/privacy-policy.md`; not deployed)
 - [ ] Data safety form (`docs/play-data-safety-draft.md` is the working draft)
 - [ ] Content rating questionnaire
 - [ ] Target audience and whether the app is designed for children

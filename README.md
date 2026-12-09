@@ -81,7 +81,7 @@ separate FCM integration for Android and are not enabled yet. Links share a publ
 browser URL and room code; verified Android App Links are
 a follow-up.
 
-The Play applicationId is `com.yuvalpinchuk.thecode`. The display name is Nine Lock. Launcher icons, splash screens, and the Play Store icon are generated from `assets/icon-1024.png`.
+The applicationId is `com.yuvalpinchuk.ninelock` on Android and iOS. The display name is Nine Lock. Launcher icons, splash screens, and the Play Store icon are generated from `assets/icon-1024.png`.
 Use [mobile release checklist](docs/mobile-release.md) and the [closed-testing runbook](docs/release/android-closed-testing.md) before signing or
 submitting any release.
 

@@ -15,7 +15,7 @@ import { mkdirSync, createWriteStream, writeFileSync, readFileSync, statSync, rm
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const PKG = "com.yuvalpinchuk.thecode";
+const PKG = "com.yuvalpinchuk.ninelock";
 const APK = "android/app/build/outputs/apk/debug/app-debug.apk";
 const API = process.env.ANDROID_API_LEVEL || "unknown";
 const MODE = process.env.ANDROID_SMOKE_MODE || "full";
@@ -292,7 +292,7 @@ async function launch() {
 
 async function resumed() {
   const dump = await adb(["shell", "dumpsys", "activity", "activities"], { allowFail: true });
-  return dump.includes(PKG) && /mResumedActivity:.*thecode|topResumedActivity=.*thecode|ResumedActivity:.*thecode/.test(dump);
+  return dump.includes(PKG) && /mResumedActivity:.*ninelock|topResumedActivity=.*ninelock|ResumedActivity:.*ninelock/.test(dump);
 }
 
 async function pressBack() {

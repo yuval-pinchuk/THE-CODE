@@ -50,7 +50,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)
 
-- **App identity**: The public name is Nine Lock. The Android applicationId is still `com.yuvalpinchuk.thecode` until the approved id lands.
+- **App identity**: The public name is Nine Lock. Android `applicationId` and the iOS bundle id are `com.yuvalpinchuk.ninelock`.
 - **Branding assets**: App icon and splash are generated from `assets/icon-1024.png` (Play icon: `android/app/src/main/ic_launcher-playstore.png`). Still needed: feature graphic (1024×500) and phone screenshots.
 - **Developer account**: Register Google Play Developer account ($25 one-time fee, 1-7 day verification).
 - **Privacy policy hosting**: Publish finalized privacy policy on a public URL (e.g., GitHub Pages, custom domain).
@@ -70,9 +70,9 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 
 ## P0: before store submission (original checklist preserved below for reference)
 
-- Public app name is Nine Lock. Permanent Android applicationId is still
-  `com.yuvalpinchuk.thecode` in this note until the id change. Developer account
-  ownership, feature graphic, screenshots, and support URL are still open.
+- Public app name is Nine Lock. Android applicationId and the iOS bundle id
+  are `com.yuvalpinchuk.ninelock`. Developer account ownership, feature graphic,
+  screenshots, and support URL are still open.
   Icon and splash art are generated from `assets/icon-1024.png`.
 - Set up and verify a reliable, always-on staging/production server with a
   controlled domain and TLS. Current Render config uses a free service and

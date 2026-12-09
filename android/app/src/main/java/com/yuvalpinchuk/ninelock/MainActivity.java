@@ -1,4 +1,4 @@
-package com.yuvalpinchuk.thecode;
+package com.yuvalpinchuk.ninelock;
 
 import android.os.Bundle;
 import androidx.core.splashscreen.SplashScreen;

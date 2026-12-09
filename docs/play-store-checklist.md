@@ -26,7 +26,7 @@ This checklist covers all requirements for submitting Nine Lock to the Google Pl
 - [x] **App Name:** Nine Lock
   - Check availability on Google Play (search for conflicting names)
   - Ensure no trademark conflicts
-- [ ] **Package ID:** Confirm `com.yuvalpinchuk.thecode` is final
+- [x] **Package ID:** `com.yuvalpinchuk.ninelock`
   - ⚠️ **Cannot be changed after first upload**
 - [ ] **App Icon:** Design and prepare 512×512 PNG icon (required for Play Console)
   - Must be unique and not violate trademarks
@@ -213,7 +213,7 @@ Before proceeding with submission, the following decisions must be made:
 
 1. **App Name:** Nine Lock
    - Check Google Play for name availability and trademark conflicts
-2. **Package ID:** Confirm `com.yuvalpinchuk.thecode` (cannot be changed later)
+2. **Package ID:** `com.yuvalpinchuk.ninelock` (cannot be changed after the first upload)
 3. **Developer Account Owner:** Personal account or company account? (affects name displayed on Play Store)
 4. **Icon and Branding:** Design app icon, feature graphic, and screenshots
 5. **Domain and Backend:** Upgrade to paid hosting or stick with free tier?

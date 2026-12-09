@@ -4,8 +4,8 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const emulatorSmoke = process.env.ANDROID_EMULATOR_SMOKE === "1";
 
 const config: CapacitorConfig = {
-  // Final Play applicationId. It cannot change after the first upload.
-  appId: "com.yuvalpinchuk.thecode",
+  // Approved Android and iOS id. It cannot change after the first store upload.
+  appId: "com.yuvalpinchuk.ninelock",
   appName: "Nine Lock",
   webDir: "dist/client-mobile",
   // The smoke APK loads over http so it can call the runner's local game server

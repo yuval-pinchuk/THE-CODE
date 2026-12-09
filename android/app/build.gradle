@@ -42,11 +42,11 @@ if (hasReleaseSigning) {
 }
 
 android {
-    namespace = "com.yuvalpinchuk.thecode"
+    namespace = "com.yuvalpinchuk.ninelock"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        // Final Play applicationId. Do not change it after the first upload.
-        applicationId "com.yuvalpinchuk.thecode"
+        // Approved Play applicationId. Do not change it after the first upload.
+        applicationId "com.yuvalpinchuk.ninelock"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Play versionCode comes only from the release workflow. Preview builds pin 1

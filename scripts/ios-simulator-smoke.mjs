@@ -82,27 +82,48 @@ async function deviceIsBooted(udid) {
   }
 }
 
+async function springBoardIsUp(udid) {
+  const printed = await simctl(
+    ["spawn", udid, "launchctl", "print", "system"],
+    { allowFail: true, timeout: 15000 },
+  );
+  return /com\.apple\.springboard/i.test(printed);
+}
+
 async function boot(device) {
   note(`simulator ${device.name} ${device.runtime} ${device.udid}`);
   if (device.state !== "Booted") {
     await simctl(["boot", device.udid], { allowFail: true, timeout: 180000 });
   }
-  // A fresh macOS runner keeps simctl bootstatus in data migration (CoreLocation)
-  // for several minutes after the device already reports Booted and can install.
-  const deadline = Date.now() + 8 * 60 * 1000;
+  // simctl reports Booted while a fresh runner is still on the Apple logo.
+  // Installing then is possible; launching is not, until SpringBoard is up.
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let bootedNoted = false;
   while (Date.now() < deadline) {
+    let booted = false;
     try {
-      if (await deviceIsBooted(device.udid)) {
-        note("simulator is Booted");
-        await delay(3000);
-        return;
-      }
+      booted = await deviceIsBooted(device.udid);
     } catch (error) {
       note(error instanceof Error ? error.message : String(error));
     }
+    if (booted && !bootedNoted) {
+      note("simulator reports Booted; waiting until SpringBoard is running");
+      bootedNoted = true;
+    }
+    if (booted) {
+      try {
+        if (await springBoardIsUp(device.udid)) {
+          note("SpringBoard is running");
+          await delay(5000);
+          return;
+        }
+      } catch (error) {
+        note(error instanceof Error ? error.message : String(error));
+      }
+    }
     await delay(5000);
   }
-  throw new Error(`Simulator ${device.name} did not reach Booted`);
+  throw new Error(`Simulator ${device.name} did not finish booting`);
 }
 
 function startOsLog(udid) {
@@ -110,7 +131,7 @@ function startOsLog(udid) {
     "simctl", "spawn", udid, "log", "stream",
     "--style", "compact",
     "--level", "debug",
-    "--predicate", 'processImagePath CONTAINS "App.app" OR eventMessage CONTAINS[c] "capacitor"',
+    "--predicate", 'processImagePath CONTAINS "/App.app/" OR eventMessage CONTAINS[c] "capacitor"',
   ], { stdio: ["ignore", "pipe", "pipe"] });
   let text = "";
   const append = (chunk) => {
@@ -216,27 +237,39 @@ async function runSmoke() {
   }
   if (!installed) throw new Error(installError);
   note("installed");
-  consoleProc = spawn("xcrun", ["simctl", "launch", "--console-pty", device.udid, bundleId], {
-    stdio: ["ignore", "pipe", "pipe"],
-  });
   let consoleText = "";
   const appendConsole = (chunk) => {
     consoleText += chunk.toString();
     if (consoleText.length > 1_000_000) consoleText = consoleText.slice(-800_000);
   };
-  consoleProc.stdout.on("data", appendConsole);
-  consoleProc.stderr.on("data", appendConsole);
+  function launchApp() {
+    if (consoleProc && consoleProc.exitCode === null) consoleProc.kill("SIGTERM");
+    consoleProc = spawn("xcrun", ["simctl", "launch", "--console-pty", device.udid, bundleId], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    consoleProc.stdout.on("data", appendConsole);
+    consoleProc.stderr.on("data", appendConsole);
+  }
+  launchApp();
   const deadline = Date.now() + 90000;
+  let relaunched = false;
   while (Date.now() < deadline) {
     if (server.log().includes(MARKER)) break;
     if (server.child.exitCode !== null) {
       throw new Error(`Local game server exited while waiting: ${server.log().slice(-500)}`);
     }
+    if (!relaunched && Date.now() > deadline - 70000 && consoleText.trim() === "") {
+      relaunched = true;
+      note("launch produced no console output; launching again");
+      launchApp();
+    }
     await delay(500);
   }
   writeFileSync(CONSOLE_LOG, consoleText);
   if (!server.log().includes(MARKER)) {
-    throw new Error(`Timed out waiting for ${MARKER}. Server log tail: ${server.log().slice(-800)}`);
+    throw new Error(
+      `Timed out waiting for ${MARKER}. Server log tail: ${server.log().slice(-400)} Console tail: ${consoleText.slice(-400)}`,
+    );
   }
   note("socket connected from capacitor://localhost");
   await delay(2000);

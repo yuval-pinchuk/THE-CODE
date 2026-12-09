@@ -4,6 +4,10 @@ App/output
 App/App/public
 DerivedData
 xcuserdata
+Pods/
+build/
+*.xcarchive
+*.ipa
 
 # Cordova plugins for Capacitor
 capacitor-cordova-ios-plugins

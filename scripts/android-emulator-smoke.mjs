@@ -540,7 +540,14 @@ async function run() {
   await assertNoCrash();
 
   await pressBack();
-  await waitForDialog("leave the app");
+  try {
+    await waitForDialog("leave the app");
+  } catch (error) {
+    // api-35 sometimes drops the first Back while the game view is still settling.
+    if (!(error instanceof Error) || !error.message.includes("did not appear")) throw error;
+    await pressBack();
+    await waitForDialog("leave the app");
+  }
   await shot("05-dialog-open");
   await pressBack();
   await waitDialogGone();

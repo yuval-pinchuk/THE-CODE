@@ -139,6 +139,11 @@ function publishRoom(roomCode: string, states: Map<string, ReturnType<typeof toP
 }
 
 io.on("connection", (socket) => {
+  if (process.env.IOS_SIMULATOR_SMOKE === "1") {
+    const origin = socket.handshake.headers.origin ?? "(none)";
+    console.log(`[ios-smoke] socket connected origin=${origin}`);
+  }
+
   const data = socket.data as SocketData;
 
   socket.on("room:join", safeHandler("room:join", (...args: unknown[]) => {

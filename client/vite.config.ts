@@ -27,7 +27,14 @@ function assertNativeOrigin(key: string, value: string | undefined) {
     url.protocol === "http:" &&
     url.hostname === "10.0.2.2" &&
     Boolean(url.port);
-  if (smokeServer && bare) return;
+  // iOS Simulator smoke only: the simulator shares the runner's loopback.
+  const iosSmokeServer =
+    process.env.IOS_SIMULATOR_SMOKE === "1" &&
+    key === "VITE_GAME_SERVER_URL" &&
+    url.protocol === "http:" &&
+    (url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+    Boolean(url.port);
+  if ((smokeServer || iosSmokeServer) && bare) return;
   if (url.protocol !== "https:" || !bare) {
     throw new Error(`${key} is required for native builds and must be a bare HTTPS origin.`);
   }

@@ -1,1 +1,4 @@
+#include "AppBundle.xcconfig"
+
 CAPACITOR_DEBUG = true
+

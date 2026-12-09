@@ -12,3 +12,5 @@ dist/
 *.keystore
 keystore.properties
 android-smoke-artifacts/
+ios-smoke-artifacts/
+ios-simulator-app.zip

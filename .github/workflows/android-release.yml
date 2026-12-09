@@ -116,7 +116,24 @@ jobs:
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
       - name: Build unsigned AAB
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/gradle-aab.log"
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease >"$log" 2>&1
+          code=$?
+          set -e
+          cat "$log"
+          if [ "$code" -eq 0 ]; then
+            exit 0
+          fi
+          if grep -q "status code 429" "$log"; then
+            echo "Maven Central returned 429. Retrying Gradle once after 45s."
+            sleep 45
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease
+            exit 0
+          fi
+          exit "$code"
       - name: Verify unsigned AAB
         shell: bash
         run: |
@@ -204,7 +221,23 @@ jobs:
           npm run build:server
           npm run mobile:sync:android
           grep -q '10.0.2.2' dist/client-mobile/assets/*.js
-          cd android && ./gradlew --no-daemon :app:assembleDebug
+          cd android
+          log="${RUNNER_TEMP}/gradle-smoke.log"
+          set +e
+          ./gradlew --no-daemon :app:assembleDebug >"$log" 2>&1
+          code=$?
+          set -e
+          cat "$log"
+          if [ "$code" -eq 0 ]; then
+            exit 0
+          fi
+          if grep -q "status code 429" "$log"; then
+            echo "Maven Central returned 429. Retrying Gradle once after 45s."
+            sleep 45
+            ./gradlew --no-daemon :app:assembleDebug
+            exit 0
+          fi
+          exit "$code"
       - name: Smoke on ${{ matrix.label }}
         # The stock API 24 image must show the WebView update screen.
         # API 35 is the full-smoke run that must pass. The Play image is the

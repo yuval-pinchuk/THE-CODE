@@ -72,12 +72,37 @@ async function pickPhone() {
   throw new Error("No available iPhone simulator. xcrun simctl list devices available showed none.");
 }
 
+async function deviceIsBooted(udid) {
+  const listed = await simctl(["list", "devices", "booted", "-j"], { allowFail: true, timeout: 30000 });
+  try {
+    const data = JSON.parse(listed || "{}");
+    return Object.values(data.devices || {}).flat().some((device) => device.udid === udid && device.state === "Booted");
+  } catch {
+    return false;
+  }
+}
+
 async function boot(device) {
   note(`simulator ${device.name} ${device.runtime} ${device.udid}`);
   if (device.state !== "Booted") {
     await simctl(["boot", device.udid], { allowFail: true, timeout: 180000 });
   }
-  await simctl(["bootstatus", device.udid, "-b"], { timeout: 180000 });
+  // A fresh macOS runner keeps simctl bootstatus in data migration (CoreLocation)
+  // for several minutes after the device already reports Booted and can install.
+  const deadline = Date.now() + 8 * 60 * 1000;
+  while (Date.now() < deadline) {
+    try {
+      if (await deviceIsBooted(device.udid)) {
+        note("simulator is Booted");
+        await delay(3000);
+        return;
+      }
+    } catch (error) {
+      note(error instanceof Error ? error.message : String(error));
+    }
+    await delay(5000);
+  }
+  throw new Error(`Simulator ${device.name} did not reach Booted`);
 }
 
 function startOsLog(udid) {
@@ -176,7 +201,20 @@ async function runSmoke() {
   server = await startServer();
   note("local game server is healthy");
   osLog = startOsLog(device.udid);
-  await simctl(["install", device.udid, APP], { timeout: 180000 });
+  let installed = false;
+  let installError = "install did not run";
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
+    try {
+      await simctl(["install", device.udid, APP], { timeout: 180000 });
+      installed = true;
+      break;
+    } catch (error) {
+      installError = error instanceof Error ? error.message : String(error);
+      note(`install attempt ${attempt} failed`);
+      await delay(5000);
+    }
+  }
+  if (!installed) throw new Error(installError);
   note("installed");
   consoleProc = spawn("xcrun", ["simctl", "launch", "--console-pty", device.udid, bundleId], {
     stdio: ["ignore", "pipe", "pipe"],

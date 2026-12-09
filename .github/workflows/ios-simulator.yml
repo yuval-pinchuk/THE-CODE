@@ -11,6 +11,8 @@ on:
       - "scripts/ios-bundle-id.mjs"
       - "scripts/ios-bundle-id.test.mjs"
       - "scripts/ios-simulator-smoke.mjs"
+      - "scripts/write-asc-api-key.py"
+      - "scripts/write-asc-api-key.test.mjs"
       - "scripts/cors-origins.test.mjs"
       - "server/index.ts"
       - ".github/workflows/ios-simulator.yml"

@@ -32,6 +32,7 @@ async function withServer(extraEnv, fn) {
       RENDER_EXTERNAL_URL: deployed,
       ALLOW_LOCALHOST_ORIGINS: "",
       ANDROID_EMULATOR_SMOKE: "",
+      IOS_SIMULATOR_SMOKE: "",
       CAPACITOR_ANDROID_SCHEME: "",
       ...extraEnv,
     },
@@ -76,6 +77,8 @@ test("production allows the Capacitor https origin and rejects localhost", async
   await withServer({}, async (url) => {
     const native = await connect(url, "https://localhost");
     native.disconnect();
+    const ios = await connect(url, "capacitor://localhost");
+    ios.disconnect();
     const web = await connect(url, deployed);
     web.disconnect();
     await assert.rejects(connect(url, "http://localhost:5173"));
@@ -91,6 +94,50 @@ test("an http Capacitor scheme does not replace the production WebView origin", 
     await assert.rejects(connect(url, "http://localhost"));
     await assert.rejects(connect(url, "http://localhost:5173"));
   });
+});
+
+test("IOS_SIMULATOR_SMOKE logs a capacitor://localhost connection", async () => {
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
+  let log = "";
+  const server = spawn(process.execPath, ["dist/server/index.js"], {
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NODE_ENV: "production",
+      WEB_ORIGIN: "",
+      RENDER_EXTERNAL_URL: deployed,
+      ALLOW_LOCALHOST_ORIGINS: "",
+      ANDROID_EMULATOR_SMOKE: "",
+      IOS_SIMULATOR_SMOKE: "1",
+      CAPACITOR_ANDROID_SCHEME: "",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  server.stdout.on("data", (chunk) => { log += chunk; });
+  server.stderr.on("data", (chunk) => { log += chunk; });
+  try {
+    for (let i = 0; i < 100; i += 1) {
+      try {
+        if ((await fetch(`${url}/health`)).ok) break;
+      } catch { /* not up yet */ }
+      if (server.exitCode !== null) throw new Error("Test server exited");
+      if (i === 99) throw new Error("Test server did not start");
+      await delay(50);
+    }
+    const client = await connect(url, "capacitor://localhost");
+    client.disconnect();
+    const deadline = Date.now() + 2000;
+    const marker = "[ios-smoke] socket connected origin=capacitor://localhost";
+    while (!log.includes(marker) && Date.now() < deadline) await delay(50);
+    assert.match(log, /\[ios-smoke\] socket connected origin=capacitor:\/\/localhost/);
+  } finally {
+    if (server.exitCode === null) {
+      const exited = once(server, "exit");
+      server.kill();
+      await exited;
+    }
+  }
 });
 
 test("ALLOW_LOCALHOST_ORIGINS admits localhost for debug and smoke only", async () => {

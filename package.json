@@ -19,7 +19,7 @@
     "mobile:android": "npm run mobile:sync:android && cap open android",
     "mobile:ios": "npm run build:mobile && cap sync ios && cap open ios",
     "mobile:sync:android": "npm run build:mobile && cap sync android",
-    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs",
+    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs scripts/ios-bundle-id.test.mjs",
     "test": "npm run build:server && npm run test:qa"
   },
   "dependencies": {

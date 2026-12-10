@@ -1239,3 +1239,64 @@ button {
   color: var(--navy);
   margin: 0.85rem 0 0.45rem;
 }
+
+.guide-backdrop {
+  align-items: center;
+  z-index: 30;
+}
+
+.guide-modal {
+  align-self: center;
+  border-radius: 22px;
+}
+
+.guide-kicker {
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.guide-dots {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0.85rem 0 1rem;
+}
+
+.guide-dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(11, 61, 74, 0.18);
+  box-shadow: none;
+}
+
+.guide-dot.active {
+  background: var(--teal);
+  transform: scale(1.15);
+}
+
+.demo-guess,
+.demo-coins {
+  text-align: center;
+  font-weight: 800;
+  margin: 0.65rem 0 0;
+}
+
+.share-actions .btn-ghost {
+  width: 100%;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

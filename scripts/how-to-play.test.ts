@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   GUIDE_SAMPLE_GUESS,
   GUIDE_SECRET,
+  GUIDE_STEPS,
   HOW_TO_LEGACY_KEY,
   HOW_TO_STORAGE_KEY,
   INTRO_FRAME_COLOR,
@@ -15,6 +16,8 @@ import {
   clearHowToFinished,
   eliminationAdvice,
   eliminationFromGuess,
+  guideHoleTarget,
+  guidePlayingTab,
   hasFinishedHowTo,
   lineFromGrid,
   markHowToFinished,
@@ -110,6 +113,48 @@ test("intro video slot is a public mp4 path and placeholder lasts about 4s", () 
   assert.equal(INTRO_HOLD_LAST_MS, 1400);
   assert.equal(OPENING_BRAND_MS, 2400);
   assert.equal(LAUNCH_FADE_MS, 600);
+});
+
+test("each How to play step highlights a target that lives on the matching tab", () => {
+  assert.equal(GUIDE_STEPS.length, 11);
+  const needNotes = new Set(["deduction-board", "elim-digit", "guess-panel", "guess-solve"]);
+  for (const step of GUIDE_STEPS) {
+    const tab = guidePlayingTab(step);
+    const target = guideHoleTarget(step);
+    if (step.startsWith("setup-")) {
+      assert.equal(tab, null);
+      continue;
+    }
+    if (step === "history-read") {
+      assert.equal(tab, "history");
+      assert.equal(target, "history-panel");
+    } else if (step === "history-tab") {
+      assert.equal(tab, "notes");
+      assert.equal(target, "tab-history");
+    } else if (step === "done") {
+      assert.equal(tab, "notes");
+      assert.equal(target, null);
+    } else if (step === "elim-tap") {
+      assert.equal(tab, "notes");
+      assert.equal(target, "elim-digit");
+    } else {
+      assert.equal(tab, "notes");
+      assert.ok(target);
+      if (needNotes.has(target!)) assert.equal(tab, "notes");
+    }
+  }
+  const sample = GUIDE_SAMPLE_GUESS;
+  const crosses = eliminationFromGuess(
+    sample.axis,
+    sample.index,
+    sample.values,
+    0,
+    1,
+  );
+  assert.ok(crosses[0]);
+  assert.equal(crosses[0].row, 0);
+  assert.equal(crosses[0].col, 0);
+  assert.equal(crosses[0].digit, 5);
 });
 
 test("guide hashes open How to play", () => {

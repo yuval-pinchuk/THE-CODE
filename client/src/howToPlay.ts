@@ -35,6 +35,70 @@ export const GUIDE_PLAYER_ID = "guide-you";
 export const GUIDE_BOT_ID = "guide-cpu";
 export const GUIDE_ROOM = "0000";
 
+export const GUIDE_STEPS = [
+  "setup-intro",
+  "setup-random",
+  "setup-lock",
+  "notes",
+  "guess",
+  "history-tab",
+  "history-read",
+  "elim",
+  "elim-tap",
+  "solve",
+  "done",
+] as const;
+
+export type GuideStep = (typeof GUIDE_STEPS)[number];
+export type GuidePlayTab = "notes" | "history" | "code";
+
+/** Which Game tab must be open for this step’s highlight target to exist. */
+export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
+  switch (step) {
+    case "setup-intro":
+    case "setup-random":
+    case "setup-lock":
+      return null;
+    case "history-read":
+      return "history";
+    case "history-tab":
+      return "notes";
+    case "notes":
+    case "guess":
+    case "elim":
+    case "elim-tap":
+    case "solve":
+    case "done":
+      return "notes";
+  }
+}
+
+export function guideHoleTarget(step: GuideStep): string | null {
+  switch (step) {
+    case "setup-intro":
+      return "setup-grid";
+    case "setup-random":
+      return "setup-random";
+    case "setup-lock":
+      return "setup-lock";
+    case "notes":
+    case "elim":
+      return "deduction-board";
+    case "guess":
+      return "guess-panel";
+    case "history-tab":
+      return "tab-history";
+    case "history-read":
+      return "history-panel";
+    case "elim-tap":
+      return "elim-digit";
+    case "solve":
+      return "guess-solve";
+    case "done":
+      return null;
+  }
+}
+
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function hasFinishedHowTo(storage: StorageLike): boolean {

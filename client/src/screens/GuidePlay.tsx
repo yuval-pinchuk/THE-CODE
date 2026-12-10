@@ -7,43 +7,22 @@ import {
   GUIDE_ROOM,
   GUIDE_SAMPLE_GUESS,
   GUIDE_SECRET,
+  GUIDE_STEPS,
   GUIDE_YOUR_CODE,
   eliminationAdvice,
   eliminationFromGuess,
+  guidePlayingTab,
   lineFromGrid,
   scoreLine,
+  type GuideStep,
 } from "../howToPlay";
 import { notesStorageKey } from "../notesStorage";
 import Game from "./Game";
 import Setup from "./Setup";
 import Coach from "./Coach";
 
-type Step =
-  | "setup-intro"
-  | "setup-random"
-  | "setup-lock"
-  | "notes"
-  | "guess"
-  | "history-tab"
-  | "history-read"
-  | "elim"
-  | "elim-tap"
-  | "solve"
-  | "done";
-
-const STEPS: Step[] = [
-  "setup-intro",
-  "setup-random",
-  "setup-lock",
-  "notes",
-  "guess",
-  "history-tab",
-  "history-read",
-  "elim",
-  "elim-tap",
-  "solve",
-  "done",
-];
+type Step = GuideStep;
+const STEPS = GUIDE_STEPS;
 
 function lockButtonReady(): boolean {
   const btn = document.querySelector('[data-guide="setup-lock"]');
@@ -113,6 +92,7 @@ export default function GuidePlay({ onFinish }: Props) {
   const [step, setStep] = useState<Step>("setup-intro");
   const [state, setState] = useState<PublicRoomState>(() => baseState(roundId, "setup"));
   const [hint, setHint] = useState<string | null>(null);
+  const [targetMissing, setTargetMissing] = useState(false);
 
   const index = STEPS.indexOf(step);
 
@@ -213,10 +193,20 @@ export default function GuidePlay({ onFinish }: Props) {
     const sel = firstCross
       ? `[data-guide="note-${["X", "Y", "Z"][firstCross.row]}${["A", "B", "C"][firstCross.col]}-${firstCross.digit}"]`
       : '[data-guide="deduction-board"]';
-    const el = document.querySelector(sel);
     const next = () => go("solve");
-    el?.addEventListener("click", next);
-    return () => el?.removeEventListener("click", next);
+    let attached: Element | null = null;
+    function attach() {
+      const el = document.querySelector(sel);
+      if (!(el instanceof HTMLElement) || attached) return;
+      attached = el;
+      el.addEventListener("click", next);
+    }
+    attach();
+    const t = window.setInterval(attach, 150);
+    return () => {
+      window.clearInterval(t);
+      attached?.removeEventListener("click", next);
+    };
   }, [step, firstCross]);
 
   const elimTarget = firstCross
@@ -224,13 +214,25 @@ export default function GuidePlay({ onFinish }: Props) {
     : "deduction-board";
 
   const sample = GUIDE_SAMPLE_GUESS;
-
   const coach = coachFor(step, {
     advice,
     elimDigit: firstCross?.digit ?? null,
     sampleLine: lineLabel(sample.axis, sample.index),
     sampleDigits: sample.values.join(" · "),
   });
+  const holeTarget = step === "elim-tap" ? elimTarget : coach.target;
+
+  useEffect(() => {
+    setTargetMissing(false);
+    if (!holeTarget) return;
+    const t = window.setTimeout(() => {
+      const node = document.querySelector(`[data-guide="${holeTarget}"]`);
+      if (!(node instanceof HTMLElement) || node.getBoundingClientRect().width < 2) {
+        setTargetMissing(true);
+      }
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [holeTarget, step]);
 
   return (
     <>
@@ -249,6 +251,7 @@ export default function GuidePlay({ onFinish }: Props) {
           busy={false}
           error={hint}
           tour
+          tourView={guidePlayingTab(step) ?? "notes"}
           onGuess={handleGuess}
           onSolve={() => go("done")}
           onRestart={skip}
@@ -264,11 +267,12 @@ export default function GuidePlay({ onFinish }: Props) {
         target={step === "elim-tap" ? elimTarget : coach.target}
         onSkip={skip}
         onNext={
-          step === "setup-random" ||
-          step === "setup-lock" ||
-          step === "guess" ||
-          step === "history-tab" ||
-          (step === "elim-tap" && Boolean(firstCross))
+          (!targetMissing &&
+            (step === "setup-random" ||
+              step === "setup-lock" ||
+              step === "guess" ||
+              step === "history-tab" ||
+              (step === "elim-tap" && Boolean(firstCross))))
             ? undefined
             : () => {
                 if (step === "setup-intro") go("setup-random");
@@ -352,7 +356,7 @@ function coachFor(
         body: bits.elimDigit
           ? `Tap ${bits.elimDigit} in the highlighted cell to eliminate it. That is the mark the coins just earned.`
           : "Tap a small digit on the highlighted cell to cross it out.",
-        target: null,
+        target: "deduction-board",
       };
     case "solve":
       return {

@@ -48,16 +48,26 @@ export default function Coach({
     }
 
     function sync() {
-      if (!target) return;
+      const hole = holeRef.current;
+      if (!target) {
+        if (hole) hole.style.opacity = "0";
+        return;
+      }
       const node = document.querySelector(`[data-guide="${target}"]`);
-      if (!(node instanceof HTMLElement)) return;
+      if (!(node instanceof HTMLElement)) {
+        if (hole) hole.style.opacity = "0";
+        return;
+      }
+      const r = node.getBoundingClientRect();
+      if (r.width < 2 && r.height < 2) {
+        if (hole) hole.style.opacity = "0";
+        return;
+      }
       if (!scrolled) {
         scrolled = true;
         node.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
       node.classList.add("guide-pulse");
-      const r = node.getBoundingClientRect();
-      if (r.width < 2 && r.height < 2) return;
       apply({ top: r.top, left: r.left, width: r.width, height: r.height });
     }
 

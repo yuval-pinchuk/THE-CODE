@@ -35,6 +35,8 @@ type Props = {
   error: string | null;
   /** Local How to play: hide leave/restart and skip server board sync. */
   tour?: boolean;
+  /** Tour-controlled Notes / History / My code tab. */
+  tourView?: "notes" | "history" | "code";
   onGuess: (axis: Axis, index: number, values: LineValues) => Promise<boolean>;
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
@@ -63,6 +65,7 @@ export default function Game({
   busy,
   error,
   tour = false,
+  tourView,
   onGuess,
   onSolve,
   onRestart,
@@ -70,6 +73,9 @@ export default function Game({
   onTourEvent,
 }: Props) {
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
+  useEffect(() => {
+    if (tourView) setView(tourView);
+  }, [tourView]);
   const [solveOpen, setSolveOpen] = useState(false);
   const [circleOpen, setCircleOpen] = useState(false);
   // Guess results waiting to be shown; the first one is on screen.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "ALLOW_LOCALHOST_ORIGINS=1 tsx watch server/index.ts",
     "dev:client": "vite --config client/vite.config.ts",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build --config client/vite.config.ts",
@@ -13,9 +13,23 @@
     "start": "node dist/server/index.js",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:match": "node scripts/match-smoke.mjs"
+    "smoke:match": "node scripts/match-smoke.mjs",
+    "build:mobile": "vite build --config client/vite.config.ts --mode mobile",
+    "mobile:sync": "npm run build:mobile && cap sync",
+    "mobile:android": "npm run mobile:sync:android && cap open android",
+    "mobile:ios": "npm run build:mobile && cap sync ios && cap open ios",
+    "mobile:sync:android": "npm run build:mobile && cap sync android",
+    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs",
+    "test": "npm run build:server && npm run test:qa"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/clipboard": "8.0.1",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/share": "8.0.3",
     "express": "^4.21.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -24,6 +38,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.3",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
@@ -36,6 +51,9 @@
     "vite": "^6.0.3"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
+  },
+  "overrides": {
+    "ws": "^8.18.0"
   }
 }

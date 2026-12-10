@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+
 export function readRoomFromUrl(): string | null {
   const code = new URLSearchParams(window.location.search).get("room")?.trim() ?? "";
   return /^\d{4}$/.test(code) ? code : null;
@@ -11,7 +13,9 @@ export function setRoomInUrl(roomCode: string | null) {
 }
 
 export function roomInviteUrl(roomCode: string): string {
-  const url = new URL(window.location.href);
+  const url = new URL(Capacitor.isNativePlatform()
+    ? import.meta.env.VITE_PUBLIC_GAME_URL!
+    : window.location.href);
   url.search = "";
   url.hash = "";
   url.searchParams.set("room", roomCode);

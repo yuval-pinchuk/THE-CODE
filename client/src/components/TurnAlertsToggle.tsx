@@ -25,7 +25,7 @@ export default function TurnAlertsToggle() {
   if (status === "ios-needs-home-screen") {
     return (
       <p className="turn-alerts-hint">
-        For turn alerts on iPhone: tap Share → Add to Home Screen, then open PIN CODE from there.
+        For turn alerts on iPhone: tap Share → Add to Home Screen, then open Nine Lock from there.
       </p>
     );
   }

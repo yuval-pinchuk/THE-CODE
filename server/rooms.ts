@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import type {
   AssignmentEdge,
   Axis,
@@ -77,6 +77,7 @@ function lockedBoardsEqual(a: LockedBoard, b: LockedBoard): boolean {
 
 interface Player {
   id: string;
+  sessionToken: string;
   name: string;
   socketId: string | null;
   connected: boolean;
@@ -135,10 +136,30 @@ export interface Room {
 
 const rooms = new Map<string, Room>();
 
-function normalizeRoomCode(code: string): string | null {
+function normalizeRoomCode(code: unknown): string | null {
+  if (typeof code !== "string") return null;
   const trimmed = code.trim();
   if (!/^\d{4}$/.test(trimmed)) return null;
   return trimmed;
+}
+
+function validateName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim().slice(0, 20);
+  if (trimmed.length < 1) return null;
+  return trimmed;
+}
+
+function isValidDifficulty(value: unknown): value is Difficulty {
+  return value === "easy" || value === "medium" || value === "hard";
+}
+
+function isValidPlayerChoice(value: unknown): value is PlayerChoice {
+  return value === "2-3" || value === "4-5" || value === "6-8";
+}
+
+function isValidTimeChoice(value: unknown): value is TimeChoice {
+  return typeof value === "string" && TIME_CHOICES.some((c) => c.id === value);
 }
 
 function namesMatch(a: string, b: string): boolean {
@@ -304,6 +325,7 @@ function bumpTurn(room: Room): void {
 function newPlayer(id: string, name: string, socketId: string): Player {
   return {
     id,
+    sessionToken: randomBytes(32).toString("hex"),
     name,
     socketId,
     connected: true,
@@ -469,71 +491,59 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
 }
 
 export type JoinResult =
-  | { ok: true; playerId: string; room: Room; state: PublicRoomState }
-  | { ok: false; error: string };
+  | { ok: true; playerId: string; sessionToken: string; previousSocketId?: string | null; room: Room; state: PublicRoomState }
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
 
 export function joinRoom(
-  roomCodeRaw: string,
-  nameRaw: string,
+  roomCodeRaw: unknown,
+  nameRaw: unknown,
   socketId: string,
-  existingPlayerId?: string,
+  sessionToken?: unknown,
+  legacyPlayerId?: unknown,
 ): JoinResult {
   const roomCode = normalizeRoomCode(roomCodeRaw);
   if (!roomCode) {
     return { ok: false, error: "Room code must be exactly 4 digits." };
   }
 
-  const name = nameRaw.trim().slice(0, 20);
-  if (name.length < 1) {
+  const name = validateName(nameRaw);
+  if (!name) {
     return { ok: false, error: "Please enter a display name." };
   }
 
   let room = rooms.get(roomCode);
 
-  if (
-    room &&
-    ((existingPlayerId && room.kickedIds.has(existingPlayerId)) ||
-      room.kickedNames.has(name.toLowerCase()))
-  ) {
+  // Public player IDs are game identifiers, never credentials. Legacy sessions
+  // cannot safely be migrated: require an explicit fresh join.
+  if (sessionToken !== undefined || legacyPlayerId !== undefined) {
+    const player = typeof sessionToken === "string" && /^[a-f0-9]{64}$/.test(sessionToken)
+      ? room?.players.find((p) => !p.isBot && p.sessionToken === sessionToken)
+      : undefined;
+    if (!room || !player) {
+      return { ok: false, error: "Session expired or invalid. Please join again.", errorCode: "INVALID_SESSION" };
+    }
+    if (room.players.some((p) => p !== player && p.socketId === socketId)) {
+      return { ok: false, error: "Leave your current seat before rejoining another." };
+    }
+    const previousSocketId = player.socketId;
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+    player.socketId = socketId;
+    player.connected = true;
+    promoteManager(room);
+    return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
+      previousSocketId, room, state: toPublicState(room, player.id) };
+  }
+
+  if (room?.kickedNames.has(name.toLowerCase())) {
     return { ok: false, error: "The manager removed you from this room." };
   }
-
-  if (room) {
-    const byId = existingPlayerId
-      ? room.players.find((p) => p.id === existingPlayerId)
-      : undefined;
-    // No saved session (cleared storage, private tab, different address)? Let a
-    // returning player take back their own away seat by name instead of being
-    // blocked by their stale entry until the reconnect grace expires.
-    const existing =
-      byId ??
-      (room.vsComputer
-        ? undefined
-        : room.players.find((p) => !p.isBot && !p.connected && namesMatch(p.name, name)));
-    if (existing) {
-      if (isNameTaken(room, name, existing.id)) {
-        return { ok: false, error: "That name is already taken in this room." };
-      }
-      if (existing.disconnectTimer) {
-        clearTimeout(existing.disconnectTimer);
-        existing.disconnectTimer = null;
-      }
-      existing.socketId = socketId;
-      existing.connected = true;
-      existing.name = name;
-      promoteManager(room);
-      return {
-        ok: true,
-        playerId: existing.id,
-        room,
-        state: toPublicState(room, existing.id),
-      };
-    }
+  if (room?.players.some((p) => p.socketId === socketId)) {
+    return { ok: false, error: "Already in this room. Rejoin with your session token." };
   }
-
-  if (room?.vsComputer && !(existingPlayerId && room.players.some((p) => p.id === existingPlayerId && !p.isBot))) {
-    return { ok: false, error: "This room is private." };
-  }
+  if (room?.vsComputer) return { ok: false, error: "This room is private." };
 
   if (!room) {
     const playerId = randomUUID();
@@ -570,6 +580,7 @@ export function joinRoom(
     return {
       ok: true,
       playerId,
+      sessionToken: player.sessionToken,
       room,
       state: toPublicState(room, playerId),
     };
@@ -589,11 +600,13 @@ export function joinRoom(
   }
 
   const playerId = randomUUID();
-  room.players.push(newPlayer(playerId, name, socketId));
+  const player = newPlayer(playerId, name, socketId);
+  room.players.push(player);
 
   return {
     ok: true,
     playerId,
+    sessionToken: player.sessionToken,
     room,
     state: toPublicState(room, playerId),
   };
@@ -656,26 +669,27 @@ function matchLocks(
 
 /** Join the best open random-match room, or create one with the seeker as manager. */
 export function findMatch(
-  nameRaw: string,
+  nameRaw: unknown,
   playersRaw: unknown,
   timeRaw: unknown,
   socketId: string,
 ): JoinResult {
-  const name = (typeof nameRaw === "string" ? nameRaw : "").trim().slice(0, 20);
-  if (name.length < 1) {
+  const name = validateName(nameRaw);
+  if (!name) {
     return { ok: false, error: "Please enter a display name." };
   }
   const players = normalizePlayerChoice(playersRaw);
   if (players === null) {
-    return { ok: false, error: "Choose 2 to 8 players, or Any." };
+    return { ok: false, error: "Invalid player count choice." };
   }
   const time = normalizeTimeChoice(timeRaw);
   if (time === null) {
-    return { ok: false, error: "Choose a turn time." };
+    return { ok: false, error: "Invalid time choice." };
   }
 
   let best: { room: Room; locks: number } | null = null;
   for (const room of rooms.values()) {
+    if (room.players.some((p) => p.socketId === socketId)) continue;
     const locks = matchLocks(room, name, players, time);
     if (locks === null) continue;
     if (
@@ -699,8 +713,9 @@ export function findMatch(
       room.turnLimitSeconds = timeChoiceSeconds(time) ?? room.turnLimitSeconds;
     }
     const playerId = randomUUID();
-    room.players.push(newPlayer(playerId, name, socketId));
-    return { ok: true, playerId, room, state: toPublicState(room, playerId) };
+    const player = newPlayer(playerId, name, socketId);
+    room.players.push(player);
+    return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
   }
 
   let code = "";
@@ -713,10 +728,11 @@ export function findMatch(
   }
 
   const playerId = randomUUID();
+  const player = newPlayer(playerId, name, socketId);
   const room: Room = {
     code,
     managerId: playerId,
-    players: [newPlayer(playerId, name, socketId)],
+    players: [player],
     phase: "lobby",
     roundId: null,
     turnPlayerId: null,
@@ -742,7 +758,7 @@ export function findMatch(
     timeChoice: time,
   };
   rooms.set(code, room);
-  return { ok: true, playerId, room, state: toPublicState(room, playerId) };
+  return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
 }
 
 export type ActionResult =
@@ -803,15 +819,24 @@ export function setTurnLimit(
 }
 
 export function startVsComputer(
-  nameRaw: string,
+  nameRaw: unknown,
   difficulty: unknown,
   turnSeconds: unknown,
   socketId: string,
 ): JoinResult {
-  const name = nameRaw.trim().slice(0, 20);
-  if (name.length < 1) return { ok: false, error: "Please enter a display name." };
+  const name = validateName(nameRaw);
+  if (!name) return { ok: false, error: "Please enter a display name." };
   if (namesMatch(name, "Computer")) {
     return { ok: false, error: "That name is reserved." };
+  }
+  
+  if (!isValidDifficulty(difficulty)) {
+    return { ok: false, error: "Invalid difficulty. Must be easy, medium, or hard." };
+  }
+  
+  const turnError = validateTurnSeconds(turnSeconds);
+  if (turnError || typeof turnSeconds !== "number") {
+    return { ok: false, error: turnError ?? "Turn limit must be a number between 0 and 240." };
   }
 
   let code = "";
@@ -868,6 +893,7 @@ export function startVsComputer(
   return {
     ok: true,
     playerId: humanId,
+    sessionToken: human.sessionToken,
     room,
     state: toPublicState(room, humanId),
   };

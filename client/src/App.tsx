@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as NativeApp } from "@capacitor/app";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
+import { confirmExitApp, useBackButton } from "./useBackButton";
 import type {
   Axis,
   Difficulty,
@@ -8,6 +12,7 @@ import type {
   PublicRoomState,
   TimeChoice,
 } from "@shared/types";
+import ConnectionStatus from "./components/ConnectionStatus";
 import TurnAlertsToggle from "./components/TurnAlertsToggle";
 import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
@@ -27,6 +32,7 @@ import {
   onConnect,
   onKicked,
   onRoomState,
+  onSessionReplaced,
   requestRestart,
   setCode,
   solveCode,
@@ -35,18 +41,8 @@ import {
   setTurnLimit,
 } from "./socket";
 
-function isSessionGoneError(error: string): boolean {
-  const msg = error.toLowerCase();
-  return (
-    msg.includes("not found") ||
-    msg.includes("already in progress") ||
-    msg.includes("full") ||
-    msg.includes("already taken") ||
-    msg.includes("removed you")
-  );
-}
-
 const PLAYER_KEY = "ofiny_player_id";
+const SESSION_KEY = "ofiny_session_token";
 const ROOM_KEY = "ofiny_room_code";
 const NAME_KEY = "ofiny_name";
 
@@ -56,7 +52,7 @@ function hasSavedSession(): boolean {
   const savedRoom = localStorage.getItem(ROOM_KEY);
   if (urlRoom && savedRoom && urlRoom !== savedRoom) return false;
   return Boolean(
-    savedRoom && localStorage.getItem(NAME_KEY) && localStorage.getItem(PLAYER_KEY),
+    savedRoom && localStorage.getItem(NAME_KEY) && localStorage.getItem(SESSION_KEY),
   );
 }
 
@@ -74,10 +70,19 @@ export default function App() {
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
+  const replacedRef = useRef(false);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
 
   useEffect(() => onRoomState(setState), []);
+  useEffect(() => onSessionReplaced(() => {
+    // Do not clear shared localStorage: another tab may now own this session.
+    replacedRef.current = true;
+    setState(null);
+    setReconnecting(false);
+    setReconnectError(null);
+    setError("This game is open in another window. Reopen the room to resume.");
+  }), []);
 
   useEffect(
     () =>
@@ -85,6 +90,7 @@ export default function App() {
         const roomCode = localStorage.getItem(ROOM_KEY);
         if (roomCode) clearRoomNotes(roomCode);
         localStorage.removeItem(ROOM_KEY);
+        localStorage.removeItem(SESSION_KEY);
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
@@ -118,18 +124,18 @@ export default function App() {
 
   useEffect(() => {
     async function rejoinFromStorage() {
-      if (leavingRef.current || rejoinInFlight.current) return;
+      if (leavingRef.current || replacedRef.current || rejoinInFlight.current) return;
 
       const urlRoom = readRoomFromUrl();
       const savedRoom = localStorage.getItem(ROOM_KEY);
       const savedName = localStorage.getItem(NAME_KEY);
-      const savedPlayer = localStorage.getItem(PLAYER_KEY);
+      const savedToken = localStorage.getItem(SESSION_KEY);
 
       if (urlRoom && savedRoom && urlRoom !== savedRoom) {
         setReconnecting(false);
         return;
       }
-      if (!savedRoom || !savedName || !savedPlayer) {
+      if (!savedRoom || !savedName || !savedToken) {
         setReconnecting(false);
         return;
       }
@@ -141,13 +147,15 @@ export default function App() {
         const res = await joinRoom({
           name: savedName,
           roomCode: savedRoom,
-          playerId: savedPlayer,
+          sessionToken: savedToken,
         });
-        if (leavingRef.current) return;
+        if (leavingRef.current || replacedRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
         if (!res.ok) {
-          if (isSessionGoneError(res.error)) {
+          if (res.errorCode === "INVALID_SESSION") {
             // The seat is really gone: forget it and tell the player why.
             localStorage.removeItem(ROOM_KEY);
+            localStorage.removeItem(SESSION_KEY);
+            setState(null);
             setReconnecting(false);
             setReconnectError(null);
             setError(`Couldn’t rejoin room ${savedRoom}: ${res.error}`);
@@ -187,7 +195,18 @@ export default function App() {
     window.addEventListener("pageshow", resumeSession);
     window.addEventListener("focus", resumeSession);
 
+    const nativeListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) {
+            ensureConnected();
+            void rejoinFromStorage();
+          }
+        })
+      : null;
+
     return () => {
+      void nativeListener?.then((listener) => listener.remove()).catch(() => {});
+
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
       window.removeEventListener("pageshow", resumeSession);
@@ -212,6 +231,7 @@ export default function App() {
 
   function cancelReconnect() {
     localStorage.removeItem(ROOM_KEY);
+    localStorage.removeItem(SESSION_KEY);
     setReconnecting(false);
     setReconnectError(null);
     setRoomInUrl(null);
@@ -219,35 +239,36 @@ export default function App() {
   }
 
   async function handleJoin(name: string, roomCode: string) {
+    replacedRef.current = false;
     setBusy(true);
     setError(null);
     const res = await joinRoom({
       name,
       roomCode,
-      playerId: localStorage.getItem(PLAYER_KEY) ?? undefined,
+      sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
+        ? localStorage.getItem(SESSION_KEY) ?? undefined
+        : undefined,
     });
     setBusy(false);
     if (!res.ok) {
+      if (res.errorCode === "INVALID_SESSION") {
+        localStorage.removeItem(ROOM_KEY);
+        localStorage.removeItem(SESSION_KEY);
+      }
       setError(res.error);
       return;
     }
-    if (res.playerId) {
-      localStorage.setItem(PLAYER_KEY, res.playerId);
-      setPlayerId(res.playerId);
-    }
-    localStorage.setItem(ROOM_KEY, roomCode);
-    localStorage.setItem(NAME_KEY, name);
-    setRoomInUrl(roomCode);
-    setLinkRoomCode(roomCode);
-    if (res.state) setState(res.state);
-    void syncAlerts();
+    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
   }
 
-  function rememberSession(playerIdValue: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
+  function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
+    replacedRef.current = false;
     if (playerIdValue) {
       localStorage.setItem(PLAYER_KEY, playerIdValue);
       setPlayerId(playerIdValue);
     }
+    if (sessionToken) localStorage.setItem(SESSION_KEY, sessionToken);
+    else localStorage.removeItem(SESSION_KEY);
     localStorage.setItem(ROOM_KEY, roomCode);
     localStorage.setItem(NAME_KEY, name);
     setRoomInUrl(roomCode);
@@ -285,7 +306,7 @@ export default function App() {
       setError(res.error);
       return;
     }
-    rememberSession(res.playerId, res.state?.code ?? "", name, res.state);
+    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
   }
 
   async function handleFindMatch(name: string, players: PlayerChoice, timeChoice: TimeChoice) {
@@ -297,7 +318,7 @@ export default function App() {
       setError(res.error);
       return;
     }
-    rememberSession(res.playerId, res.state?.code ?? "", name, res.state);
+    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
   }
 
   async function handleStartVsRound(difficulty: Difficulty, turnSeconds: number) {
@@ -322,6 +343,9 @@ export default function App() {
     const res = await guessLine({ axis, index, values });
     setBusy(false);
     if (!res.ok) setError(res.error);
+    if (res.ok && Capacitor.isNativePlatform()) {
+      void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    }
     return res.ok;
   }
 
@@ -355,6 +379,7 @@ export default function App() {
     await leaveRoom();
     if (roomCode) clearRoomNotes(roomCode);
     localStorage.removeItem(ROOM_KEY);
+    localStorage.removeItem(SESSION_KEY);
     setRoomInUrl(null);
     setLinkRoomCode(null);
     setBusy(false);
@@ -373,13 +398,38 @@ export default function App() {
   const inWaitingRoom =
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
 
+  const handleBackButton = useCallback(() => {
+    if (reconnecting && hasSavedSession()) {
+      cancelReconnect();
+      return true;
+    }
+
+    if (state && phase === "playing" && !me?.wantsRestart) {
+      const shouldExit = confirmExitApp(
+        "You're in an active game. Are you sure you want to leave the app?",
+      );
+      return !shouldExit;
+    }
+
+    if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
+      void handleLeave().then(() => {});
+      return true;
+    }
+
+    return false;
+  }, [reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
+
+  useBackButton(handleBackButton);
+
   return (
-    <div className="app-shell">
-      <header>
-        <h1 className="brand">
-          PIN <span>CODE</span>
-        </h1>
-        <p className="tagline">Crack the 3×3 code</p>
+    <>
+      <ConnectionStatus />
+      <div className="app-shell">
+        <header>
+          <h1 className="brand">
+            Nine <span>Lock</span>
+          </h1>
+          <p className="tagline">Crack the 3×3 code</p>
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
@@ -457,6 +507,7 @@ export default function App() {
           onLeave={handleLeave}
         />
       ) : null}
-    </div>
+      </div>
+    </>
   );
 }

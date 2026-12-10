@@ -1,0 +1,100 @@
+import { useEffect, useState } from "react";
+import { socket } from "../socket";
+
+export default function ConnectionStatus() {
+  const [isConnected, setIsConnected] = useState(socket.connected);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const [showError, setShowError] = useState(false);
+
+  useEffect(() => {
+    function onConnect() {
+      setIsConnected(true);
+      setIsReconnecting(false);
+      setShowError(false);
+    }
+
+    function onDisconnect() {
+      setIsConnected(false);
+    }
+
+    function onReconnectAttempt() {
+      setIsReconnecting(true);
+    }
+
+    function onReconnectError() {
+      setShowError(true);
+    }
+
+    function onReconnectFailed() {
+      setShowError(true);
+      setIsReconnecting(false);
+    }
+
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.io.on("reconnect_attempt", onReconnectAttempt);
+    socket.io.on("reconnect_error", onReconnectError);
+    socket.io.on("reconnect_failed", onReconnectFailed);
+
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+      socket.io.off("reconnect_attempt", onReconnectAttempt);
+      socket.io.off("reconnect_error", onReconnectError);
+      socket.io.off("reconnect_failed", onReconnectFailed);
+    };
+  }, []);
+
+  if (isConnected) {
+    return null;
+  }
+
+  return (
+    <div
+      className="connection-banner"
+      style={{
+        position: "fixed",
+        top: "env(safe-area-inset-top, 0px)",
+        left: 0,
+        right: 0,
+        padding: "0.75rem 1rem",
+        textAlign: "center",
+        fontWeight: 700,
+        fontSize: "0.9rem",
+        zIndex: 1000,
+        background: showError ? "var(--coral)" : "var(--gold)",
+        color: showError ? "white" : "var(--ink)",
+        boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+      }}
+    >
+      {showError ? (
+        <>
+          Unable to reach server. Check your connection.
+          <button
+            type="button"
+            onClick={() => {
+              setShowError(false);
+              setIsReconnecting(true);
+              socket.connect();
+            }}
+            style={{
+              marginLeft: "0.75rem",
+              padding: "0.3rem 0.75rem",
+              background: "white",
+              color: "var(--coral)",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+            }}
+          >
+            Retry
+          </button>
+        </>
+      ) : isReconnecting ? (
+        "Reconnecting to server..."
+      ) : (
+        "Connection lost. Reconnecting..."
+      )}
+    </div>
+  );
+}

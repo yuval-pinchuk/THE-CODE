@@ -1,0 +1,268 @@
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Optional versionName (defaults to 1.0.<run number>)"
+        required: false
+        type: string
+      version_code:
+        description: "Optional versionCode (default: this workflow's run number)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      version_name:
+        required: false
+        type: string
+      version_code:
+        required: false
+        type: string
+      skip_emulator:
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    branches:
+      - mobile/store-foundation
+      - fix/qa-release-blockers
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Release AAB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
+      VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
+      VERSION_NAME_INPUT: ${{ inputs.version_name }}
+      VERSION_CODE_INPUT: ${{ inputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies
+        run: npm ci
+      - name: Set release version
+        run: |
+          set -euo pipefail
+          if [ -n "$VERSION_CODE_INPUT" ]; then
+            code="$VERSION_CODE_INPUT"
+          else
+            code="$GITHUB_RUN_NUMBER"
+          fi
+          if ! [[ "$code" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::versionCode must be a positive integer"
+            exit 1
+          fi
+          if [ -n "$VERSION_NAME_INPUT" ]; then
+            name="$VERSION_NAME_INPUT"
+          else
+            name="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          if ! [[ "$name" =~ ^[A-Za-z0-9._+-]{1,32}$ ]]; then
+            echo "::error::versionName must be 1-32 characters from [A-Za-z0-9._+-]"
+            exit 1
+          fi
+          echo "ANDROID_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "versionCode=$code versionName=$name"
+      - name: Check, build, and run server smokes
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_EMULATOR_SMOKE:-}" ]; then
+            echo "::error::The release job must not be an emulator smoke build"
+            exit 1
+          fi
+          npm run typecheck
+          npm run build
+          node dist/server/index.js > /tmp/the-code-server.log 2>&1 &
+          echo $! > /tmp/the-code-server.pid
+          trap 'kill "$(cat /tmp/the-code-server.pid)" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 50); do
+            if curl -sf http://127.0.0.1:3000/health >/dev/null; then
+              break
+            fi
+            sleep 0.2
+          done
+          curl -sf http://127.0.0.1:3000/health >/dev/null
+          npm run smoke
+          npm run smoke:match
+      - name: Sync Android release bundle
+        run: |
+          set -euo pipefail
+          npm run mobile:sync:android
+          if grep -R "10.0.2.2" dist/client-mobile; then
+            echo "::error::Release web bundle points at the emulator host"
+            exit 1
+          fi
+          grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
+      - name: Build unsigned AAB
+        working-directory: android
+        run: |
+          set -euo pipefail
+          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle bundleRelease failed"
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting before retry."
+            sleep $((attempt * 30))
+          done
+      - name: Verify unsigned AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(android/app/build/outputs/bundle/release/*.aab)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one unsigned AAB"
+            exit 1
+          fi
+          entries="$(unzip -Z1 "${files[0]}")"
+          if grep -Ei '^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)$' <<< "$entries"; then
+            echo "::error::The build job must produce an unsigned AAB"
+            exit 1
+          fi
+          echo "UNSIGNED. This artifact is not for upload to Google Play." > android/app/build/outputs/bundle/release/SIGNING.txt
+          printf 'versionCode=%s\nversionName=%s\napplicationId=com.yuvalpinchuk.ninelock\n' \
+            "$ANDROID_VERSION_CODE" "$ANDROID_VERSION_NAME" \
+            > android/app/build/outputs/bundle/release/VERSION.txt
+      - name: Upload release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unsigned-aab
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/bundle/release/SIGNING.txt
+            android/app/build/outputs/bundle/release/VERSION.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  emulator-smoke:
+    name: Emulator smoke (${{ matrix.label }})
+    # The manual signing workflow builds without rerunning the emulator matrix.
+    if: inputs.skip_emulator != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        # API 35 google_apis x86_64 is the required pass. If that image fails
+        # to download, switch that entry to api-level 36 / google_apis / x86_64.
+        # API 24 playstore exists only as x86. The debug APK has no native libs.
+        include:
+          - api-level: 24
+            target: default
+            arch: x86_64
+            label: api-24-stock
+            smoke-mode: webview-fallback
+          - api-level: 24
+            target: google_apis_playstore
+            arch: x86
+            label: api-24-playstore
+            smoke-mode: full
+          - api-level: 35
+            target: google_apis
+            arch: x86_64
+            label: api-35
+            smoke-mode: full
+    env:
+      ANDROID_EMULATOR_SMOKE: "1"
+      ANDROID_API_LEVEL: ${{ matrix.api-level }}
+      ANDROID_SMOKE_MODE: ${{ matrix.smoke-mode }}
+      ANDROID_SMOKE_LABEL: ${{ matrix.label }}
+      VITE_GAME_SERVER_URL: http://10.0.2.2:3000
+      VITE_PUBLIC_GAME_URL: https://the-code-fs7y.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build smoke APK and local server
+        run: |
+          set -euo pipefail
+          npm run build:server
+          npm run mobile:sync:android
+          grep -q '10.0.2.2' dist/client-mobile/assets/*.js
+          cd android && ./gradlew --no-daemon :app:assembleDebug
+      - name: Smoke on ${{ matrix.label }}
+        # The stock API 24 image must show the WebView update screen.
+        # API 35 is the full-smoke run that must pass. The Play image is the
+        # real-user API 24 run; a missing image should not hide an API 35 failure.
+        continue-on-error: ${{ matrix.label == 'api-24-playstore' }}
+        uses: reactivecircus/android-emulator-runner@v2.34.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          ram-size: 2048M
+          cores: 2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: node scripts/android-emulator-smoke.mjs
+      - name: Upload screenshots (${{ matrix.label }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ matrix.label }}-screenshots
+          path: android-smoke-artifacts/${{ matrix.label }}/screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload logcat (${{ matrix.label }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ matrix.label }}-logcat
+          path: |
+            android-smoke-artifacts/${{ matrix.label }}/logcat.txt
+            android-smoke-artifacts/${{ matrix.label }}/result.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Smoke summary
+        if: always()
+        run: |
+          echo "### Emulator smoke ${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
+          result="android-smoke-artifacts/${{ matrix.label }}/result.txt"
+          if [ -f "$result" ]; then
+            cat "$result" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No result.txt. The emulator may not have booted." >> "$GITHUB_STEP_SUMMARY"
+          fi

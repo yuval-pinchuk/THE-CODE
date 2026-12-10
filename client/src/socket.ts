@@ -1,4 +1,5 @@
 import { io, Socket } from "socket.io-client";
+import { Capacitor } from "@capacitor/core";
 import type {
   Difficulty,
   FindMatchPayload,
@@ -11,13 +12,19 @@ import type {
 } from "@shared/types";
 
 export type Ack<T = unknown> =
-  | { ok: true; playerId?: string; state?: PublicRoomState }
-  | { ok: false; error: string };
+  | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+
+if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
+  throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
+}
 
 const URL =
-  import.meta.env.PROD
-    ? window.location.origin
-    : "http://localhost:3000";
+  Capacitor.isNativePlatform()
+    ? import.meta.env.VITE_GAME_SERVER_URL
+    : import.meta.env.PROD
+      ? window.location.origin
+      : "http://localhost:3000";
 
 export const socket: Socket = io(URL, {
   autoConnect: true,
@@ -153,4 +160,9 @@ export function onConnect(handler: () => void) {
   return () => {
     socket.off("connect", handler);
   };
+}
+
+export function onSessionReplaced(handler: () => void) {
+  socket.on("room:sessionReplaced", handler);
+  return () => { socket.off("room:sessionReplaced", handler); };
 }

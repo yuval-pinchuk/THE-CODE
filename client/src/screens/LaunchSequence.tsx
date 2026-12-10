@@ -71,11 +71,13 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
     if (stage !== "opening") return;
     onRevealHome();
     const leave = window.setTimeout(() => setStage("leave"), OPENING_BRAND_MS);
-    const done = window.setTimeout(endLaunch, OPENING_BRAND_MS + LAUNCH_FADE_MS);
-    return () => {
-      window.clearTimeout(leave);
-      window.clearTimeout(done);
-    };
+    return () => window.clearTimeout(leave);
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== "leave") return;
+    const done = window.setTimeout(endLaunch, LAUNCH_FADE_MS);
+    return () => window.clearTimeout(done);
   }, [stage]);
 
   function onVideoEnded() {

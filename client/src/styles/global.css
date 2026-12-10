@@ -1319,8 +1319,9 @@ button {
   margin: 0;
   padding: 0;
   border: 0;
-  width: 100%;
-  background: linear-gradient(165deg, #0b3d4a 0%, #1f8a7a 55%, #0b3d4a 100%);
+  width: 100vw;
+  height: 100dvh;
+  background: #f6ebdc;
   color: var(--cream);
 }
 
@@ -1329,8 +1330,8 @@ button {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: center;
+  object-fit: cover;
+  object-position: center bottom;
   opacity: 0;
   pointer-events: none;
 }
@@ -1364,6 +1365,42 @@ button {
   margin: 1.25rem 0 0;
   font-weight: 800;
   color: rgba(255, 248, 239, 0.8);
+}
+
+.opening-brand {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  margin: 0;
+  background: #0b1b35;
+}
+
+.opening-mark {
+  width: min(42vw, 11rem);
+  height: auto;
+  border-radius: 22%;
+  animation: opening-mark 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.opening-title {
+  color: var(--cream);
+  animation: brand-pop 0.7s ease 0.12s both;
+}
+
+@keyframes opening-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .coach-hint {

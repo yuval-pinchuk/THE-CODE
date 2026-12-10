@@ -27,6 +27,7 @@ import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import IntroSplash from "./screens/IntroSplash";
 import LearnPrompt from "./screens/LearnPrompt";
+import OpeningBrand from "./screens/OpeningBrand";
 import Lobby from "./screens/Lobby";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
@@ -66,6 +67,16 @@ function hasSavedSession(): boolean {
   );
 }
 
+function shouldSkipLaunch(): boolean {
+  if (hasSavedSession()) return true;
+  if (readGuideHash(window.location.hash)) return true;
+  try {
+    return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
@@ -78,15 +89,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
-  const [introDone, setIntroDone] = useState(() => {
-    if (hasSavedSession()) return true;
-    if (readGuideHash(window.location.hash)) return true;
-    try {
-      return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
-    } catch {
-      return true;
-    }
-  });
+  const [introDone, setIntroDone] = useState(shouldSkipLaunch);
+  const [openingDone, setOpeningDone] = useState(shouldSkipLaunch);
   const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
   const [learnPrompt, setLearnPrompt] = useState(false);
   const rejoinInFlight = useRef(false);
@@ -431,14 +435,14 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!introDone || guide || state || reconnecting) {
+    if (!introDone || !openingDone || guide || state || reconnecting) {
       setLearnPrompt(false);
       return;
     }
     if (!shouldOfferHowTo(localStorage)) return;
     const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [introDone, guide, state, reconnecting]);
+  }, [introDone, openingDone, guide, state, reconnecting]);
 
   function closeGuide(markDone: boolean) {
     if (markDone) markHowToFinished(localStorage);
@@ -456,6 +460,7 @@ export default function App() {
     const onHash = () => {
       if (readGuideHash(window.location.hash)) {
         setIntroDone(true);
+        setOpeningDone(true);
         openGuide();
       }
     };
@@ -498,6 +503,10 @@ export default function App() {
 
   if (!introDone) {
     return <IntroSplash onDone={finishIntro} />;
+  }
+
+  if (!openingDone) {
+    return <OpeningBrand onDone={() => setOpeningDone(true)} />;
   }
 
   return (

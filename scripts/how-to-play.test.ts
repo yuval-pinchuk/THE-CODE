@@ -7,6 +7,7 @@ import {
   HOW_TO_STORAGE_KEY,
   INTRO_PLACEHOLDER_MS,
   INTRO_VIDEO_PATH,
+  OPENING_BRAND_MS,
   clearHowToFinished,
   eliminationAdvice,
   eliminationFromGuess,
@@ -100,6 +101,7 @@ test("first launch still offers how to play until yes/no or finish", () => {
 test("intro video slot is a public mp4 path and placeholder lasts about 4s", () => {
   assert.equal(INTRO_VIDEO_PATH, "/intro/botimon-intro.mp4");
   assert.equal(INTRO_PLACEHOLDER_MS, 4000);
+  assert.equal(OPENING_BRAND_MS, 1100);
 });
 
 test("guide hashes open How to play", () => {

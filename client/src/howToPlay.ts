@@ -19,6 +19,8 @@ export const HOW_TO_LEGACY_KEY = "ninelock_howto_v1";
 /** Served from Vite public/. Drop the finished Botimon clip here. */
 export const INTRO_VIDEO_PATH = "/intro/botimon-intro.mp4";
 export const INTRO_PLACEHOLDER_MS = 4000;
+/** Full-screen Nine Lock mark after the Botimon clip, before home. */
+export const OPENING_BRAND_MS = 1100;
 export const HOW_TO_PROMPT_DELAY_MS = 1000;
 /** Session-only: intro already played in this tab. */
 export const INTRO_SESSION_KEY = "ninelock_intro_shown";

@@ -3,17 +3,16 @@ import type { Axis, Grid, LineValues, PublicRoomState } from "@shared/types";
 import { lineLabel } from "@shared/types";
 import {
   GUIDE_BOT_ID,
+  GUIDE_DEMO_COINS,
   GUIDE_PLAYER_ID,
   GUIDE_ROOM,
-  GUIDE_SAMPLE_GUESS,
-  GUIDE_SECRET,
   GUIDE_STEPS,
   GUIDE_YOUR_CODE,
+  cellName,
+  demoElimination,
   eliminationAdvice,
-  eliminationFromGuess,
   guidePlayingTab,
-  lineFromGrid,
-  scoreLine,
+  noteGuideId,
   type GuideStep,
 } from "../howToPlay";
 import { notesStorageKey } from "../notesStorage";
@@ -112,13 +111,11 @@ export default function GuidePlay({ onFinish }: Props) {
 
   function handleSetCode(_grid: Grid) {
     setState(baseState(roundId, "playing"));
-    go("notes");
+    go("guess");
   }
 
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
     if (step !== "guess") return false;
-    const truth = lineFromGrid(GUIDE_SECRET, axis, index);
-    const coins = scoreLine(values, truth);
     const entry = {
       kind: "guess" as const,
       id: `guide-guess-${Date.now()}`,
@@ -128,8 +125,8 @@ export default function GuidePlay({ onFinish }: Props) {
       index,
       label: lineLabel(axis, index),
       values,
-      gold: coins.gold,
-      silver: coins.silver,
+      gold: GUIDE_DEMO_COINS.gold,
+      silver: GUIDE_DEMO_COINS.silver,
     };
     setState((prev) => ({
       ...prev,
@@ -140,7 +137,7 @@ export default function GuidePlay({ onFinish }: Props) {
 
   function handleTourEvent(event: string) {
     if (event === "guess-result-dismissed" && step === "guess") {
-      go("history-tab");
+      go("elim");
     }
   }
 
@@ -151,19 +148,13 @@ export default function GuidePlay({ onFinish }: Props) {
           lastGuess.axis,
           lastGuess.index,
           lastGuess.values,
-          lastGuess.gold,
-          lastGuess.silver,
+          GUIDE_DEMO_COINS.gold,
+          GUIDE_DEMO_COINS.silver,
         )
       : null;
   const crosses =
     lastGuess && lastGuess.kind === "guess"
-      ? eliminationFromGuess(
-          lastGuess.axis,
-          lastGuess.index,
-          lastGuess.values,
-          lastGuess.gold,
-          lastGuess.silver,
-        )
+      ? demoElimination(lastGuess.axis, lastGuess.index, lastGuess.values)
       : [];
   const firstCross = crosses[0];
 
@@ -181,17 +172,9 @@ export default function GuidePlay({ onFinish }: Props) {
   }, [step]);
 
   useEffect(() => {
-    if (step !== "history-tab") return;
-    const el = document.querySelector('[data-guide="tab-history"]');
-    const next = () => go("history-read");
-    el?.addEventListener("click", next);
-    return () => el?.removeEventListener("click", next);
-  }, [step]);
-
-  useEffect(() => {
     if (step !== "elim-tap") return;
     const sel = firstCross
-      ? `[data-guide="note-${["X", "Y", "Z"][firstCross.row]}${["A", "B", "C"][firstCross.col]}-${firstCross.digit}"]`
+      ? `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`
       : '[data-guide="deduction-board"]';
     const next = () => go("solve");
     let attached: Element | null = null;
@@ -210,15 +193,14 @@ export default function GuidePlay({ onFinish }: Props) {
   }, [step, firstCross]);
 
   const elimTarget = firstCross
-    ? `note-${["X", "Y", "Z"][firstCross.row]}${["A", "B", "C"][firstCross.col]}-${firstCross.digit}`
+    ? noteGuideId(firstCross.row, firstCross.col, firstCross.digit)
     : "deduction-board";
+  const elimCell = firstCross ? cellName(firstCross.row, firstCross.col) : null;
 
-  const sample = GUIDE_SAMPLE_GUESS;
   const coach = coachFor(step, {
     advice,
     elimDigit: firstCross?.digit ?? null,
-    sampleLine: lineLabel(sample.axis, sample.index),
-    sampleDigits: sample.values.join(" · "),
+    elimCell,
   });
   const holeTarget = step === "elim-tap" ? elimTarget : coach.target;
 
@@ -271,13 +253,10 @@ export default function GuidePlay({ onFinish }: Props) {
             (step === "setup-random" ||
               step === "setup-lock" ||
               step === "guess" ||
-              step === "history-tab" ||
               (step === "elim-tap" && Boolean(firstCross))))
             ? undefined
             : () => {
                 if (step === "setup-intro") go("setup-random");
-                else if (step === "notes") go("guess");
-                else if (step === "history-read") go("elim");
                 else if (step === "elim") go("elim-tap");
                 else if (step === "elim-tap") go("solve");
                 else if (step === "solve") go("done");
@@ -295,8 +274,7 @@ function coachFor(
   bits: {
     advice: { title: string; body: string } | null;
     elimDigit: number | null;
-    sampleLine: string;
-    sampleDigits: string;
+    elimCell: string | null;
   },
 ): { title: string; body: string; target: string | null } {
   switch (step) {
@@ -318,44 +296,27 @@ function coachFor(
         body: "The grid is full. Tap Lock code. In a real match you then wait for everyone else.",
         target: "setup-lock",
       };
-    case "notes":
-      return {
-        title: "The deduction board",
-        body: "This elimination table is how you reason. Each cell of Computer’s lock has the digits 1–9. Tap a small digit to cross it out; hold to lock a digit large.",
-        target: "deduction-board",
-      };
     case "guess":
       return {
         title: "Guess a line",
-        body: `Tap a row (X Y Z) or column (A B C), three digits, then Guess. Try ${bits.sampleLine}: ${bits.sampleDigits} — that scores 0 gold and 1 silver on this practice lock.`,
+        body: "Tap a row (X Y Z) or column (A B C), three digits, then Guess. In this demo every guess scores 0 gold and 1 silver so you can practice crossing those digits on the table.",
         target: "guess-panel",
-      };
-    case "history-tab":
-      return {
-        title: "Open History",
-        body: "Tap History. Every guess in the match is listed there with gold and silver coins.",
-        target: "tab-history",
-      };
-    case "history-read":
-      return {
-        title: "Read past guesses",
-        body: "Each row is a line someone tried. Tap a guess you made to mark which coins belong to which digits. Use it with the deduction board.",
-        target: "history-panel",
       };
     case "elim":
       return {
-        title: bits.advice?.title ?? "Read the coins",
+        title: bits.advice?.title ?? "One silver: cross the guessed cells",
         body:
           bits.advice?.body ??
-          "Gold is the right digit in the right cell. Silver is on the line, wrong cell.",
+          "Because you got one silver, the guessed numbers are in the wrong place. Cross each from the cell where you placed it.",
         target: "deduction-board",
       };
     case "elim-tap":
       return {
         title: "Cross it on the table",
-        body: bits.elimDigit
-          ? `Tap ${bits.elimDigit} in the highlighted cell to eliminate it. That is the mark the coins just earned.`
-          : "Tap a small digit on the highlighted cell to cross it out.",
+        body:
+          bits.elimDigit && bits.elimCell
+            ? `Tap ${bits.elimDigit} in ${bits.elimCell} to cross it out.`
+            : "Tap a small digit on the highlighted cell to cross it out.",
         target: "deduction-board",
       };
     case "solve":

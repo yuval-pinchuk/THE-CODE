@@ -39,10 +39,7 @@ export const GUIDE_STEPS = [
   "setup-intro",
   "setup-random",
   "setup-lock",
-  "notes",
   "guess",
-  "history-tab",
-  "history-read",
   "elim",
   "elim-tap",
   "solve",
@@ -52,6 +49,17 @@ export const GUIDE_STEPS = [
 export type GuideStep = (typeof GUIDE_STEPS)[number];
 export type GuidePlayTab = "notes" | "history" | "code";
 
+/** Forced coins for every How to play guess, regardless of GUIDE_SECRET. */
+export const GUIDE_DEMO_COINS = { gold: 0, silver: 1 } as const;
+
+export function cellName(row: number, col: number): string {
+  return `${COL_LABELS[col]}${ROW_LABELS[row]}`;
+}
+
+export function noteGuideId(row: number, col: number, digit: number): string {
+  return `note-${ROW_LABELS[row]}${COL_LABELS[col]}-${digit}`;
+}
+
 /** Which Game tab must be open for this step’s highlight target to exist. */
 export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
   switch (step) {
@@ -59,11 +67,6 @@ export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
     case "setup-random":
     case "setup-lock":
       return null;
-    case "history-read":
-      return "history";
-    case "history-tab":
-      return "notes";
-    case "notes":
     case "guess":
     case "elim":
     case "elim-tap":
@@ -81,15 +84,10 @@ export function guideHoleTarget(step: GuideStep): string | null {
       return "setup-random";
     case "setup-lock":
       return "setup-lock";
-    case "notes":
     case "elim":
       return "deduction-board";
     case "guess":
       return "guess-panel";
-    case "history-tab":
-      return "tab-history";
-    case "history-read":
-      return "history-panel";
     case "elim-tap":
       return "elim-digit";
     case "solve":
@@ -215,9 +213,13 @@ export function eliminationAdvice(
     };
   }
   if (gold === 0 && silver === 1) {
+    const marks = [0, 1, 2].map((slot) => {
+      const cell = cellOfLine(axis, index, slot);
+      return { digit: values[slot], name: cellName(cell.row, cell.col) };
+    });
     return {
-      title: "One silver: only the guessed cells",
-      body: `0 gold means ${digits} are not in the cells you put them. 1 silver means exactly one of those digits is still on ${line}, just in another cell. Cross each guessed digit only from its own cell — do not wipe them from the whole row or column.`,
+      title: "One silver: cross the guessed cells",
+      body: `You scored 0 gold and 1 silver on ${line}: ${digits}. Because you got one silver, the guessed numbers are in the wrong place, so you can cross each of them out of the cell where you placed it. ${marks[0].digit} is not in ${marks[0].name}, ${marks[1].digit} is not in ${marks[1].name}, and ${marks[2].digit} is not in ${marks[2].name}, so cross ${marks[0].digit} from ${marks[0].name}, ${marks[1].digit} from ${marks[1].name} and ${marks[2].digit} from ${marks[2].name}.`,
     };
   }
   if (gold === 0) {
@@ -239,12 +241,26 @@ export const GUIDE_SECRET: Grid = [
   [8, 1, 6],
 ];
 
-/** Suggested first guess: 0 gold, 1 silver on row X of GUIDE_SECRET. */
+/** Suggested first guess; the demo still records 0 gold 1 silver for any line. */
 export const GUIDE_SAMPLE_GUESS: { axis: Axis; index: number; values: LineValues } = {
   axis: "row",
   index: 0,
   values: [5, 4, 8],
 };
+
+export function demoElimination(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+): { row: number; col: number; digit: number }[] {
+  return eliminationFromGuess(
+    axis,
+    index,
+    values,
+    GUIDE_DEMO_COINS.gold,
+    GUIDE_DEMO_COINS.silver,
+  );
+}
 
 export const GUIDE_YOUR_CODE: Grid = [
   [1, 2, 3],

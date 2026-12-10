@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  GUIDE_DEMO_COINS,
   GUIDE_SAMPLE_GUESS,
   GUIDE_SECRET,
   GUIDE_STEPS,
@@ -13,7 +14,9 @@ import {
   INTRO_VIDEO_PATH,
   LAUNCH_FADE_MS,
   OPENING_BRAND_MS,
+  cellName,
   clearHowToFinished,
+  demoElimination,
   eliminationAdvice,
   eliminationFromGuess,
   guideHoleTarget,
@@ -21,6 +24,7 @@ import {
   hasFinishedHowTo,
   lineFromGrid,
   markHowToFinished,
+  noteGuideId,
   readGuideHash,
   scoreLine,
   shouldOfferHowTo,
@@ -61,28 +65,98 @@ test("tutorial stays skippable and does not return after finish", () => {
   assert.equal(hasFinishedHowTo(storage), false);
 });
 
-test("sample How to play guess is 0 gold and 1 silver on the practice lock", () => {
+test("live scoring still matches the server on the practice lock", () => {
   const { axis, index, values } = GUIDE_SAMPLE_GUESS;
   const truth = lineFromGrid(GUIDE_SECRET, axis, index);
-  const coins = scoreLine(values, truth);
-  assert.deepEqual(coins, { gold: 0, silver: 1 });
-  assert.deepEqual(liveScoreLine(values, truth), coins);
+  assert.deepEqual(scoreLine(values, truth), liveScoreLine(values, truth));
 });
 
-test("one silver only crosses the guessed cells, not the whole line", () => {
-  const { axis, index, values } = GUIDE_SAMPLE_GUESS;
-  const coins = scoreLine(values, lineFromGrid(GUIDE_SECRET, axis, index));
-  const crosses = eliminationFromGuess(axis, index, values, coins.gold, coins.silver);
+test("How to play has no History detour and explains the table once", () => {
+  assert.deepEqual([...GUIDE_STEPS], [
+    "setup-intro",
+    "setup-random",
+    "setup-lock",
+    "guess",
+    "elim",
+    "elim-tap",
+    "solve",
+    "done",
+  ]);
+  const names: readonly string[] = GUIDE_STEPS;
+  assert.ok(!names.includes("history-tab"));
+  assert.ok(!names.includes("history-read"));
+  assert.ok(!names.includes("notes"));
+  const tableSteps = GUIDE_STEPS.filter((step) => guideHoleTarget(step) === "deduction-board");
+  assert.deepEqual(tableSteps, ["elim"]);
+});
+
+test("demo coins are always 0 gold and 1 silver", () => {
+  assert.deepEqual({ ...GUIDE_DEMO_COINS }, { gold: 0, silver: 1 });
+});
+
+test("forced demo result and elimination cells for every row and column", () => {
+  const lines: { axis: "row" | "col"; index: number; values: [number, number, number] }[] = [
+    { axis: "row", index: 0, values: [5, 4, 8] },
+    { axis: "row", index: 1, values: [9, 1, 2] },
+    { axis: "row", index: 2, values: [6, 7, 3] },
+    { axis: "col", index: 0, values: [1, 2, 3] },
+    { axis: "col", index: 1, values: [4, 5, 6] },
+    { axis: "col", index: 2, values: [7, 8, 9] },
+  ];
+  for (const line of lines) {
+    const crosses = demoElimination(line.axis, line.index, line.values);
+    assert.equal(crosses.length, 3, `${line.axis}${line.index}`);
+    for (let slot = 0; slot < 3; slot++) {
+      const row = line.axis === "row" ? line.index : slot;
+      const col = line.axis === "col" ? line.index : slot;
+      assert.deepEqual(crosses[slot], { row, col, digit: line.values[slot] });
+      assert.match(noteGuideId(row, col, line.values[slot]), /^note-[XYZ][ABC]-[1-9]$/);
+    }
+    const advice = eliminationAdvice(
+      line.axis,
+      line.index,
+      line.values,
+      GUIDE_DEMO_COINS.gold,
+      GUIDE_DEMO_COINS.silver,
+    );
+    assert.match(advice.body, /0 gold and 1 silver/);
+    assert.match(advice.body, new RegExp(String(line.values[0])));
+  }
+});
+
+test("column A 1 2 3 names AX AY AZ and crosses those cells", () => {
+  const values: [number, number, number] = [1, 2, 3];
+  const crosses = demoElimination("col", 0, values);
+  assert.deepEqual(crosses, [
+    { row: 0, col: 0, digit: 1 },
+    { row: 1, col: 0, digit: 2 },
+    { row: 2, col: 0, digit: 3 },
+  ]);
+  assert.equal(cellName(0, 0), "AX");
+  assert.equal(cellName(1, 0), "AY");
+  assert.equal(cellName(2, 0), "AZ");
+  const advice = eliminationAdvice("col", 0, values, 0, 1);
+  assert.match(advice.body, /1 is not in AX/);
+  assert.match(advice.body, /2 is not in AY/);
+  assert.match(advice.body, /3 is not in AZ/);
+  assert.match(advice.body, /cross 1 from AX, 2 from AY and 3 from AZ/);
+});
+
+test("row X 5 4 8 names AX BX CX", () => {
+  const values: [number, number, number] = [5, 4, 8];
+  const crosses = demoElimination("row", 0, values);
   assert.deepEqual(crosses, [
     { row: 0, col: 0, digit: 5 },
     { row: 0, col: 1, digit: 4 },
     { row: 0, col: 2, digit: 8 },
   ]);
-  const advice = eliminationAdvice(axis, index, values, coins.gold, coins.silver);
-  assert.match(advice.body, /do not wipe/i);
+  const advice = eliminationAdvice("row", 0, values, 0, 1);
+  assert.match(advice.body, /5 is not in AX/);
+  assert.match(advice.body, /4 is not in BX/);
+  assert.match(advice.body, /8 is not in CX/);
 });
 
-test("a miss crosses those digits from every cell of the line", () => {
+test("a miss still crosses those digits from every cell of the line", () => {
   const values: [number, number, number] = [1, 3, 6];
   const coins = scoreLine(values, lineFromGrid(GUIDE_SECRET, "row", 0));
   assert.deepEqual(coins, { gold: 0, silver: 0 });
@@ -116,45 +190,30 @@ test("intro video slot is a public mp4 path and placeholder lasts about 4s", () 
 });
 
 test("each How to play step highlights a target that lives on the matching tab", () => {
-  assert.equal(GUIDE_STEPS.length, 11);
-  const needNotes = new Set(["deduction-board", "elim-digit", "guess-panel", "guess-solve"]);
+  assert.equal(GUIDE_STEPS.length, 8);
+  const expected: Record<
+    (typeof GUIDE_STEPS)[number],
+    { tab: ReturnType<typeof guidePlayingTab>; target: string | null }
+  > = {
+    "setup-intro": { tab: null, target: "setup-grid" },
+    "setup-random": { tab: null, target: "setup-random" },
+    "setup-lock": { tab: null, target: "setup-lock" },
+    guess: { tab: "notes", target: "guess-panel" },
+    elim: { tab: "notes", target: "deduction-board" },
+    "elim-tap": { tab: "notes", target: "elim-digit" },
+    solve: { tab: "notes", target: "guess-solve" },
+    done: { tab: "notes", target: null },
+  };
   for (const step of GUIDE_STEPS) {
-    const tab = guidePlayingTab(step);
-    const target = guideHoleTarget(step);
-    if (step.startsWith("setup-")) {
-      assert.equal(tab, null);
-      continue;
+    assert.equal(guidePlayingTab(step), expected[step].tab, step);
+    assert.equal(guideHoleTarget(step), expected[step].target, step);
+    if (expected[step].target && expected[step].tab === null) {
+      assert.ok(step.startsWith("setup-"));
     }
-    if (step === "history-read") {
-      assert.equal(tab, "history");
-      assert.equal(target, "history-panel");
-    } else if (step === "history-tab") {
-      assert.equal(tab, "notes");
-      assert.equal(target, "tab-history");
-    } else if (step === "done") {
-      assert.equal(tab, "notes");
-      assert.equal(target, null);
-    } else if (step === "elim-tap") {
-      assert.equal(tab, "notes");
-      assert.equal(target, "elim-digit");
-    } else {
-      assert.equal(tab, "notes");
-      assert.ok(target);
-      if (needNotes.has(target!)) assert.equal(tab, "notes");
+    if (expected[step].target === "deduction-board" || expected[step].target === "elim-digit") {
+      assert.equal(guidePlayingTab(step), "notes");
     }
   }
-  const sample = GUIDE_SAMPLE_GUESS;
-  const crosses = eliminationFromGuess(
-    sample.axis,
-    sample.index,
-    sample.values,
-    0,
-    1,
-  );
-  assert.ok(crosses[0]);
-  assert.equal(crosses[0].row, 0);
-  assert.equal(crosses[0].col, 0);
-  assert.equal(crosses[0].digit, 5);
 });
 
 test("guide hashes open How to play", () => {

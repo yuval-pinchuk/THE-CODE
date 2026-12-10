@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DEMO_SECRET,
-  DEMO_STEPS,
+  GUIDE_SAMPLE_GUESS,
+  GUIDE_SECRET,
   HOW_TO_STORAGE_KEY,
-  TUTORIAL_STEPS,
   clearHowToFinished,
-  demoBoard,
-  demoCoins,
+  eliminationAdvice,
+  eliminationFromGuess,
   hasFinishedHowTo,
-  isDemoGuessCell,
   lineFromGrid,
   markHowToFinished,
   readGuideHash,
@@ -51,49 +49,38 @@ test("tutorial stays skippable and does not return after finish", () => {
   assert.equal(hasFinishedHowTo(storage), false);
 });
 
-test("tutorial explains the goal and the controls", () => {
-  assert.ok(TUTORIAL_STEPS.length >= 5);
-  const text = TUTORIAL_STEPS.map((s) => `${s.title} ${s.body}`).join(" ");
-  assert.match(text, /3×3|3x3/i);
-  assert.match(text, /Gold/i);
-  assert.match(text, /Silver/i);
-  assert.match(text, /Solve/i);
-  assert.match(text, /X Y Z/);
-  assert.match(text, /A B C/);
+test("sample How to play guess is 0 gold and 1 silver on the practice lock", () => {
+  const { axis, index, values } = GUIDE_SAMPLE_GUESS;
+  const truth = lineFromGrid(GUIDE_SECRET, axis, index);
+  const coins = scoreLine(values, truth);
+  assert.deepEqual(coins, { gold: 0, silver: 1 });
+  assert.deepEqual(liveScoreLine(values, truth), coins);
 });
 
-test("demo coins match live scoring on the secret grid", () => {
-  const guessStep = DEMO_STEPS.find((s) => s.guess);
-  assert.ok(guessStep?.guess);
-  const coins = demoCoins(guessStep);
-  assert.deepEqual(coins, { gold: 1, silver: 2 });
-  const truth = lineFromGrid(DEMO_SECRET, guessStep.guess.axis, guessStep.guess.index);
-  assert.deepEqual(scoreLine(guessStep.guess.values, truth), coins);
-  assert.deepEqual(liveScoreLine(guessStep.guess.values, truth), coins);
-});
-
-test("demo guess steps paint the guessed line on the board", () => {
-  const guessStep = DEMO_STEPS.find((s) => s.guess);
-  assert.ok(guessStep?.guess);
-  const board = demoBoard(guessStep);
-  assert.deepEqual(board[0], [2, 9, 4]);
-  assert.deepEqual(board[1], [null, null, null]);
-  assert.equal(isDemoGuessCell(guessStep, 0, 0), true);
-  assert.equal(isDemoGuessCell(guessStep, 0, 2), true);
-  assert.equal(isDemoGuessCell(guessStep, 1, 0), false);
-  const hidden = demoBoard(DEMO_STEPS[0]);
-  assert.deepEqual(hidden, [
-    [null, null, null],
-    [null, null, null],
-    [null, null, null],
+test("one silver only crosses the guessed cells, not the whole line", () => {
+  const { axis, index, values } = GUIDE_SAMPLE_GUESS;
+  const coins = scoreLine(values, lineFromGrid(GUIDE_SECRET, axis, index));
+  const crosses = eliminationFromGuess(axis, index, values, coins.gold, coins.silver);
+  assert.deepEqual(crosses, [
+    { row: 0, col: 0, digit: 5 },
+    { row: 0, col: 1, digit: 4 },
+    { row: 0, col: 2, digit: 8 },
   ]);
-  const solved = demoBoard(DEMO_STEPS[DEMO_STEPS.length - 1]);
-  assert.deepEqual(solved, DEMO_SECRET);
+  const advice = eliminationAdvice(axis, index, values, coins.gold, coins.silver);
+  assert.match(advice.body, /do not wipe/i);
 });
 
-test("guide hashes open tutorial or demo", () => {
-  assert.equal(readGuideHash("#demo"), "demo");
-  assert.equal(readGuideHash("#howto"), "tutorial");
-  assert.equal(readGuideHash("#tutorial"), "tutorial");
+test("a miss crosses those digits from every cell of the line", () => {
+  const values: [number, number, number] = [1, 3, 6];
+  const coins = scoreLine(values, lineFromGrid(GUIDE_SECRET, "row", 0));
+  assert.deepEqual(coins, { gold: 0, silver: 0 });
+  const crosses = eliminationFromGuess("row", 0, values, coins.gold, coins.silver);
+  assert.equal(crosses.length, 9);
+  assert.ok(crosses.every((c) => c.row === 0 && [1, 3, 6].includes(c.digit)));
+});
+
+test("guide hashes open How to play", () => {
+  assert.equal(readGuideHash("#howto"), "guide");
+  assert.equal(readGuideHash("#demo"), "guide");
   assert.equal(readGuideHash("#room"), null);
 });

@@ -125,7 +125,7 @@ export default function GuessPanel({
   const canGuess = Boolean(line) && values.every((v) => v !== null);
 
   return (
-    <div className="panel">
+    <div className="panel" data-guide="guess-panel">
       <h2>{myTurn ? "Your move" : "Plan your move"}</h2>
       {!myTurn ? (
         <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
@@ -154,6 +154,7 @@ export default function GuessPanel({
             type="button"
             className={`chip ${line?.label === choice.label ? "selected" : ""}`}
             disabled={disabled}
+            data-guide={`line-${choice.label}`}
             onClick={() => chooseLine(choice)}
           >
             {choice.label}
@@ -182,6 +183,7 @@ export default function GuessPanel({
           type="button"
           className="btn btn-primary"
           disabled={disabled || !canGuess}
+          data-guide="guess-submit"
           onClick={submit}
         >
           {myTurn
@@ -199,6 +201,7 @@ export default function GuessPanel({
             type="button"
             className="btn btn-coral"
             disabled={disabled}
+            data-guide="guess-solve"
             onClick={onOpenSolve}
           >
             Solve 3×3

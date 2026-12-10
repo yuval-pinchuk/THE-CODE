@@ -21,11 +21,10 @@ import {
   markHowToFinished,
   readGuideHash,
 } from "./howToPlay";
-import DemoPlay from "./screens/DemoPlay";
 import Game from "./screens/Game";
+import GuidePlay from "./screens/GuidePlay";
 import Lobby from "./screens/Lobby";
 import Setup from "./screens/Setup";
-import Tutorial from "./screens/Tutorial";
 import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
@@ -75,14 +74,11 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
-  const [guide, setGuide] = useState<"tutorial" | "demo" | null>(() => {
-    const fromHash = readGuideHash(window.location.hash);
-    if (fromHash) return fromHash;
-    if (hasSavedSession()) return null;
-    return hasFinishedHowTo(localStorage) ? null : "tutorial";
+  const [guide, setGuide] = useState(() => {
+    if (readGuideHash(window.location.hash)) return true;
+    if (hasSavedSession()) return false;
+    return !hasFinishedHowTo(localStorage);
   });
-  const [tutorialStep, setTutorialStep] = useState(0);
-  const [demoStep, setDemoStep] = useState(0);
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
@@ -415,27 +411,14 @@ export default function App() {
     window.history.replaceState(null, "", url.pathname + url.search);
   }
 
-  function closeTutorial(markDone: boolean) {
+  function closeGuide(markDone: boolean) {
     if (markDone) markHowToFinished(localStorage);
-    setGuide(null);
-    setTutorialStep(0);
+    setGuide(false);
     clearGuideHash();
   }
 
-  function openTutorial() {
-    setTutorialStep(0);
-    setGuide("tutorial");
-  }
-
-  function openDemo() {
-    setDemoStep(0);
-    setGuide("demo");
-  }
-
-  function closeDemo() {
-    setGuide(null);
-    setDemoStep(0);
-    clearGuideHash();
+  function openGuide() {
+    setGuide(true);
   }
 
   const phase = state?.phase;
@@ -444,12 +427,8 @@ export default function App() {
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
 
   const handleBackButton = useCallback(() => {
-    if (guide === "tutorial") {
-      closeTutorial(true);
-      return true;
-    }
-    if (guide === "demo") {
-      closeDemo();
+    if (guide) {
+      closeGuide(true);
       return true;
     }
 
@@ -516,7 +495,9 @@ export default function App() {
         </div>
       ) : null}
 
-      {(!state && !reconnecting) || (state && phase === "lobby") ? (
+      {guide ? (
+        <GuidePlay onFinish={() => closeGuide(true)} />
+      ) : (!state && !reconnecting) || (state && phase === "lobby") ? (
         <Lobby
           state={state}
           playerId={playerId}
@@ -532,12 +513,11 @@ export default function App() {
           onFindMatch={handleFindMatch}
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
-          onHowToPlay={openTutorial}
-          onWatchDemo={openDemo}
+          onHowToPlay={openGuide}
         />
       ) : null}
 
-      {state && phase === "setup" && playerId ? (
+      {!guide && state && phase === "setup" && playerId ? (
         <Setup
           state={state}
           playerId={playerId}
@@ -551,7 +531,7 @@ export default function App() {
         <WaitingRoom state={state} busy={busy} onLeave={handleLeave} />
       ) : null}
 
-      {state && phase === "playing" && playerId && !me?.wantsRestart ? (
+      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart ? (
         <Game
           state={state}
           playerId={playerId}
@@ -564,21 +544,6 @@ export default function App() {
         />
       ) : null}
       </div>
-      {guide === "tutorial" ? (
-        <Tutorial
-          step={tutorialStep}
-          onStep={setTutorialStep}
-          onSkip={() => closeTutorial(true)}
-          onDone={() => closeTutorial(true)}
-          onWatchDemo={() => {
-            markHowToFinished(localStorage);
-            openDemo();
-          }}
-        />
-      ) : null}
-      {guide === "demo" ? (
-        <DemoPlay step={demoStep} onStep={setDemoStep} onClose={closeDemo} />
-      ) : null}
     </>
   );
 }

@@ -33,10 +33,13 @@ type Props = {
   playerId: string;
   busy: boolean;
   error: string | null;
+  /** Local How to play: hide leave/restart and skip server board sync. */
+  tour?: boolean;
   onGuess: (axis: Axis, index: number, values: LineValues) => Promise<boolean>;
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
   onLeave: () => void;
+  onTourEvent?: (event: string) => void;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -59,10 +62,12 @@ export default function Game({
   playerId,
   busy,
   error,
+  tour = false,
   onGuess,
   onSolve,
   onRestart,
   onLeave,
+  onTourEvent,
 }: Props) {
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   const [solveOpen, setSolveOpen] = useState(false);
@@ -438,6 +443,7 @@ export default function Game({
               Cross out numbers that can’t fit {state.yourTargetName ?? "your target"}’s
               cells.
             </p>
+            <div data-guide="deduction-board">
             <DeductionMatrix
               storageKey={notesStorageKey(
                 state.code,
@@ -446,13 +452,14 @@ export default function Game({
               )}
               solvedLines={solvedLines}
               onLockedChange={(locked) => {
-                void updateLockedBoard({ locked });
+                if (!tour) void updateLockedBoard({ locked });
               }}
               onCrossedChange={setCrossedBoard}
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
             />
+            </div>
           </>
         )}
       </div>
@@ -487,6 +494,8 @@ export default function Game({
         />
       ) : null}
 
+      {tour ? null : (
+        <>
       <button
         type="button"
         className="btn btn-coral"
@@ -498,6 +507,8 @@ export default function Game({
       <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
         Leave room
       </button>
+        </>
+      )}
 
       {solveOpen ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
@@ -594,7 +605,10 @@ export default function Game({
           role="dialog"
           aria-modal="true"
           aria-label="Guess result"
-          onClick={dismissGuessPopup}
+          onClick={() => {
+            dismissGuessPopup();
+            onTourEvent?.("guess-result-dismissed");
+          }}
         >
           <div
             className="modal guess-result-modal"
@@ -644,7 +658,11 @@ export default function Game({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={dismissGuessPopup}
+              data-guide="guess-continue"
+              onClick={() => {
+                dismissGuessPopup();
+                onTourEvent?.("guess-result-dismissed");
+              }}
             >
               Continue
             </button>

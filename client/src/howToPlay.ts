@@ -13,7 +13,10 @@ export function lineLabel(axis: Axis, index: number): string {
   return axis === "row" ? ROW_LABELS[index] : COL_LABELS[index];
 }
 
-export const HOW_TO_STORAGE_KEY = "ninelock_howto_v1";
+export const HOW_TO_STORAGE_KEY = "ninelock_howto_v2";
+export const GUIDE_PLAYER_ID = "guide-you";
+export const GUIDE_BOT_ID = "guide-cpu";
+export const GUIDE_ROOM = "0000";
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -29,10 +32,9 @@ export function clearHowToFinished(storage: StorageLike): void {
   storage.removeItem(HOW_TO_STORAGE_KEY);
 }
 
-export function readGuideHash(hash: string): "tutorial" | "demo" | null {
+export function readGuideHash(hash: string): "guide" | null {
   const id = hash.replace(/^#/, "").toLowerCase();
-  if (id === "demo") return "demo";
-  if (id === "howto" || id === "tutorial") return "tutorial";
+  if (id === "howto" || id === "tutorial" || id === "guide" || id === "demo") return "guide";
   return null;
 }
 
@@ -64,105 +66,98 @@ export function lineFromGrid(grid: Grid, axis: Axis, index: number): LineValues 
   return [grid[0][index], grid[1][index], grid[2][index]];
 }
 
-export type TutorialVisual = "lines" | "coins";
+export function cellOfLine(
+  axis: Axis,
+  index: number,
+  slot: number,
+): { row: number; col: number } {
+  return axis === "row" ? { row: index, col: slot } : { row: slot, col: index };
+}
 
-export const TUTORIAL_STEPS: { title: string; body: string; visual?: TutorialVisual }[] = [
-  {
-    title: "Crack the 3×3 lock",
-    body: "Each player hides a code: digits 1–9 used once. You win by solving someone else’s full grid.",
-  },
-  {
-    title: "Hide your code",
-    body: "At the start, tap cells and digits to place 1–9. That’s the lock others try to crack — they never see it.",
-  },
-  {
-    title: "Guess a row or column",
-    body: "On your turn pick a line: rows X Y Z or columns A B C, then three digits. You’ll get gold and silver coins back.",
-    visual: "lines",
-  },
-  {
-    title: "Gold and silver",
-    body: "Gold: right digit in the right place. Silver: right digit in the wrong place on that line. Miss: none of those digits.",
-    visual: "coins",
-  },
-  {
-    title: "Notes, then Solve",
-    body: "Mark clues on your board. When you know all nine digits, tap Solve. One wrong solve and the turn passes.",
-  },
-];
+/**
+ * Crosses you can mark from one guess, using the same gold/silver rules as play.
+ * 0 gold: that digit is not in the guessed cell.
+ * 0 gold and 0 silver (a miss): those digits are not anywhere on the line.
+ * 1 silver with 0 gold: exactly one guessed digit is on the line, but in another cell —
+ * so you only cross each guessed digit from its own cell, not from the whole line.
+ */
+export function eliminationFromGuess(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  gold: number,
+  silver: number,
+): { row: number; col: number; digit: number }[] {
+  const out: { row: number; col: number; digit: number }[] = [];
+  const add = (row: number, col: number, digit: number) => {
+    if (!out.some((x) => x.row === row && x.col === col && x.digit === digit)) {
+      out.push({ row, col, digit });
+    }
+  };
+  if (gold === 0) {
+    for (let i = 0; i < 3; i++) {
+      const cell = cellOfLine(axis, index, i);
+      add(cell.row, cell.col, values[i]);
+    }
+  }
+  if (gold === 0 && silver === 0) {
+    for (let slot = 0; slot < 3; slot++) {
+      const cell = cellOfLine(axis, index, slot);
+      for (const digit of values) add(cell.row, cell.col, digit);
+    }
+  }
+  return out;
+}
 
-/** Fixed opponent code used by the on-device demo (no server). */
-export const DEMO_SECRET: Grid = [
+export function eliminationAdvice(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  gold: number,
+  silver: number,
+): { title: string; body: string } {
+  const line = lineLabel(axis, index);
+  const digits = values.join(" · ");
+  if (gold === 0 && silver === 0) {
+    return {
+      title: "Miss: wipe those digits from the line",
+      body: `${digits} are not on ${line} at all. On the deduction board, cross each of them in all three cells of ${line}.`,
+    };
+  }
+  if (gold === 0 && silver === 1) {
+    return {
+      title: "One silver: only the guessed cells",
+      body: `0 gold means ${digits} are not in the cells you put them. 1 silver means exactly one of those digits is still on ${line}, just in another cell. Cross each guessed digit only from its own cell — do not wipe them from the whole row or column.`,
+    };
+  }
+  if (gold === 0) {
+    return {
+      title: "No gold: those spots are wrong",
+      body: `None of ${digits} sit in the cell you guessed. Cross each from that cell on the deduction board. ${silver} silver means that many of them still belong somewhere else on ${line}.`,
+    };
+  }
+  return {
+    title: "Mark the board from the coins",
+    body: `${gold} gold ${silver} silver on ${line}. Gold digits stay in those cells. Silver digits are on the line, but not in the guessed cell — cross them only there.`,
+  };
+}
+
+/** Hidden code used while How to play is running (local, no server). */
+export const GUIDE_SECRET: Grid = [
   [4, 9, 2],
   [3, 5, 7],
   [8, 1, 6],
 ];
 
-export type DemoStep = {
-  title: string;
-  body: string;
-  reveal: boolean;
-  guess: { axis: Axis; index: number; values: LineValues } | null;
+/** Suggested first guess: 0 gold, 1 silver on row X of GUIDE_SECRET. */
+export const GUIDE_SAMPLE_GUESS: { axis: Axis; index: number; values: LineValues } = {
+  axis: "row",
+  index: 0,
+  values: [5, 4, 8],
 };
 
-export const DEMO_STEPS: DemoStep[] = [
-  {
-    title: "Someone hid this lock",
-    body: "Digits 1–9 once each. You only see blanks until you guess.",
-    reveal: false,
-    guess: null,
-  },
-  {
-    title: "Guess row X: 2 · 9 · 4",
-    body: "Same three digits as the top row, but shuffled.",
-    reveal: false,
-    guess: { axis: "row", index: 0, values: [2, 9, 4] },
-  },
-  {
-    title: "Read the coins",
-    body: "One gold (9 is in the middle). Two silver (2 and 4 are in the row, wrong cells).",
-    reveal: false,
-    guess: { axis: "row", index: 0, values: [2, 9, 4] },
-  },
-  {
-    title: "Solve the whole grid",
-    body: "When every cell is known, submit the 3×3. Correct solve — you win that lock.",
-    reveal: true,
-    guess: null,
-  },
+export const GUIDE_YOUR_CODE: Grid = [
+  [1, 2, 3],
+  [4, 5, 6],
+  [7, 8, 9],
 ];
-
-export function demoCoins(step: DemoStep): { gold: number; silver: number } | null {
-  if (!step.guess) return null;
-  const truth = lineFromGrid(DEMO_SECRET, step.guess.axis, step.guess.index);
-  return scoreLine(step.guess.values, truth);
-}
-
-export function demoLineName(step: DemoStep): string | null {
-  if (!step.guess) return null;
-  return lineLabel(step.guess.axis, step.guess.index);
-}
-
-/** Board shown in the demo: full secret when revealed, else the guessed line only. */
-export function demoBoard(step: DemoStep): (number | null)[][] {
-  const board: (number | null)[][] = step.reveal
-    ? DEMO_SECRET.map((row) => [...row])
-    : [
-        [null, null, null],
-        [null, null, null],
-        [null, null, null],
-      ];
-  if (step.guess && !step.reveal) {
-    const { axis, index, values } = step.guess;
-    for (let i = 0; i < 3; i++) {
-      if (axis === "row") board[index][i] = values[i];
-      else board[i][index] = values[i];
-    }
-  }
-  return board;
-}
-
-export function isDemoGuessCell(step: DemoStep, row: number, col: number): boolean {
-  if (!step.guess) return false;
-  return step.guess.axis === "row" ? row === step.guess.index : col === step.guess.index;
-}

@@ -176,7 +176,7 @@ export default function GuidePlay({ onFinish }: Props) {
     const sel = firstCross
       ? `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`
       : '[data-guide="deduction-board"]';
-    const next = () => go("solve");
+      const next = () => go("history");
     let attached: Element | null = null;
     function attach() {
       const el = document.querySelector(sel);
@@ -258,7 +258,8 @@ export default function GuidePlay({ onFinish }: Props) {
             : () => {
                 if (step === "setup-intro") go("setup-random");
                 else if (step === "elim") go("elim-tap");
-                else if (step === "elim-tap") go("solve");
+                else if (step === "elim-tap") go("history");
+                else if (step === "history") go("solve");
                 else if (step === "solve") go("done");
                 else skip();
               }
@@ -318,6 +319,12 @@ function coachFor(
             ? `Tap ${bits.elimDigit} in ${bits.elimCell} to cross it out.`
             : "Tap a small digit on the highlighted cell to cross it out.",
         target: "deduction-board",
+      };
+    case "history":
+      return {
+        title: "History",
+        body: "History shows every guess with its gold and silver coins. Tap a guess to see which coins belong to which digits.",
+        target: "history-panel",
       };
     case "solve":
       return {

@@ -42,6 +42,7 @@ export const GUIDE_STEPS = [
   "guess",
   "elim",
   "elim-tap",
+  "history",
   "solve",
   "done",
 ] as const;
@@ -73,6 +74,8 @@ export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
     case "solve":
     case "done":
       return "notes";
+    case "history":
+      return "history";
   }
 }
 
@@ -90,6 +93,8 @@ export function guideHoleTarget(step: GuideStep): string | null {
       return "guess-panel";
     case "elim-tap":
       return "elim-digit";
+    case "history":
+      return "history-panel";
     case "solve":
       return "guess-solve";
     case "done":

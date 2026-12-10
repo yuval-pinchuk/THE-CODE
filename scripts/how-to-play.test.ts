@@ -71,7 +71,7 @@ test("live scoring still matches the server on the practice lock", () => {
   assert.deepEqual(scoreLine(values, truth), liveScoreLine(values, truth));
 });
 
-test("How to play has no History detour and explains the table once", () => {
+test("How to play explains the table once then History, before Solve", () => {
   assert.deepEqual([...GUIDE_STEPS], [
     "setup-intro",
     "setup-random",
@@ -79,6 +79,7 @@ test("How to play has no History detour and explains the table once", () => {
     "guess",
     "elim",
     "elim-tap",
+    "history",
     "solve",
     "done",
   ]);
@@ -88,6 +89,8 @@ test("How to play has no History detour and explains the table once", () => {
   assert.ok(!names.includes("notes"));
   const tableSteps = GUIDE_STEPS.filter((step) => guideHoleTarget(step) === "deduction-board");
   assert.deepEqual(tableSteps, ["elim"]);
+  assert.ok(GUIDE_STEPS.indexOf("history") > GUIDE_STEPS.indexOf("elim-tap"));
+  assert.ok(GUIDE_STEPS.indexOf("history") < GUIDE_STEPS.indexOf("solve"));
 });
 
 test("demo coins are always 0 gold and 1 silver", () => {
@@ -190,7 +193,7 @@ test("intro video slot is a public mp4 path and placeholder lasts about 4s", () 
 });
 
 test("each How to play step highlights a target that lives on the matching tab", () => {
-  assert.equal(GUIDE_STEPS.length, 8);
+  assert.equal(GUIDE_STEPS.length, 9);
   const expected: Record<
     (typeof GUIDE_STEPS)[number],
     { tab: ReturnType<typeof guidePlayingTab>; target: string | null }
@@ -201,6 +204,7 @@ test("each How to play step highlights a target that lives on the matching tab",
     guess: { tab: "notes", target: "guess-panel" },
     elim: { tab: "notes", target: "deduction-board" },
     "elim-tap": { tab: "notes", target: "elim-digit" },
+    history: { tab: "history", target: "history-panel" },
     solve: { tab: "notes", target: "guess-solve" },
     done: { tab: "notes", target: null },
   };

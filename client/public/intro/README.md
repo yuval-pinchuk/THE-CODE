@@ -6,7 +6,7 @@ At launch the app plays a short (~4s) intro, then the home screen.
 
 | File | Format |
 |---|---|
-| `client/public/intro/botimon-intro.mp4` | **Required name.** H.264 AAC (or silent) MP4, ~4 seconds, landscape or square. Keep it small (a few MB). |
+| `client/public/intro/botimon-intro.mp4` | **Required name.** H.264 (silent OK) MP4, ~4 seconds, **1080×1920 portrait (9:16)**. Keep it small (a few MB). Shown with `object-fit: contain` so the full frame is visible. |
 
 Optional fallback the player will also try:
 

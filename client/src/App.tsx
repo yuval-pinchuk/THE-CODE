@@ -17,12 +17,16 @@ import TurnAlertsToggle from "./components/TurnAlertsToggle";
 import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
-  hasFinishedHowTo,
+  HOW_TO_PROMPT_DELAY_MS,
+  INTRO_SESSION_KEY,
   markHowToFinished,
   readGuideHash,
+  shouldOfferHowTo,
 } from "./howToPlay";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
+import IntroSplash from "./screens/IntroSplash";
+import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
@@ -74,11 +78,17 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
-  const [guide, setGuide] = useState(() => {
+  const [introDone, setIntroDone] = useState(() => {
+    if (hasSavedSession()) return true;
     if (readGuideHash(window.location.hash)) return true;
-    if (hasSavedSession()) return false;
-    return !hasFinishedHowTo(localStorage);
+    try {
+      return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+    } catch {
+      return true;
+    }
   });
+  const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
+  const [learnPrompt, setLearnPrompt] = useState(false);
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
@@ -411,15 +421,47 @@ export default function App() {
     window.history.replaceState(null, "", url.pathname + url.search);
   }
 
+  function finishIntro() {
+    try {
+      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+    } catch {
+      /* private mode */
+    }
+    setIntroDone(true);
+  }
+
+  useEffect(() => {
+    if (!introDone || guide || state || reconnecting) {
+      setLearnPrompt(false);
+      return;
+    }
+    if (!shouldOfferHowTo(localStorage)) return;
+    const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [introDone, guide, state, reconnecting]);
+
   function closeGuide(markDone: boolean) {
     if (markDone) markHowToFinished(localStorage);
     setGuide(false);
+    setLearnPrompt(false);
     clearGuideHash();
   }
 
   function openGuide() {
+    setLearnPrompt(false);
     setGuide(true);
   }
+
+  useEffect(() => {
+    const onHash = () => {
+      if (readGuideHash(window.location.hash)) {
+        setIntroDone(true);
+        openGuide();
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const phase = state?.phase;
   const me = state?.players.find((p) => p.id === playerId);
@@ -454,10 +496,14 @@ export default function App() {
 
   useBackButton(handleBackButton);
 
+  if (!introDone) {
+    return <IntroSplash onDone={finishIntro} />;
+  }
+
   return (
     <>
       <ConnectionStatus />
-      <div className="app-shell">
+      <div className="app-shell home-enter">
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>
@@ -541,6 +587,18 @@ export default function App() {
           onSolve={handleSolve}
           onRestart={handleRestart}
           onLeave={handleLeave}
+        />
+      ) : null}
+      {learnPrompt && !guide ? (
+        <LearnPrompt
+          onYes={() => {
+            setLearnPrompt(false);
+            setGuide(true);
+          }}
+          onNo={() => {
+            markHowToFinished(localStorage);
+            setLearnPrompt(false);
+          }}
         />
       ) : null}
       </div>

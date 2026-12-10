@@ -316,6 +316,7 @@ export default function Game({
         <button
           type="button"
           className={view === "notes" ? "active" : ""}
+          data-guide="tab-notes"
           onClick={() => setView("notes")}
         >
           Notes
@@ -323,6 +324,7 @@ export default function Game({
         <button
           type="button"
           className={view === "history" ? "active" : ""}
+          data-guide="tab-history"
           onClick={() => setView("history")}
         >
           History
@@ -348,6 +350,7 @@ export default function Game({
           </>
         ) : view === "history" ? (
           <>
+            <div data-guide="history-panel">
             <h2>History</h2>
             {state.history.length === 0 ? (
               <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
@@ -435,6 +438,7 @@ export default function Game({
                 )}
               </>
             )}
+            </div>
           </>
         ) : (
           <>

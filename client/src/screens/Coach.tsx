@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 type Props = {
   step: number;
@@ -21,39 +21,40 @@ export default function Coach({
   onNext,
   nextLabel = "Next",
 }: Props) {
-  const [rect, setRect] = useState<DOMRect | null>(null);
-
-  useLayoutEffect(() => {
-    if (!target) {
-      setRect(null);
-      return;
-    }
-    const node = document.querySelector(`[data-guide="${target}"]`);
-    if (!(node instanceof HTMLElement)) {
-      setRect(null);
-      return;
-    }
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
-    setRect(node.getBoundingClientRect());
-    node.classList.add("guide-pulse");
-    return () => node.classList.remove("guide-pulse");
-  }, [target, step, title]);
+  const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (!target) return;
+    let frame = 0;
     function sync() {
+      if (!target) {
+        setRect(null);
+        return;
+      }
       const node = document.querySelector(`[data-guide="${target}"]`);
-      if (node instanceof HTMLElement) setRect(node.getBoundingClientRect());
+      if (!(node instanceof HTMLElement)) {
+        setRect(null);
+        return;
+      }
+      node.scrollIntoView({ block: "center", behavior: "smooth" });
+      const r = node.getBoundingClientRect();
+      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      node.classList.add("guide-pulse");
     }
+    sync();
+    frame = window.requestAnimationFrame(sync);
     window.addEventListener("resize", sync);
     window.addEventListener("scroll", sync, true);
-    const t = window.setInterval(sync, 400);
+    const t = window.setInterval(sync, 250);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", sync);
       window.removeEventListener("scroll", sync, true);
       window.clearInterval(t);
+      document.querySelectorAll(".guide-pulse").forEach((n) => n.classList.remove("guide-pulse"));
     };
-  }, [target]);
+  }, [target, step, title]);
 
   return (
     <>
@@ -69,7 +70,13 @@ export default function Coach({
           aria-hidden="true"
         />
       ) : null}
-      <div className="coach-card" role="dialog" aria-modal="false" aria-labelledby="coach-title">
+      <div
+        key={`${step}-${title}`}
+        className="coach-card"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="coach-title"
+      >
         <p className="guide-kicker">How to play · {step + 1}/{total}</p>
         <h2 id="coach-title">{title}</h2>
         <p className="lobby-lead" style={{ marginBottom: "0.65rem" }}>

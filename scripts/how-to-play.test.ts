@@ -3,7 +3,10 @@ import { test } from "node:test";
 import {
   GUIDE_SAMPLE_GUESS,
   GUIDE_SECRET,
+  HOW_TO_LEGACY_KEY,
   HOW_TO_STORAGE_KEY,
+  INTRO_PLACEHOLDER_MS,
+  INTRO_VIDEO_PATH,
   clearHowToFinished,
   eliminationAdvice,
   eliminationFromGuess,
@@ -12,6 +15,7 @@ import {
   markHowToFinished,
   readGuideHash,
   scoreLine,
+  shouldOfferHowTo,
 } from "../client/src/howToPlay.ts";
 import { scoreLine as liveScoreLine } from "../server/game.ts";
 
@@ -77,6 +81,25 @@ test("a miss crosses those digits from every cell of the line", () => {
   const crosses = eliminationFromGuess("row", 0, values, coins.gold, coins.silver);
   assert.equal(crosses.length, 9);
   assert.ok(crosses.every((c) => c.row === 0 && [1, 3, 6].includes(c.digit)));
+});
+
+test("legacy v1 how-to flag is treated as already asked", () => {
+  const storage = memoryStorage({ [HOW_TO_LEGACY_KEY]: "1" });
+  assert.equal(shouldOfferHowTo(storage), false);
+  assert.equal(hasFinishedHowTo(storage), true);
+  assert.equal(storage.getItem(HOW_TO_STORAGE_KEY), "1");
+});
+
+test("first launch still offers how to play until yes/no or finish", () => {
+  const storage = memoryStorage();
+  assert.equal(shouldOfferHowTo(storage), true);
+  markHowToFinished(storage);
+  assert.equal(shouldOfferHowTo(storage), false);
+});
+
+test("intro video slot is a public mp4 path and placeholder lasts about 4s", () => {
+  assert.equal(INTRO_VIDEO_PATH, "/intro/botimon-intro.mp4");
+  assert.equal(INTRO_PLACEHOLDER_MS, 4000);
 });
 
 test("guide hashes open How to play", () => {

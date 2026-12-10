@@ -14,6 +14,14 @@ export function lineLabel(axis: Axis, index: number): string {
 }
 
 export const HOW_TO_STORAGE_KEY = "ninelock_howto_v2";
+/** Older first-run flag; treated as already asked. */
+export const HOW_TO_LEGACY_KEY = "ninelock_howto_v1";
+/** Served from Vite public/. Drop the finished Botimon clip here. */
+export const INTRO_VIDEO_PATH = "/intro/botimon-intro.mp4";
+export const INTRO_PLACEHOLDER_MS = 4000;
+export const HOW_TO_PROMPT_DELAY_MS = 1000;
+/** Session-only: intro already played in this tab. */
+export const INTRO_SESSION_KEY = "ninelock_intro_shown";
 export const GUIDE_PLAYER_ID = "guide-you";
 export const GUIDE_BOT_ID = "guide-cpu";
 export const GUIDE_ROOM = "0000";
@@ -21,7 +29,16 @@ export const GUIDE_ROOM = "0000";
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function hasFinishedHowTo(storage: StorageLike): boolean {
-  return storage.getItem(HOW_TO_STORAGE_KEY) === "1";
+  if (storage.getItem(HOW_TO_STORAGE_KEY) === "1") return true;
+  if (storage.getItem(HOW_TO_LEGACY_KEY) === "1") {
+    storage.setItem(HOW_TO_STORAGE_KEY, "1");
+    return true;
+  }
+  return false;
+}
+
+export function shouldOfferHowTo(storage: StorageLike): boolean {
+  return !hasFinishedHowTo(storage);
 }
 
 export function markHowToFinished(storage: StorageLike): void {

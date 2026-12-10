@@ -24,6 +24,8 @@ type Step =
   | "setup-lock"
   | "notes"
   | "guess"
+  | "history-tab"
+  | "history-read"
   | "elim"
   | "elim-tap"
   | "solve"
@@ -35,11 +37,18 @@ const STEPS: Step[] = [
   "setup-lock",
   "notes",
   "guess",
+  "history-tab",
+  "history-read",
   "elim",
   "elim-tap",
   "solve",
   "done",
 ];
+
+function lockButtonReady(): boolean {
+  const btn = document.querySelector('[data-guide="setup-lock"]');
+  return btn instanceof HTMLButtonElement && !btn.disabled;
+}
 
 type Props = {
   onFinish: () => void;
@@ -151,7 +160,7 @@ export default function GuidePlay({ onFinish }: Props) {
 
   function handleTourEvent(event: string) {
     if (event === "guess-result-dismissed" && step === "guess") {
-      go("elim");
+      go("history-tab");
     }
   }
 
@@ -180,10 +189,23 @@ export default function GuidePlay({ onFinish }: Props) {
 
   useEffect(() => {
     if (step !== "setup-random") return;
-    const el = document.querySelector('[data-guide="setup-random"]');
-    const goLock = () => go("setup-lock");
-    el?.addEventListener("click", goLock);
-    return () => el?.removeEventListener("click", goLock);
+    const t = window.setInterval(() => {
+      if (lockButtonReady()) go("setup-lock");
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== "setup-lock") return;
+    if (!lockButtonReady()) go("setup-random");
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== "history-tab") return;
+    const el = document.querySelector('[data-guide="tab-history"]');
+    const next = () => go("history-read");
+    el?.addEventListener("click", next);
+    return () => el?.removeEventListener("click", next);
   }, [step]);
 
   useEffect(() => {
@@ -242,12 +264,16 @@ export default function GuidePlay({ onFinish }: Props) {
         target={step === "elim-tap" ? elimTarget : coach.target}
         onSkip={skip}
         onNext={
-          step === "setup-lock" || step === "guess" || (step === "elim-tap" && Boolean(firstCross))
+          step === "setup-random" ||
+          step === "setup-lock" ||
+          step === "guess" ||
+          step === "history-tab" ||
+          (step === "elim-tap" && Boolean(firstCross))
             ? undefined
             : () => {
                 if (step === "setup-intro") go("setup-random");
-                else if (step === "setup-random") go("setup-lock");
                 else if (step === "notes") go("guess");
+                else if (step === "history-read") go("elim");
                 else if (step === "elim") go("elim-tap");
                 else if (step === "elim-tap") go("solve");
                 else if (step === "solve") go("done");
@@ -278,14 +304,14 @@ function coachFor(
       };
     case "setup-random":
       return {
-        title: "Fill the grid",
-        body: "Tap a cell, then a digit — or tap Generate random code.",
+        title: "Set your code first",
+        body: "Lock code stays off until the grid is full. Tap Generate random code, or tap cells and digits 1–9, then we’ll highlight Lock.",
         target: "setup-random",
       };
     case "setup-lock":
       return {
-        title: "Lock it in",
-        body: "When every cell has a digit, tap Lock code. In a real match you wait for everyone else, then play starts.",
+        title: "Now lock it in",
+        body: "The grid is full. Tap Lock code. In a real match you then wait for everyone else.",
         target: "setup-lock",
       };
     case "notes":
@@ -299,6 +325,18 @@ function coachFor(
         title: "Guess a line",
         body: `Tap a row (X Y Z) or column (A B C), three digits, then Guess. Try ${bits.sampleLine}: ${bits.sampleDigits} — that scores 0 gold and 1 silver on this practice lock.`,
         target: "guess-panel",
+      };
+    case "history-tab":
+      return {
+        title: "Open History",
+        body: "Tap History. Every guess in the match is listed there with gold and silver coins.",
+        target: "tab-history",
+      };
+    case "history-read":
+      return {
+        title: "Read past guesses",
+        body: "Each row is a line someone tried. Tap a guess you made to mark which coins belong to which digits. Use it with the deduction board.",
+        target: "history-panel",
       };
     case "elim":
       return {

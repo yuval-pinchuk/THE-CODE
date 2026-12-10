@@ -65,7 +65,7 @@ export default function Coach({
       }
       if (!scrolled) {
         scrolled = true;
-        node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        node.scrollIntoView({ block: "center", behavior: "smooth" });
       }
       node.classList.add("guide-pulse");
       apply({ top: r.top, left: r.left, width: r.width, height: r.height });

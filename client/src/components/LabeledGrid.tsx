@@ -5,6 +5,8 @@ type Props = {
   values: (number | null)[][];
   onCellClick?: (row: number, col: number) => void;
   selected?: { row: number; col: number } | null;
+  /** Highlight a whole guessed line (demo / tutorial). */
+  highlight?: (row: number, col: number) => boolean;
   readOnly?: boolean;
 };
 
@@ -12,6 +14,7 @@ export default function LabeledGrid({
   values,
   onCellClick,
   selected,
+  highlight,
   readOnly,
 }: Props) {
   return (
@@ -28,11 +31,12 @@ export default function LabeledGrid({
           {COL_LABELS.map((colLabel, c) => {
             const value = values[r][c];
             const isSelected = selected?.row === r && selected?.col === c;
+            const isHighlight = highlight?.(r, c) ?? false;
             return (
               <button
                 key={`${rowLabel}${colLabel}`}
                 type="button"
-                className={`cell ${value ? "filled" : ""} ${isSelected ? "active" : ""} ${
+                className={`cell ${value ? "filled" : ""} ${isSelected || isHighlight ? "active" : ""} ${
                   !readOnly ? "selectable" : ""
                 }`}
                 onClick={() => onCellClick?.(r, c)}

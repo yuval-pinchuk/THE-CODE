@@ -64,7 +64,9 @@ export function lineFromGrid(grid: Grid, axis: Axis, index: number): LineValues 
   return [grid[0][index], grid[1][index], grid[2][index]];
 }
 
-export const TUTORIAL_STEPS: { title: string; body: string }[] = [
+export type TutorialVisual = "lines" | "coins";
+
+export const TUTORIAL_STEPS: { title: string; body: string; visual?: TutorialVisual }[] = [
   {
     title: "Crack the 3×3 lock",
     body: "Each player hides a code: digits 1–9 used once. You win by solving someone else’s full grid.",
@@ -76,10 +78,12 @@ export const TUTORIAL_STEPS: { title: string; body: string }[] = [
   {
     title: "Guess a row or column",
     body: "On your turn pick a line: rows X Y Z or columns A B C, then three digits. You’ll get gold and silver coins back.",
+    visual: "lines",
   },
   {
     title: "Gold and silver",
     body: "Gold: right digit in the right place. Silver: right digit in the wrong place on that line. Miss: none of those digits.",
+    visual: "coins",
   },
   {
     title: "Notes, then Solve",
@@ -137,4 +141,28 @@ export function demoCoins(step: DemoStep): { gold: number; silver: number } | nu
 export function demoLineName(step: DemoStep): string | null {
   if (!step.guess) return null;
   return lineLabel(step.guess.axis, step.guess.index);
+}
+
+/** Board shown in the demo: full secret when revealed, else the guessed line only. */
+export function demoBoard(step: DemoStep): (number | null)[][] {
+  const board: (number | null)[][] = step.reveal
+    ? DEMO_SECRET.map((row) => [...row])
+    : [
+        [null, null, null],
+        [null, null, null],
+        [null, null, null],
+      ];
+  if (step.guess && !step.reveal) {
+    const { axis, index, values } = step.guess;
+    for (let i = 0; i < 3; i++) {
+      if (axis === "row") board[index][i] = values[i];
+      else board[i][index] = values[i];
+    }
+  }
+  return board;
+}
+
+export function isDemoGuessCell(step: DemoStep, row: number, col: number): boolean {
+  if (!step.guess) return false;
+  return step.guess.axis === "row" ? row === step.guess.index : col === step.guess.index;
 }

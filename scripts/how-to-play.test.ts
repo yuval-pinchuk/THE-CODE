@@ -6,8 +6,10 @@ import {
   HOW_TO_STORAGE_KEY,
   TUTORIAL_STEPS,
   clearHowToFinished,
+  demoBoard,
   demoCoins,
   hasFinishedHowTo,
+  isDemoGuessCell,
   lineFromGrid,
   markHowToFinished,
   readGuideHash,
@@ -68,6 +70,25 @@ test("demo coins match live scoring on the secret grid", () => {
   const truth = lineFromGrid(DEMO_SECRET, guessStep.guess.axis, guessStep.guess.index);
   assert.deepEqual(scoreLine(guessStep.guess.values, truth), coins);
   assert.deepEqual(liveScoreLine(guessStep.guess.values, truth), coins);
+});
+
+test("demo guess steps paint the guessed line on the board", () => {
+  const guessStep = DEMO_STEPS.find((s) => s.guess);
+  assert.ok(guessStep?.guess);
+  const board = demoBoard(guessStep);
+  assert.deepEqual(board[0], [2, 9, 4]);
+  assert.deepEqual(board[1], [null, null, null]);
+  assert.equal(isDemoGuessCell(guessStep, 0, 0), true);
+  assert.equal(isDemoGuessCell(guessStep, 0, 2), true);
+  assert.equal(isDemoGuessCell(guessStep, 1, 0), false);
+  const hidden = demoBoard(DEMO_STEPS[0]);
+  assert.deepEqual(hidden, [
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+  ]);
+  const solved = demoBoard(DEMO_STEPS[DEMO_STEPS.length - 1]);
+  assert.deepEqual(solved, DEMO_SECRET);
 });
 
 test("guide hashes open tutorial or demo", () => {

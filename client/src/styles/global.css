@@ -1285,6 +1285,16 @@ button {
   margin: 0.65rem 0 0;
 }
 
+.tutorial-visual {
+  margin: 0.35rem 0 0.25rem;
+}
+
+.tutorial-visual .grid-wrap {
+  transform: scale(0.88);
+  transform-origin: top center;
+  margin-bottom: -0.5rem;
+}
+
 .share-actions .btn-ghost {
   width: 100%;
 }

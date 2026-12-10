@@ -1,4 +1,12 @@
-import { TUTORIAL_STEPS } from "../howToPlay";
+import Coins from "../components/Coins";
+import LabeledGrid from "../components/LabeledGrid";
+import {
+  DEMO_STEPS,
+  TUTORIAL_STEPS,
+  demoBoard,
+  demoCoins,
+  isDemoGuessCell,
+} from "../howToPlay";
 
 type Props = {
   step: number;
@@ -18,6 +26,7 @@ export default function Tutorial({ step, onStep, onSkip, onDone, onWatchDemo }: 
         <p className="guide-kicker">How to play · {step + 1}/{TUTORIAL_STEPS.length}</p>
         <h2 id="tutorial-title">{current.title}</h2>
         <p className="lobby-lead">{current.body}</p>
+        {current.visual ? <TutorialVisual kind={current.visual} /> : null}
         <div className="guide-dots" role="tablist" aria-label="Tutorial steps">
           {TUTORIAL_STEPS.map((item, i) => (
             <button
@@ -55,6 +64,25 @@ export default function Tutorial({ step, onStep, onSkip, onDone, onWatchDemo }: 
           </>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function TutorialVisual({ kind }: { kind: "lines" | "coins" }) {
+  const sample = DEMO_STEPS.find((s) => s.guess) ?? DEMO_STEPS[1];
+  const coins = demoCoins(sample);
+  return (
+    <div className="tutorial-visual">
+      <LabeledGrid
+        values={demoBoard({ ...sample, reveal: false })}
+        highlight={(row, col) => isDemoGuessCell(sample, row, col)}
+        readOnly
+      />
+      {kind === "coins" && coins ? (
+        <p className="demo-coins">
+          <Coins gold={coins.gold} silver={coins.silver} />
+        </p>
+      ) : null}
     </div>
   );
 }

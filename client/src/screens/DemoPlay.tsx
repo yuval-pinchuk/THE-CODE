@@ -1,10 +1,11 @@
 import Coins from "../components/Coins";
 import LabeledGrid from "../components/LabeledGrid";
 import {
-  DEMO_SECRET,
   DEMO_STEPS,
+  demoBoard,
   demoCoins,
   demoLineName,
+  isDemoGuessCell,
 } from "../howToPlay";
 
 type Props = {
@@ -18,19 +19,6 @@ export default function DemoPlay({ step, onStep, onClose }: Props) {
   const current = DEMO_STEPS[step] ?? DEMO_STEPS[0];
   const coins = demoCoins(current);
   const line = demoLineName(current);
-  const display: (number | null)[][] = current.reveal
-    ? DEMO_SECRET
-    : [
-        [null, null, null],
-        [null, null, null],
-        [null, null, null],
-      ];
-  const selected =
-    current.guess && current.guess.axis === "row"
-      ? { row: current.guess.index, col: 1 }
-      : current.guess
-        ? { row: 1, col: current.guess.index }
-        : null;
 
   return (
     <div className="modal-backdrop guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="demo-title">
@@ -38,7 +26,11 @@ export default function DemoPlay({ step, onStep, onClose }: Props) {
         <p className="guide-kicker">Demo · {step + 1}/{DEMO_STEPS.length}</p>
         <h2 id="demo-title">{current.title}</h2>
         <p className="lobby-lead">{current.body}</p>
-        <LabeledGrid values={display} selected={selected} readOnly />
+        <LabeledGrid
+          values={demoBoard(current)}
+          highlight={(row, col) => isDemoGuessCell(current, row, col)}
+          readOnly
+        />
         {current.guess ? (
           <p className="demo-guess">
             Line {line}: {current.guess.values.join(" · ")}

@@ -424,20 +424,26 @@ export default function App() {
     window.history.replaceState(null, "", url.pathname + url.search);
   }
 
+  function markAppReady() {
+    document.documentElement.classList.add("app-ready");
+    document.body.classList.add("app-ready");
+    document.getElementById("root")?.classList.add("app-ready");
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute("content", "#0b3d4a");
+  }
+
   function finishLaunch() {
     try {
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
     } catch {
       /* private mode */
     }
-    document.body.classList.add("app-ready");
-    const theme = document.querySelector('meta[name="theme-color"]');
-    if (theme) theme.setAttribute("content", "#0b3d4a");
+    markAppReady();
     setLaunchDone(true);
   }
 
   useEffect(() => {
-    if (launchDone) document.body.classList.add("app-ready");
+    if (launchDone) markAppReady();
   }, [launchDone]);
 
   useEffect(() => {
@@ -512,7 +518,7 @@ export default function App() {
       {!launchDone ? (
         <LaunchSequence
           onRevealHome={() => {
-            document.body.classList.add("app-ready");
+            markAppReady();
             setHomeUnder(true);
           }}
           onDone={finishLaunch}
@@ -521,7 +527,7 @@ export default function App() {
       {homeUnder || launchDone ? (
     <>
       {launchDone ? <ConnectionStatus /> : null}
-      <div className={`app-shell${launchDone ? " home-enter" : ""}`}>
+      <div className="app-shell">
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>

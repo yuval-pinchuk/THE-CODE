@@ -69,11 +69,10 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
 
   useEffect(() => {
     if (stage !== "opening") return;
-    const showHome = window.setTimeout(onRevealHome, OPENING_BRAND_MS - LAUNCH_FADE_MS);
+    onRevealHome();
     const leave = window.setTimeout(() => setStage("leave"), OPENING_BRAND_MS);
     const done = window.setTimeout(endLaunch, OPENING_BRAND_MS + LAUNCH_FADE_MS);
     return () => {
-      window.clearTimeout(showHome);
       window.clearTimeout(leave);
       window.clearTimeout(done);
     };

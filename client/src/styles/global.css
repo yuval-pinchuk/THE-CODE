@@ -23,10 +23,14 @@
 }
 
 html,
-body,
-#root {
+body {
   min-height: 100%;
   background: #000;
+}
+
+#root {
+  min-height: 100%;
+  background: transparent;
 }
 
 body {
@@ -35,6 +39,7 @@ body {
   font-family: var(--font-body);
 }
 
+html.app-ready,
 body.app-ready {
   background:
     radial-gradient(circle at 12% 18%, rgba(45, 184, 162, 0.35), transparent 42%),
@@ -1322,7 +1327,8 @@ button {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: #000;
+  background: transparent;
+  pointer-events: auto;
 }
 
 .launch-layer {

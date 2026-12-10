@@ -51,7 +51,20 @@ jobs:
         run: npm run mobile:sync:android
       - name: Build and test Android
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+        run: |
+          set -euo pipefail
+          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle Android preview build failed"
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting before retry."
+            sleep $((attempt * 30))
+          done
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:

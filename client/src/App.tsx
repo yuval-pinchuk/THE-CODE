@@ -511,14 +511,17 @@ export default function App() {
     <>
       {!launchDone ? (
         <LaunchSequence
-          onRevealHome={() => setHomeUnder(true)}
+          onRevealHome={() => {
+            document.body.classList.add("app-ready");
+            setHomeUnder(true);
+          }}
           onDone={finishLaunch}
         />
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <ConnectionStatus />
-      <div className="app-shell home-enter">
+      {launchDone ? <ConnectionStatus /> : null}
+      <div className={`app-shell${launchDone ? " home-enter" : ""}`}>
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>

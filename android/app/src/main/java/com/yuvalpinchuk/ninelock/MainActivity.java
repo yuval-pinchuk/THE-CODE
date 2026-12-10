@@ -48,7 +48,6 @@ public class MainActivity extends BridgeActivity {
         jsBound = true;
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(INTRO_FRAME);
-        webView.setOpaque(true);
         webView.addJavascriptInterface(new IntroBridge(), "NineLockNative");
     }
 }

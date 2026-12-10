@@ -25,9 +25,8 @@ import {
 } from "./howToPlay";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
-import IntroSplash from "./screens/IntroSplash";
+import LaunchSequence from "./screens/LaunchSequence";
 import LearnPrompt from "./screens/LearnPrompt";
-import OpeningBrand from "./screens/OpeningBrand";
 import Lobby from "./screens/Lobby";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
@@ -89,8 +88,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
-  const [introDone, setIntroDone] = useState(shouldSkipLaunch);
-  const [openingDone, setOpeningDone] = useState(shouldSkipLaunch);
+  const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
+  const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
   const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
   const [learnPrompt, setLearnPrompt] = useState(false);
   const rejoinInFlight = useRef(false);
@@ -425,24 +424,31 @@ export default function App() {
     window.history.replaceState(null, "", url.pathname + url.search);
   }
 
-  function finishIntro() {
+  function finishLaunch() {
     try {
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
     } catch {
       /* private mode */
     }
-    setIntroDone(true);
+    document.body.classList.add("app-ready");
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute("content", "#0b3d4a");
+    setLaunchDone(true);
   }
 
   useEffect(() => {
-    if (!introDone || !openingDone || guide || state || reconnecting) {
+    if (launchDone) document.body.classList.add("app-ready");
+  }, [launchDone]);
+
+  useEffect(() => {
+    if (!launchDone || guide || state || reconnecting) {
       setLearnPrompt(false);
       return;
     }
     if (!shouldOfferHowTo(localStorage)) return;
     const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [introDone, openingDone, guide, state, reconnecting]);
+  }, [launchDone, guide, state, reconnecting]);
 
   function closeGuide(markDone: boolean) {
     if (markDone) markHowToFinished(localStorage);
@@ -459,8 +465,8 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       if (readGuideHash(window.location.hash)) {
-        setIntroDone(true);
-        setOpeningDone(true);
+        setHomeUnder(true);
+        finishLaunch();
         openGuide();
       }
     };
@@ -501,15 +507,15 @@ export default function App() {
 
   useBackButton(handleBackButton);
 
-  if (!introDone) {
-    return <IntroSplash onDone={finishIntro} />;
-  }
-
-  if (!openingDone) {
-    return <OpeningBrand onDone={() => setOpeningDone(true)} />;
-  }
-
   return (
+    <>
+      {!launchDone ? (
+        <LaunchSequence
+          onRevealHome={() => setHomeUnder(true)}
+          onDone={finishLaunch}
+        />
+      ) : null}
+      {homeUnder || launchDone ? (
     <>
       <ConnectionStatus />
       <div className="app-shell home-enter">
@@ -611,6 +617,8 @@ export default function App() {
         />
       ) : null}
       </div>
+    </>
+      ) : null}
     </>
   );
 }

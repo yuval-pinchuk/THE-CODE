@@ -5,8 +5,12 @@ import {
   GUIDE_SECRET,
   HOW_TO_LEGACY_KEY,
   HOW_TO_STORAGE_KEY,
+  INTRO_FRAME_COLOR,
+  INTRO_HOLD_LAST_MS,
   INTRO_PLACEHOLDER_MS,
+  INTRO_PLAYBACK_RATE,
   INTRO_VIDEO_PATH,
+  LAUNCH_FADE_MS,
   OPENING_BRAND_MS,
   clearHowToFinished,
   eliminationAdvice,
@@ -101,7 +105,11 @@ test("first launch still offers how to play until yes/no or finish", () => {
 test("intro video slot is a public mp4 path and placeholder lasts about 4s", () => {
   assert.equal(INTRO_VIDEO_PATH, "/intro/botimon-intro.mp4");
   assert.equal(INTRO_PLACEHOLDER_MS, 4000);
-  assert.equal(OPENING_BRAND_MS, 1100);
+  assert.equal(INTRO_FRAME_COLOR, "#000000");
+  assert.equal(INTRO_PLAYBACK_RATE, 0.65);
+  assert.equal(INTRO_HOLD_LAST_MS, 1400);
+  assert.equal(OPENING_BRAND_MS, 2400);
+  assert.equal(LAUNCH_FADE_MS, 600);
 });
 
 test("guide hashes open How to play", () => {

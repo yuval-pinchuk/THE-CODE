@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
 type Props = {
   step: number;
@@ -11,6 +11,8 @@ type Props = {
   nextLabel?: string;
 };
 
+type Box = { top: number; left: number; width: number; height: number };
+
 export default function Coach({
   step,
   total,
@@ -21,34 +23,50 @@ export default function Coach({
   onNext,
   nextLabel = "Next",
 }: Props) {
-  const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(
-    null,
-  );
+  const holeRef = useRef<HTMLDivElement | null>(null);
+  const lastBox = useRef<Box | null>(null);
 
   useEffect(() => {
-    let frame = 0;
-    function sync() {
-      if (!target) {
-        setRect(null);
-        return;
+    let raf = 0;
+    let scrolled = false;
+
+    function apply(box: Box) {
+      const el = holeRef.current;
+      if (!el) return;
+      const first = !lastBox.current;
+      lastBox.current = box;
+      if (first) el.style.transition = "none";
+      el.style.opacity = "1";
+      el.style.top = `${box.top - 6}px`;
+      el.style.left = `${box.left - 6}px`;
+      el.style.width = `${box.width + 12}px`;
+      el.style.height = `${box.height + 12}px`;
+      if (first) {
+        el.offsetHeight;
+        el.style.transition = "";
       }
-      const node = document.querySelector(`[data-guide="${target}"]`);
-      if (!(node instanceof HTMLElement)) {
-        setRect(null);
-        return;
-      }
-      node.scrollIntoView({ block: "center", behavior: "smooth" });
-      const r = node.getBoundingClientRect();
-      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
-      node.classList.add("guide-pulse");
     }
-    sync();
-    frame = window.requestAnimationFrame(sync);
+
+    function sync() {
+      if (!target) return;
+      const node = document.querySelector(`[data-guide="${target}"]`);
+      if (!(node instanceof HTMLElement)) return;
+      if (!scrolled) {
+        scrolled = true;
+        node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      node.classList.add("guide-pulse");
+      const r = node.getBoundingClientRect();
+      if (r.width < 2 && r.height < 2) return;
+      apply({ top: r.top, left: r.left, width: r.width, height: r.height });
+    }
+
+    raf = window.requestAnimationFrame(sync);
     window.addEventListener("resize", sync);
     window.addEventListener("scroll", sync, true);
-    const t = window.setInterval(sync, 250);
+    const t = window.setInterval(sync, 400);
     return () => {
-      window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", sync);
       window.removeEventListener("scroll", sync, true);
       window.clearInterval(t);
@@ -58,18 +76,7 @@ export default function Coach({
 
   return (
     <>
-      {rect ? (
-        <div
-          className="coach-hole"
-          style={{
-            top: rect.top - 6,
-            left: rect.left - 6,
-            width: rect.width + 12,
-            height: rect.height + 12,
-          }}
-          aria-hidden="true"
-        />
-      ) : null}
+      <div ref={holeRef} className="coach-hole" aria-hidden="true" />
       <div
         key={`${step}-${title}`}
         className="coach-card"

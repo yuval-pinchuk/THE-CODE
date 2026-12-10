@@ -18,9 +18,16 @@ export const HOW_TO_STORAGE_KEY = "ninelock_howto_v2";
 export const HOW_TO_LEGACY_KEY = "ninelock_howto_v1";
 /** Served from Vite public/. Drop the finished Botimon clip here. */
 export const INTRO_VIDEO_PATH = "/intro/botimon-intro.mp4";
+/** First decoded frame of the approved clip is black, then it fades up. */
+export const INTRO_FRAME_COLOR = "#000000";
 export const INTRO_PLACEHOLDER_MS = 4000;
-/** Full-screen Nine Lock mark after the Botimon clip, before home. */
-export const OPENING_BRAND_MS = 1100;
+/** Slow the 4s clip without re-encoding (~6.2s of motion). */
+export const INTRO_PLAYBACK_RATE = 0.65;
+/** Hold the last frame before cross-fading to the opening mark. */
+export const INTRO_HOLD_LAST_MS = 1400;
+/** Nine Lock mark after the clip (not including cross-fades). */
+export const OPENING_BRAND_MS = 2400;
+export const LAUNCH_FADE_MS = 600;
 export const HOW_TO_PROMPT_DELAY_MS = 1000;
 /** Session-only: intro already played in this tab. */
 export const INTRO_SESSION_KEY = "ninelock_intro_shown";

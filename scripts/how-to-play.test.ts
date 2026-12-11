@@ -26,6 +26,7 @@ import {
   markHowToFinished,
   noteGuideId,
   readGuideHash,
+  shouldAdvanceElimTap,
   scoreLine,
   shouldOfferHowTo,
 } from "../client/src/howToPlay.ts";
@@ -224,4 +225,22 @@ test("guide hashes open How to play", () => {
   assert.equal(readGuideHash("#howto"), "guide");
   assert.equal(readGuideHash("#demo"), "guide");
   assert.equal(readGuideHash("#room"), null);
+});
+
+test("elim-tap advances only after the highlighted digit is crossed", () => {
+  const empty = Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => false)),
+  );
+  const target = { row: 0, col: 0, digit: 5 };
+  assert.equal(shouldAdvanceElimTap("elim-tap", target, empty), false);
+  assert.equal(shouldAdvanceElimTap("elim-tap", null, empty), false);
+  const marked = empty.map((row) => row.map((cell) => [...cell]));
+  marked[0][0][4] = true;
+  assert.equal(shouldAdvanceElimTap("elim-tap", target, marked), true);
+  assert.equal(shouldAdvanceElimTap("history", target, marked), false);
+  assert.equal(shouldAdvanceElimTap("elim", target, marked), false);
+  const colTarget = { row: 1, col: 1, digit: 8 };
+  assert.equal(shouldAdvanceElimTap("elim-tap", colTarget, marked), false);
+  marked[1][1][7] = true;
+  assert.equal(shouldAdvanceElimTap("elim-tap", colTarget, marked), true);
 });

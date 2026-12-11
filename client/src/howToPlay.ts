@@ -61,6 +61,16 @@ export function noteGuideId(row: number, col: number, digit: number): string {
   return `note-${ROW_LABELS[row]}${COL_LABELS[col]}-${digit}`;
 }
 
+/** Advance elim-tap only after the highlighted digit is marked crossed. */
+export function shouldAdvanceElimTap(
+  step: GuideStep,
+  target: { row: number; col: number; digit: number } | null | undefined,
+  crossed: boolean[][][],
+): boolean {
+  if (step !== "elim-tap" || !target) return false;
+  return crossed[target.row]?.[target.col]?.[target.digit - 1] === true;
+}
+
 /** Which Game tab must be open for this step’s highlight target to exist. */
 export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
   switch (step) {

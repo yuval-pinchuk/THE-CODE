@@ -42,6 +42,7 @@ type Props = {
   onRestart: () => void;
   onLeave: () => void;
   onTourEvent?: (event: string) => void;
+  onCrossedChange?: (crossed: boolean[][][]) => void;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -71,6 +72,7 @@ export default function Game({
   onRestart,
   onLeave,
   onTourEvent,
+  onCrossedChange,
 }: Props) {
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   useEffect(() => {
@@ -464,7 +466,10 @@ export default function Game({
               onLockedChange={(locked) => {
                 if (!tour) void updateLockedBoard({ locked });
               }}
-              onCrossedChange={setCrossedBoard}
+              onCrossedChange={(crossed) => {
+                setCrossedBoard(crossed);
+                onCrossedChange?.(crossed);
+              }}
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}

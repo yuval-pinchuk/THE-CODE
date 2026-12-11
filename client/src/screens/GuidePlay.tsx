@@ -13,6 +13,7 @@ import {
   eliminationAdvice,
   guidePlayingTab,
   noteGuideId,
+  shouldAdvanceElimTap,
   type GuideStep,
 } from "../howToPlay";
 import { notesStorageKey } from "../notesStorage";
@@ -171,26 +172,10 @@ export default function GuidePlay({ onFinish }: Props) {
     if (!lockButtonReady()) go("setup-random");
   }, [step]);
 
-  useEffect(() => {
-    if (step !== "elim-tap") return;
-    const sel = firstCross
-      ? `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`
-      : '[data-guide="deduction-board"]';
-      const next = () => go("history");
-    let attached: Element | null = null;
-    function attach() {
-      const el = document.querySelector(sel);
-      if (!(el instanceof HTMLElement) || attached) return;
-      attached = el;
-      el.addEventListener("click", next);
-    }
-    attach();
-    const t = window.setInterval(attach, 150);
-    return () => {
-      window.clearInterval(t);
-      attached?.removeEventListener("click", next);
-    };
-  }, [step, firstCross]);
+  function handleCrossed(crossed: boolean[][][]) {
+    if (!shouldAdvanceElimTap(step, firstCross, crossed)) return;
+    window.setTimeout(() => go("history"), 0);
+  }
 
   const elimTarget = firstCross
     ? noteGuideId(firstCross.row, firstCross.col, firstCross.digit)
@@ -239,6 +224,7 @@ export default function GuidePlay({ onFinish }: Props) {
           onRestart={skip}
           onLeave={skip}
           onTourEvent={handleTourEvent}
+          onCrossedChange={handleCrossed}
         />
       )}
       <Coach

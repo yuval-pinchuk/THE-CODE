@@ -1261,11 +1261,7 @@ button {
   box-shadow: 0 0 0 9999px rgba(11, 61, 74, 0.48);
   pointer-events: none;
   outline: 3px solid var(--coral);
-  transition:
-    top 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.2s ease;
 }
 
 .guide-pulse {

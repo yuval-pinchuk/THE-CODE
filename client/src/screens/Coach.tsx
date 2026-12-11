@@ -39,10 +39,19 @@ function revealAboveCoach(node: HTMLElement) {
   let delta = 0;
   if (r.bottom > bottomSafe) delta = r.bottom - bottomSafe;
   if (r.top - delta < topSafe) delta = r.top - topSafe;
-  if (Math.abs(delta) < 2) return;
+  if (Math.abs(delta) < 2) return false;
   const scroller = scrollParent(node);
   if (scroller === window) window.scrollBy({ top: delta, behavior: "smooth" });
   else (scroller as HTMLElement).scrollBy({ top: delta, behavior: "smooth" });
+  return true;
+}
+
+function setHoleBox(el: HTMLElement, box: Box, visible: boolean) {
+  el.style.top = `${box.top - 6}px`;
+  el.style.left = `${box.left - 6}px`;
+  el.style.width = `${box.width + 12}px`;
+  el.style.height = `${box.height + 12}px`;
+  el.style.opacity = visible ? "1" : "0";
 }
 
 export default function Coach({
@@ -59,62 +68,98 @@ export default function Coach({
   const lastBox = useRef<Box | null>(null);
 
   useEffect(() => {
+    const hole = holeRef.current;
+    let cancelled = false;
     let raf = 0;
-    let frames = 0;
+    let shown = false;
 
-    function apply(box: Box) {
-      const el = holeRef.current;
-      if (!el) return;
-      const first = !lastBox.current;
-      lastBox.current = box;
-      if (first) el.style.transition = "none";
-      el.style.opacity = "1";
-      el.style.top = `${box.top - 6}px`;
-      el.style.left = `${box.left - 6}px`;
-      el.style.width = `${box.width + 12}px`;
-      el.style.height = `${box.height + 12}px`;
-      if (first) {
-        el.offsetHeight;
-        el.style.transition = "";
-      }
+    if (hole) {
+      hole.style.transition = "opacity 0.16s ease";
+      hole.style.opacity = "0";
     }
 
-    function sync() {
-      const hole = holeRef.current;
-      if (!target) {
-        if (hole) hole.style.opacity = "0";
-        return;
-      }
+    function findTarget(): HTMLElement | null {
+      if (!target) return null;
       const node = document.querySelector(`[data-guide="${target}"]`);
-      if (!(node instanceof HTMLElement)) {
-        if (hole) hole.style.opacity = "0";
-        return;
-      }
+      if (!(node instanceof HTMLElement)) return null;
       const r = node.getBoundingClientRect();
-      if (r.width < 2 && r.height < 2) {
-        if (hole) hole.style.opacity = "0";
-        return;
-      }
-      if (frames < 48 && frames % 12 === 0) revealAboveCoach(node);
+      if (r.width < 2 && r.height < 2) return null;
+      return node;
+    }
+
+    function showAt(node: HTMLElement) {
+      if (!hole || cancelled) return;
+      const r = node.getBoundingClientRect();
+      const box = { top: r.top, left: r.left, width: r.width, height: r.height };
+      hole.style.transition = "none";
+      setHoleBox(hole, box, false);
+      hole.offsetHeight;
+      hole.style.transition = "opacity 0.2s ease";
+      hole.style.opacity = "1";
+      lastBox.current = box;
+      shown = true;
       node.classList.add("guide-pulse");
-      apply({ top: r.top, left: r.left, width: r.width, height: r.height });
     }
 
-    function tick() {
-      sync();
-      frames += 1;
-      if (frames < 90) raf = window.requestAnimationFrame(tick);
+    function waitSettled(node: HTMLElement, then: () => void) {
+      revealAboveCoach(node);
+      let last = node.getBoundingClientRect();
+      let stable = 0;
+      let frames = 0;
+      function tick() {
+        if (cancelled) return;
+        const r = node.getBoundingClientRect();
+        if (Math.abs(r.top - last.top) < 0.6 && Math.abs(r.left - last.left) < 0.6) stable += 1;
+        else stable = 0;
+        last = r;
+        frames += 1;
+        if (stable >= 8 || frames > 90) then();
+        else raf = window.requestAnimationFrame(tick);
+      }
+      raf = window.requestAnimationFrame(tick);
     }
 
-    raf = window.requestAnimationFrame(tick);
-    window.addEventListener("resize", sync);
-    window.addEventListener("scroll", sync, true);
-    const t = window.setInterval(sync, 200);
+    const start = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!target) return;
+      let tries = 0;
+      function seek() {
+        if (cancelled) return;
+        const node = findTarget();
+        if (!node) {
+          if (tries++ < 45) raf = window.requestAnimationFrame(seek);
+          return;
+        }
+        waitSettled(node, () => showAt(node));
+      }
+      seek();
+    }, 170);
+
+    function follow() {
+      if (!shown || cancelled) return;
+      const node = findTarget();
+      const el = holeRef.current;
+      if (!node || !el) return;
+      const r = node.getBoundingClientRect();
+      el.style.transition = "none";
+      setHoleBox(el, { top: r.top, left: r.left, width: r.width, height: r.height }, true);
+    }
+
+    window.addEventListener("resize", follow);
+    window.addEventListener("scroll", follow, true);
+    const pulse = window.setInterval(() => {
+      const node = findTarget();
+      if (node) node.classList.add("guide-pulse");
+      follow();
+    }, 200);
+
     return () => {
+      cancelled = true;
+      window.clearTimeout(start);
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", sync);
-      window.removeEventListener("scroll", sync, true);
-      window.clearInterval(t);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("scroll", follow, true);
+      window.clearInterval(pulse);
       document.querySelectorAll(".guide-pulse").forEach((n) => n.classList.remove("guide-pulse"));
     };
   }, [target, step, title]);

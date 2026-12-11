@@ -41,7 +41,6 @@ export const GUIDE_STEPS = [
   "setup-lock",
   "guess",
   "elim",
-  "elim-tap",
   "history",
   "solve",
   "done",
@@ -49,9 +48,7 @@ export const GUIDE_STEPS = [
 
 export type GuideStep = (typeof GUIDE_STEPS)[number];
 export type GuidePlayTab = "notes" | "history" | "code";
-
-/** Forced coins for every How to play guess, regardless of GUIDE_SECRET. */
-export const GUIDE_DEMO_COINS = { gold: 0, silver: 1 } as const;
+export type ElimMark = { row: number; col: number; digit: number };
 
 export function cellName(row: number, col: number): string {
   return `${COL_LABELS[col]}${ROW_LABELS[row]}`;
@@ -61,13 +58,13 @@ export function noteGuideId(row: number, col: number, digit: number): string {
   return `note-${ROW_LABELS[row]}${COL_LABELS[col]}-${digit}`;
 }
 
-/** Advance elim-tap only after the highlighted digit is marked crossed. */
+/** Advance the merged elim step only after the highlighted digit is marked crossed. */
 export function shouldAdvanceElimTap(
   step: GuideStep,
-  target: { row: number; col: number; digit: number } | null | undefined,
+  target: ElimMark | null | undefined,
   crossed: boolean[][][],
 ): boolean {
-  if (step !== "elim-tap" || !target) return false;
+  if (step !== "elim" || !target) return false;
   return crossed[target.row]?.[target.col]?.[target.digit - 1] === true;
 }
 
@@ -89,7 +86,6 @@ export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
       return null;
     case "guess":
     case "elim":
-    case "elim-tap":
     case "solve":
     case "done":
       return "notes";
@@ -107,11 +103,9 @@ export function guideHoleTarget(step: GuideStep): string | null {
     case "setup-lock":
       return "setup-lock";
     case "elim":
-      return "deduction-board";
+      return "elim-digit";
     case "guess":
       return "guess-panel";
-    case "elim-tap":
-      return "elim-digit";
     case "history":
       return "history-panel";
     case "solve":
@@ -186,12 +180,15 @@ export function cellOfLine(
   return axis === "row" ? { row: index, col: slot } : { row: slot, col: index };
 }
 
+function addMark(out: ElimMark[], row: number, col: number, digit: number) {
+  if (!out.some((x) => x.row === row && x.col === col && x.digit === digit)) {
+    out.push({ row, col, digit });
+  }
+}
+
 /**
- * Crosses you can mark from one guess, using the same gold/silver rules as play.
- * 0 gold: that digit is not in the guessed cell.
- * 0 gold and 0 silver (a miss): those digits are not anywhere on the line.
- * 1 silver with 0 gold: exactly one guessed digit is on the line, but in another cell —
- * so you only cross each guessed digit from its own cell, not from the whole line.
+ * Crosses from coins only (no secret). Used for miss / 0-gold cases.
+ * Gold outcomes need the secret — use marksFromTruth / guideFeedback.
  */
 export function eliminationFromGuess(
   axis: Axis,
@@ -199,26 +196,75 @@ export function eliminationFromGuess(
   values: LineValues,
   gold: number,
   silver: number,
-): { row: number; col: number; digit: number }[] {
-  const out: { row: number; col: number; digit: number }[] = [];
-  const add = (row: number, col: number, digit: number) => {
-    if (!out.some((x) => x.row === row && x.col === col && x.digit === digit)) {
-      out.push({ row, col, digit });
-    }
-  };
+): ElimMark[] {
+  const out: ElimMark[] = [];
   if (gold === 0) {
     for (let i = 0; i < 3; i++) {
       const cell = cellOfLine(axis, index, i);
-      add(cell.row, cell.col, values[i]);
+      addMark(out, cell.row, cell.col, values[i]);
     }
   }
   if (gold === 0 && silver === 0) {
     for (let slot = 0; slot < 3; slot++) {
       const cell = cellOfLine(axis, index, slot);
-      for (const digit of values) add(cell.row, cell.col, digit);
+      for (const digit of values) addMark(out, cell.row, cell.col, digit);
     }
   }
   return out;
+}
+
+/** Cross each non-gold guessed digit from its cell; a miss wipes those digits from the line. */
+export function marksFromTruth(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  truth: LineValues,
+): ElimMark[] {
+  const { gold, silver } = scoreLine(values, truth);
+  if (gold === 3) return [];
+  if (gold === 0 && silver === 0) {
+    return eliminationFromGuess(axis, index, values, 0, 0);
+  }
+  const out: ElimMark[] = [];
+  for (let slot = 0; slot < 3; slot++) {
+    if (values[slot] === truth[slot]) continue;
+    const cell = cellOfLine(axis, index, slot);
+    addMark(out, cell.row, cell.col, values[slot]);
+  }
+  return out;
+}
+
+function elimCopy(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  gold: number,
+  silver: number,
+  tap: ElimMark | null,
+): { title: string; body: string } {
+  const line = lineLabel(axis, index);
+  const digits = values.join(" · ");
+  const tapBit = tap ? ` Tap ${tap.digit} in ${cellName(tap.row, tap.col)}.` : "";
+  const head = `${line}: ${digits}`;
+  if (gold === 3) {
+    return { title: "Three gold", body: `${head} — 3 gold. Those stay.` };
+  }
+  if (gold === 0 && silver === 0) {
+    return { title: "Miss", body: `${head} — miss. Wipe them from ${line}.${tapBit}` };
+  }
+  if (gold === 0 && silver === 1) {
+    return { title: "One silver", body: `${head} — 0 gold, 1 silver. Wrong cells.${tapBit}` };
+  }
+  if (gold === 0) {
+    return {
+      title: `${silver} silver`,
+      body: `${head} — 0 gold, ${silver} silver. Wrong cells.${tapBit}`,
+    };
+  }
+  return {
+    title: gold === 1 && silver === 0 ? "One gold" : "Coins",
+    body: `${head} — ${gold} gold, ${silver} silver. Gold stays.${tapBit}`,
+  };
 }
 
 export function eliminationAdvice(
@@ -227,35 +273,15 @@ export function eliminationAdvice(
   values: LineValues,
   gold: number,
   silver: number,
+  tap?: ElimMark | null,
 ): { title: string; body: string } {
-  const line = lineLabel(axis, index);
-  const digits = values.join(" · ");
-  if (gold === 0 && silver === 0) {
-    return {
-      title: "Miss: wipe those digits from the line",
-      body: `${digits} are not on ${line} at all. On the deduction board, cross each of them in all three cells of ${line}.`,
-    };
-  }
-  if (gold === 0 && silver === 1) {
-    const marks = [0, 1, 2].map((slot) => {
-      const cell = cellOfLine(axis, index, slot);
-      return { digit: values[slot], name: cellName(cell.row, cell.col) };
-    });
-    return {
-      title: "One silver",
-      body: `0 gold, 1 silver on ${line}: ${digits}. Those digits sit in the wrong cells. Cross ${marks[0].digit} from ${marks[0].name}, ${marks[1].digit} from ${marks[1].name} and ${marks[2].digit} from ${marks[2].name}.`,
-    };
-  }
-  if (gold === 0) {
-    return {
-      title: "No gold: those spots are wrong",
-      body: `None of ${digits} sit in the cell you guessed. Cross each from that cell on the deduction board. ${silver} silver means that many of them still belong somewhere else on ${line}.`,
-    };
-  }
-  return {
-    title: "Mark the board from the coins",
-    body: `${gold} gold ${silver} silver on ${line}. Gold digits stay in those cells. Silver digits are on the line, but not in the guessed cell — cross them only there.`,
-  };
+  const crosses =
+    tap === undefined
+      ? eliminationFromGuess(axis, index, values, gold, silver)
+      : tap
+        ? [tap]
+        : [];
+  return elimCopy(axis, index, values, gold, silver, crosses[0] ?? null);
 }
 
 /** Hidden code used while How to play is running (local, no server). */
@@ -265,25 +291,40 @@ export const GUIDE_SECRET: Grid = [
   [8, 1, 6],
 ];
 
-/** Suggested first guess; the demo still records 0 gold 1 silver for any line. */
+/** Practice first guess on row X vs GUIDE_SECRET (0 gold, 1 silver). */
 export const GUIDE_SAMPLE_GUESS: { axis: Axis; index: number; values: LineValues } = {
   axis: "row",
   index: 0,
   values: [5, 4, 8],
 };
 
+export function guideFeedback(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  secret: Grid = GUIDE_SECRET,
+): {
+  gold: number;
+  silver: number;
+  crosses: ElimMark[];
+  tap: ElimMark | null;
+  title: string;
+  body: string;
+} {
+  const truth = lineFromGrid(secret, axis, index);
+  const coins = scoreLine(values, truth);
+  const crosses = marksFromTruth(axis, index, values, truth);
+  const tap = crosses[0] ?? null;
+  const copy = elimCopy(axis, index, values, coins.gold, coins.silver, tap);
+  return { gold: coins.gold, silver: coins.silver, crosses, tap, ...copy };
+}
+
 export function demoElimination(
   axis: Axis,
   index: number,
   values: LineValues,
-): { row: number; col: number; digit: number }[] {
-  return eliminationFromGuess(
-    axis,
-    index,
-    values,
-    GUIDE_DEMO_COINS.gold,
-    GUIDE_DEMO_COINS.silver,
-  );
+): ElimMark[] {
+  return guideFeedback(axis, index, values).crosses;
 }
 
 export const GUIDE_YOUR_CODE: Grid = [

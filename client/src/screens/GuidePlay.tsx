@@ -3,17 +3,15 @@ import type { Axis, Grid, LineValues, PublicRoomState } from "@shared/types";
 import { lineLabel } from "@shared/types";
 import {
   GUIDE_BOT_ID,
-  GUIDE_DEMO_COINS,
   GUIDE_PLAYER_ID,
   GUIDE_ROOM,
   GUIDE_STEPS,
   GUIDE_YOUR_CODE,
   cellName,
-  demoElimination,
-  eliminationAdvice,
+  elimTapShouldBlockToggle,
+  guideFeedback,
   guidePlayingTab,
   noteGuideId,
-  elimTapShouldBlockToggle,
   shouldAdvanceElimTap,
   type GuideStep,
 } from "../howToPlay";
@@ -119,6 +117,7 @@ export default function GuidePlay({ onFinish }: Props) {
 
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
     if (step !== "guess") return false;
+    const fb = guideFeedback(axis, index, values);
     const entry = {
       kind: "guess" as const,
       id: `guide-guess-${Date.now()}`,
@@ -128,8 +127,8 @@ export default function GuidePlay({ onFinish }: Props) {
       index,
       label: lineLabel(axis, index),
       values,
-      gold: GUIDE_DEMO_COINS.gold,
-      silver: GUIDE_DEMO_COINS.silver,
+      gold: fb.gold,
+      silver: fb.silver,
     };
     setState((prev) => ({
       ...prev,
@@ -145,21 +144,11 @@ export default function GuidePlay({ onFinish }: Props) {
   }
 
   const lastGuess = [...state.history].reverse().find((e) => e.kind === "guess");
-  const advice =
+  const feedback =
     lastGuess && lastGuess.kind === "guess"
-      ? eliminationAdvice(
-          lastGuess.axis,
-          lastGuess.index,
-          lastGuess.values,
-          GUIDE_DEMO_COINS.gold,
-          GUIDE_DEMO_COINS.silver,
-        )
+      ? guideFeedback(lastGuess.axis, lastGuess.index, lastGuess.values)
       : null;
-  const crosses =
-    lastGuess && lastGuess.kind === "guess"
-      ? demoElimination(lastGuess.axis, lastGuess.index, lastGuess.values)
-      : [];
-  const firstCross = crosses[0];
+  const firstCross = feedback?.tap ?? null;
 
   useEffect(() => {
     if (step !== "setup-random") return;
@@ -181,10 +170,10 @@ export default function GuidePlay({ onFinish }: Props) {
   }
 
   useEffect(() => {
-    if (step !== "elim-tap" || !firstCross) return;
+    if (step !== "elim" || !firstCross) return;
     const sel = `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`;
     const onCapture = (e: Event) => {
-      if (!elimTapShouldBlockToggle("elim-tap", firstCross, crossedRef.current)) return;
+      if (!elimTapShouldBlockToggle("elim", firstCross, crossedRef.current)) return;
       e.preventDefault();
       e.stopPropagation();
       go("history");
@@ -207,15 +196,16 @@ export default function GuidePlay({ onFinish }: Props) {
 
   const elimTarget = firstCross
     ? noteGuideId(firstCross.row, firstCross.col, firstCross.digit)
-    : "deduction-board";
+    : null;
   const elimCell = firstCross ? cellName(firstCross.row, firstCross.col) : null;
 
   const coach = coachFor(step, {
-    advice,
+    title: feedback?.title ?? null,
+    body: feedback?.body ?? null,
     elimDigit: firstCross?.digit ?? null,
     elimCell,
   });
-  const holeTarget = step === "elim-tap" ? elimTarget : coach.target;
+  const holeTarget = step === "elim" ? elimTarget ?? "deduction-board" : coach.target;
 
   useEffect(() => {
     setTargetMissing(false);
@@ -228,6 +218,8 @@ export default function GuidePlay({ onFinish }: Props) {
     }, 700);
     return () => window.clearTimeout(t);
   }, [holeTarget, step]);
+
+  const needTap = step === "elim" && Boolean(firstCross);
 
   return (
     <>
@@ -260,19 +252,18 @@ export default function GuidePlay({ onFinish }: Props) {
         total={STEPS.length}
         title={coach.title}
         body={coach.body}
-        target={step === "elim-tap" ? elimTarget : coach.target}
+        target={holeTarget}
         onSkip={skip}
         onNext={
           (!targetMissing &&
             (step === "setup-random" ||
               step === "setup-lock" ||
               step === "guess" ||
-              (step === "elim-tap" && Boolean(firstCross))))
+              needTap))
             ? undefined
             : () => {
                 if (step === "setup-intro") go("setup-random");
-                else if (step === "elim") go("elim-tap");
-                else if (step === "elim-tap") go("history");
+                else if (step === "elim") go("history");
                 else if (step === "history") go("solve");
                 else if (step === "solve") go("done");
                 else skip();
@@ -287,7 +278,8 @@ export default function GuidePlay({ onFinish }: Props) {
 function coachFor(
   step: Step,
   bits: {
-    advice: { title: string; body: string } | null;
+    title: string | null;
+    body: string | null;
     elimDigit: number | null;
     elimCell: string | null;
   },
@@ -319,19 +311,8 @@ function coachFor(
       };
     case "elim":
       return {
-        title: bits.advice?.title ?? "One silver",
-        body:
-          bits.advice?.body ??
-          "0 gold, 1 silver. Those digits sit in the wrong cells. Cross each from the cell where you put it.",
-        target: "deduction-board",
-      };
-    case "elim-tap":
-      return {
-        title: "Cross it",
-        body:
-          bits.elimDigit && bits.elimCell
-            ? `Tap ${bits.elimDigit} in ${bits.elimCell} to mark it out.`
-            : "Tap the highlighted digit to mark it out.",
+        title: bits.title ?? "Mark the board",
+        body: bits.body ?? "Cross the digits that cannot sit in those cells.",
         target: "deduction-board",
       };
     case "history":

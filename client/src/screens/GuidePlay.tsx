@@ -296,60 +296,60 @@ function coachFor(
     case "setup-intro":
       return {
         title: "Hide your 3×3 lock",
-        body: "This is the real setup screen. Place digits 1–9 once each. The other player never sees this grid.",
+        body: "Put 1–9 once each. Nobody else sees this grid.",
         target: "setup-grid",
       };
     case "setup-random":
       return {
-        title: "Set your code first",
-        body: "Lock code stays off until the grid is full. Tap Generate random code, or tap cells and digits 1–9, then we’ll highlight Lock.",
+        title: "Fill the grid",
+        body: "Tap Generate random code, or tap cells and digits. Lock turns on when the grid is full.",
         target: "setup-random",
       };
     case "setup-lock":
       return {
-        title: "Now lock it in",
-        body: "The grid is full. Tap Lock code. In a real match you then wait for everyone else.",
+        title: "Lock it in",
+        body: "Tap Lock code. In a real match you’d wait for the others.",
         target: "setup-lock",
       };
     case "guess":
       return {
         title: "Guess a line",
-        body: "Tap a row (X Y Z) or column (A B C), three digits, then Guess. In this demo every guess scores 0 gold and 1 silver so you can practice crossing those digits on the table.",
+        body: "Tap a row (X Y Z) or column (A B C), three digits, then Guess.",
         target: "guess-panel",
       };
     case "elim":
       return {
-        title: bits.advice?.title ?? "One silver: cross the guessed cells",
+        title: bits.advice?.title ?? "One silver",
         body:
           bits.advice?.body ??
-          "Because you got one silver, the guessed numbers are in the wrong place. Cross each from the cell where you placed it.",
+          "0 gold, 1 silver. Those digits sit in the wrong cells. Cross each from the cell where you put it.",
         target: "deduction-board",
       };
     case "elim-tap":
       return {
-        title: "Cross it on the table",
+        title: "Cross it",
         body:
           bits.elimDigit && bits.elimCell
-            ? `Tap ${bits.elimDigit} in ${bits.elimCell} to cross it out.`
-            : "Tap a small digit on the highlighted cell to cross it out.",
+            ? `Tap ${bits.elimDigit} in ${bits.elimCell} to mark it out.`
+            : "Tap the highlighted digit to mark it out.",
         target: "deduction-board",
       };
     case "history":
       return {
         title: "History",
-        body: "History shows every guess with its gold and silver coins. Tap a guess to see which coins belong to which digits.",
+        body: "Every guess and its coins live here. Tap a guess to see which digits got gold or silver.",
         target: "history-panel",
       };
     case "solve":
       return {
-        title: "Solve when the grid is known",
-        body: "When all nine digits are placed, tap Solve 3×3 and submit the full lock. A wrong solve ends your turn.",
+        title: "Solve",
+        body: "When you know the full 3×3, tap Solve 3×3. A wrong solve ends your turn.",
         target: "guess-solve",
       };
     case "done":
       return {
         title: "You’re ready",
-        body: "VS Computer, a room, or a random match uses these same screens. How to play is always on the home screen.",
+        body: "Same screens in a real match. Open How to play anytime from home.",
         target: null,
       };
   }

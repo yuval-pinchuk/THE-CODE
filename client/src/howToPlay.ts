@@ -242,8 +242,8 @@ export function eliminationAdvice(
       return { digit: values[slot], name: cellName(cell.row, cell.col) };
     });
     return {
-      title: "One silver: cross the guessed cells",
-      body: `You scored 0 gold and 1 silver on ${line}: ${digits}. Because you got one silver, the guessed numbers are in the wrong place, so you can cross each of them out of the cell where you placed it. ${marks[0].digit} is not in ${marks[0].name}, ${marks[1].digit} is not in ${marks[1].name}, and ${marks[2].digit} is not in ${marks[2].name}, so cross ${marks[0].digit} from ${marks[0].name}, ${marks[1].digit} from ${marks[1].name} and ${marks[2].digit} from ${marks[2].name}.`,
+      title: "One silver",
+      body: `0 gold, 1 silver on ${line}: ${digits}. Those digits sit in the wrong cells. Cross ${marks[0].digit} from ${marks[0].name}, ${marks[1].digit} from ${marks[1].name} and ${marks[2].digit} from ${marks[2].name}.`,
     };
   }
   if (gold === 0) {

@@ -124,7 +124,7 @@ test("forced demo result and elimination cells for every row and column", () => 
       GUIDE_DEMO_COINS.gold,
       GUIDE_DEMO_COINS.silver,
     );
-    assert.match(advice.body, /0 gold and 1 silver/);
+    assert.match(advice.body, /0 gold, 1 silver/);
     assert.match(advice.body, new RegExp(String(line.values[0])));
   }
 });
@@ -141,10 +141,8 @@ test("column A 1 2 3 names AX AY AZ and crosses those cells", () => {
   assert.equal(cellName(1, 0), "AY");
   assert.equal(cellName(2, 0), "AZ");
   const advice = eliminationAdvice("col", 0, values, 0, 1);
-  assert.match(advice.body, /1 is not in AX/);
-  assert.match(advice.body, /2 is not in AY/);
-  assert.match(advice.body, /3 is not in AZ/);
-  assert.match(advice.body, /cross 1 from AX, 2 from AY and 3 from AZ/);
+  assert.match(advice.body, /0 gold, 1 silver on A: 1 · 2 · 3/);
+  assert.match(advice.body, /Cross 1 from AX, 2 from AY and 3 from AZ/);
 });
 
 test("row X 5 4 8 names AX BX CX", () => {
@@ -156,9 +154,8 @@ test("row X 5 4 8 names AX BX CX", () => {
     { row: 0, col: 2, digit: 8 },
   ]);
   const advice = eliminationAdvice("row", 0, values, 0, 1);
-  assert.match(advice.body, /5 is not in AX/);
-  assert.match(advice.body, /4 is not in BX/);
-  assert.match(advice.body, /8 is not in CX/);
+  assert.match(advice.body, /0 gold, 1 silver on X: 5 · 4 · 8/);
+  assert.match(advice.body, /Cross 5 from AX, 4 from BX and 8 from CX/);
 });
 
 test("a miss still crosses those digits from every cell of the line", () => {
@@ -182,6 +179,15 @@ test("first launch still offers how to play until yes/no or finish", () => {
   assert.equal(shouldOfferHowTo(storage), true);
   markHowToFinished(storage);
   assert.equal(shouldOfferHowTo(storage), false);
+});
+
+test("How to play prompt stays off after skip and after a simulated reopen", () => {
+  const storage = memoryStorage();
+  assert.equal(shouldOfferHowTo(storage), true);
+  markHowToFinished(storage);
+  const reopened = memoryStorage({ [HOW_TO_STORAGE_KEY]: storage.getItem(HOW_TO_STORAGE_KEY)! });
+  assert.equal(shouldOfferHowTo(reopened), false);
+  assert.equal(hasFinishedHowTo(reopened), true);
 });
 
 test("intro video slot is a public mp4 path and placeholder lasts about 4s", () => {

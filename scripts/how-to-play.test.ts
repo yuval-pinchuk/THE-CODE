@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  GUIDE_SAMPLE_GUESS,
+  GUIDE_SECRET,
+  GUIDE_STEPS,
+  HOW_TO_LEGACY_KEY,
+  HOW_TO_STORAGE_KEY,
+  INTRO_FRAME_COLOR,
+  INTRO_HOLD_LAST_MS,
+  INTRO_PLACEHOLDER_MS,
+  INTRO_PLAYBACK_RATE,
+  INTRO_VIDEO_PATH,
+  LAUNCH_FADE_MS,
+  OPENING_BRAND_MS,
+  cellName,
+  clearHowToFinished,
+  demoElimination,
+  eliminationAdvice,
+  eliminationFromGuess,
+  guideFeedback,
+  guideHoleTarget,
+  guidePlayingTab,
+  hasFinishedHowTo,
+  lineFromGrid,
+  markHowToFinished,
+  marksFromTruth,
+  noteGuideId,
+  readGuideHash,
+  elimTapShouldBlockToggle,
+  shouldAdvanceElimTap,
+  scoreLine,
+  shouldOfferHowTo,
+} from "../client/src/howToPlay.ts";
+import { scoreLine as liveScoreLine } from "../server/game.ts";
+
+function memoryStorage(initial: Record<string, string> = {}): Storage {
+  const data = { ...initial };
+  return {
+    get length() {
+      return Object.keys(data).length;
+    },
+    clear() {
+      for (const key of Object.keys(data)) delete data[key];
+    },
+    getItem(key: string) {
+      return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+    },
+    key() {
+      return null;
+    },
+    removeItem(key: string) {
+      delete data[key];
+    },
+    setItem(key: string, value: string) {
+      data[key] = value;
+    },
+  };
+}
+
+test("tutorial stays skippable and does not return after finish", () => {
+  const storage = memoryStorage();
+  assert.equal(hasFinishedHowTo(storage), false);
+  markHowToFinished(storage);
+  assert.equal(storage.getItem(HOW_TO_STORAGE_KEY), "1");
+  assert.equal(hasFinishedHowTo(storage), true);
+  clearHowToFinished(storage);
+  assert.equal(hasFinishedHowTo(storage), false);
+});
+
+test("live scoring still matches the server on the practice lock", () => {
+  const { axis, index, values } = GUIDE_SAMPLE_GUESS;
+  const truth = lineFromGrid(GUIDE_SECRET, axis, index);
+  assert.deepEqual(scoreLine(values, truth), liveScoreLine(values, truth));
+});
+
+test("How to play is 8 steps: table once on elim, then History, then Solve", () => {
+  assert.deepEqual([...GUIDE_STEPS], [
+    "setup-intro",
+    "setup-random",
+    "setup-lock",
+    "guess",
+    "elim",
+    "history",
+    "solve",
+    "done",
+  ]);
+  assert.equal(GUIDE_STEPS.length, 8);
+  const names: readonly string[] = GUIDE_STEPS;
+  assert.ok(!names.includes("elim-tap"));
+  assert.ok(!names.includes("history-tab"));
+  assert.equal(guideHoleTarget("elim"), "elim-digit");
+  assert.ok(GUIDE_STEPS.indexOf("history") > GUIDE_STEPS.indexOf("elim"));
+  assert.ok(GUIDE_STEPS.indexOf("history") < GUIDE_STEPS.indexOf("solve"));
+});
+
+test("guide scores the guess the player made against the demo lock", () => {
+  const row = guideFeedback("row", 0, [5, 4, 8]);
+  assert.deepEqual({ gold: row.gold, silver: row.silver }, { gold: 0, silver: 1 });
+  assert.match(row.body, /X: 5 · 4 · 8/);
+  assert.match(row.body, /0 gold, 1 silver/);
+  assert.match(row.body, /Tap 5 in AX/);
+  assert.equal(row.tap?.digit, 5);
+  assert.equal(cellName(row.tap!.row, row.tap!.col), "AX");
+
+  const col = guideFeedback("col", 0, [1, 2, 5]);
+  assert.deepEqual({ gold: col.gold, silver: col.silver }, { gold: 0, silver: 0 });
+  assert.match(col.body, /A: 1 · 2 · 5/);
+  assert.match(col.body, /miss/);
+  assert.match(col.body, /Tap 1 in AX/);
+  assert.notEqual(row.body, col.body);
+});
+
+test("guide feedback covers gold, miss, and mixed coins", () => {
+  const three = guideFeedback("row", 0, [4, 9, 2]);
+  assert.deepEqual({ gold: three.gold, silver: three.silver }, { gold: 3, silver: 0 });
+  assert.equal(three.crosses.length, 0);
+  assert.equal(three.tap, null);
+  assert.match(three.body, /3 gold/);
+  assert.doesNotMatch(three.body, /Tap /);
+
+  const miss = guideFeedback("row", 0, [1, 3, 6]);
+  assert.deepEqual({ gold: miss.gold, silver: miss.silver }, { gold: 0, silver: 0 });
+  assert.equal(miss.crosses.length, 9);
+
+  const mixed = guideFeedback("col", 0, [4, 5, 6]);
+  assert.equal(mixed.gold, 1);
+  assert.ok(mixed.crosses.length >= 1);
+  assert.match(mixed.body, /A: 4 · 5 · 6/);
+  assert.match(mixed.body, /Gold stays/);
+});
+
+test("column and row guesses name the line and cells they used", () => {
+  const col = guideFeedback("col", 1, [9, 1, 2]);
+  assert.match(col.body, /^B: 9 · 1 · 2/);
+  const row = guideFeedback("row", 2, [8, 1, 6]);
+  assert.match(row.body, /^Z: 8 · 1 · 6/);
+  assert.equal(row.gold, 3);
+});
+
+test("demo elimination matches truth-based marks", () => {
+  const values: [number, number, number] = [5, 4, 8];
+  const truth = lineFromGrid(GUIDE_SECRET, "row", 0);
+  assert.deepEqual(demoElimination("row", 0, values), marksFromTruth("row", 0, values, truth));
+});
+
+test("a miss still crosses those digits from every cell of the line", () => {
+  const values: [number, number, number] = [1, 3, 6];
+  const coins = scoreLine(values, lineFromGrid(GUIDE_SECRET, "row", 0));
+  assert.deepEqual(coins, { gold: 0, silver: 0 });
+  const crosses = eliminationFromGuess("row", 0, values, coins.gold, coins.silver);
+  assert.equal(crosses.length, 9);
+  assert.ok(crosses.every((c) => c.row === 0 && [1, 3, 6].includes(c.digit)));
+});
+
+test("legacy v1 how-to flag is treated as already asked", () => {
+  const storage = memoryStorage({ [HOW_TO_LEGACY_KEY]: "1" });
+  assert.equal(shouldOfferHowTo(storage), false);
+  assert.equal(hasFinishedHowTo(storage), true);
+  assert.equal(storage.getItem(HOW_TO_STORAGE_KEY), "1");
+});
+
+test("first launch still offers how to play until yes/no or finish", () => {
+  const storage = memoryStorage();
+  assert.equal(shouldOfferHowTo(storage), true);
+  markHowToFinished(storage);
+  assert.equal(shouldOfferHowTo(storage), false);
+});
+
+test("How to play prompt stays off after skip and after a simulated reopen", () => {
+  const storage = memoryStorage();
+  assert.equal(shouldOfferHowTo(storage), true);
+  markHowToFinished(storage);
+  const reopened = memoryStorage({ [HOW_TO_STORAGE_KEY]: storage.getItem(HOW_TO_STORAGE_KEY)! });
+  assert.equal(shouldOfferHowTo(reopened), false);
+  assert.equal(hasFinishedHowTo(reopened), true);
+});
+
+test("intro video slot is a public mp4 path and placeholder lasts about 4s", () => {
+  assert.equal(INTRO_VIDEO_PATH, "/intro/botimon-intro.mp4");
+  assert.equal(INTRO_PLACEHOLDER_MS, 4000);
+  assert.equal(INTRO_FRAME_COLOR, "#000000");
+  assert.equal(INTRO_PLAYBACK_RATE, 0.65);
+  assert.equal(INTRO_HOLD_LAST_MS, 1400);
+  assert.equal(OPENING_BRAND_MS, 2400);
+  assert.equal(LAUNCH_FADE_MS, 600);
+});
+
+test("each How to play step highlights a target that lives on the matching tab", () => {
+  assert.equal(GUIDE_STEPS.length, 8);
+  const expected: Record<
+    (typeof GUIDE_STEPS)[number],
+    { tab: ReturnType<typeof guidePlayingTab>; target: string | null }
+  > = {
+    "setup-intro": { tab: null, target: "setup-grid" },
+    "setup-random": { tab: null, target: "setup-random" },
+    "setup-lock": { tab: null, target: "setup-lock" },
+    guess: { tab: "notes", target: "guess-panel" },
+    elim: { tab: "notes", target: "elim-digit" },
+    history: { tab: "history", target: "history-panel" },
+    solve: { tab: "notes", target: "guess-solve" },
+    done: { tab: "notes", target: null },
+  };
+  for (const step of GUIDE_STEPS) {
+    assert.equal(guidePlayingTab(step), expected[step].tab, step);
+    assert.equal(guideHoleTarget(step), expected[step].target, step);
+  }
+});
+
+test("guide hashes open How to play", () => {
+  assert.equal(readGuideHash("#howto"), "guide");
+  assert.equal(readGuideHash("#demo"), "guide");
+  assert.equal(readGuideHash("#room"), null);
+});
+
+test("elim advances only after the highlighted digit is crossed", () => {
+  const empty = Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => false)),
+  );
+  const target = { row: 0, col: 0, digit: 5 };
+  assert.equal(shouldAdvanceElimTap("elim", target, empty), false);
+  assert.equal(elimTapShouldBlockToggle("elim", target, empty), false);
+  assert.equal(shouldAdvanceElimTap("elim", null, empty), false);
+  const marked = empty.map((row) => row.map((cell) => [...cell]));
+  marked[0][0][4] = true;
+  assert.equal(shouldAdvanceElimTap("elim", target, marked), true);
+  assert.equal(shouldAdvanceElimTap("history", target, marked), false);
+  assert.equal(shouldAdvanceElimTap("guess", target, marked), false);
+  const colTarget = { row: 1, col: 1, digit: 8 };
+  assert.equal(shouldAdvanceElimTap("elim", colTarget, marked), false);
+  marked[1][1][7] = true;
+  assert.equal(shouldAdvanceElimTap("elim", colTarget, marked), true);
+});
+
+test("already-crossed elim digit stays crossed and a tap may advance", () => {
+  const empty = Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => false)),
+  );
+  const target = { row: 0, col: 0, digit: 5 };
+  assert.equal(elimTapShouldBlockToggle("elim", target, empty), false);
+  const marked = empty.map((row) => row.map((cell) => cell.map((v) => v)));
+  marked[0][0][4] = true;
+  assert.equal(elimTapShouldBlockToggle("elim", target, marked), true);
+  assert.equal(shouldAdvanceElimTap("elim", target, marked), true);
+  assert.equal(elimTapShouldBlockToggle("history", target, marked), false);
+});
+
+test("note ids still match AX-style cells", () => {
+  assert.equal(noteGuideId(0, 0, 5), "note-XA-5");
+  assert.equal(cellName(0, 0), "AX");
+  const advice = eliminationAdvice("row", 0, [5, 4, 8], 0, 1);
+  assert.match(advice.body, /X: 5 · 4 · 8/);
+});

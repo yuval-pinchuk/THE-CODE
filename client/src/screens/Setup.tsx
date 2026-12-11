@@ -119,11 +119,13 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
       </p>
       {error ? <div className="error">{error}</div> : null}
       {state.paused ? <div className="banner warn">{state.message}</div> : null}
+      <div data-guide="setup-grid">
       <LabeledGrid
         values={grid}
         selected={selected}
         onCellClick={(r, c) => clearCell(r, c)}
       />
+      </div>
       <DigitTray used={used} onPick={place} disabled={busy || state.paused} />
       <div style={{ height: "0.85rem" }} />
       <button
@@ -131,6 +133,7 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
         className="btn btn-ghost"
         style={{ width: "100%", padding: "0.95rem 1.2rem" }}
         disabled={busy || state.paused}
+        data-guide="setup-random"
         onClick={generateRandom}
       >
         Generate random code
@@ -140,6 +143,7 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
         type="button"
         className="btn btn-primary"
         disabled={!complete || busy || state.paused}
+        data-guide="setup-lock"
         onClick={() => onSubmit(grid as Grid)}
       >
         Lock code

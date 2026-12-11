@@ -580,6 +580,7 @@ export default function DeductionMatrix({
                         key={i}
                         type="button"
                         className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
+                        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           e.currentTarget.setPointerCapture(e.pointerId);

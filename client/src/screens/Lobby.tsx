@@ -25,6 +25,7 @@ type Props = {
   onFindMatch: (name: string, players: PlayerChoice, timeChoice: TimeChoice) => void;
   onStartVsRound: (difficulty: Difficulty, turnSeconds: number) => void;
   onSetTurnLimit: (turnSeconds: number) => void;
+  onHowToPlay: () => void;
 };
 
 export default function Lobby({
@@ -42,6 +43,7 @@ export default function Lobby({
   onFindMatch,
   onStartVsRound,
   onSetTurnLimit,
+  onHowToPlay,
 }: Props) {
   const [name, setName] = useState(() => localStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
@@ -222,6 +224,10 @@ export default function Lobby({
               onClick={() => setFindOpen(true)}
             >
               Join random game
+            </button>
+            <div style={{ height: "0.65rem" }} />
+            <button type="button" className="btn btn-ghost" style={{ width: "100%" }} onClick={onHowToPlay}>
+              How to play
             </button>
           </>
         ) : null}

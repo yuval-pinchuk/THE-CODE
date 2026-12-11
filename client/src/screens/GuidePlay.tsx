@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, PublicRoomState } from "@shared/types";
 import { lineLabel } from "@shared/types";
 import {
@@ -13,6 +13,7 @@ import {
   eliminationAdvice,
   guidePlayingTab,
   noteGuideId,
+  elimTapShouldBlockToggle,
   shouldAdvanceElimTap,
   type GuideStep,
 } from "../howToPlay";
@@ -93,6 +94,7 @@ export default function GuidePlay({ onFinish }: Props) {
   const [state, setState] = useState<PublicRoomState>(() => baseState(roundId, "setup"));
   const [hint, setHint] = useState<string | null>(null);
   const [targetMissing, setTargetMissing] = useState(false);
+  const crossedRef = useRef<boolean[][][]>([]);
 
   const index = STEPS.indexOf(step);
 
@@ -173,9 +175,35 @@ export default function GuidePlay({ onFinish }: Props) {
   }, [step]);
 
   function handleCrossed(crossed: boolean[][][]) {
+    crossedRef.current = crossed;
     if (!shouldAdvanceElimTap(step, firstCross, crossed)) return;
     window.setTimeout(() => go("history"), 0);
   }
+
+  useEffect(() => {
+    if (step !== "elim-tap" || !firstCross) return;
+    const sel = `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`;
+    const onCapture = (e: Event) => {
+      if (!elimTapShouldBlockToggle("elim-tap", firstCross, crossedRef.current)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      go("history");
+    };
+    let attached: Element | null = null;
+    function attach() {
+      const el = document.querySelector(sel);
+      if (!(el instanceof HTMLElement) || attached === el) return;
+      attached?.removeEventListener("click", onCapture, true);
+      attached = el;
+      el.addEventListener("click", onCapture, true);
+    }
+    attach();
+    const t = window.setInterval(attach, 150);
+    return () => {
+      window.clearInterval(t);
+      attached?.removeEventListener("click", onCapture, true);
+    };
+  }, [step, firstCross]);
 
   const elimTarget = firstCross
     ? noteGuideId(firstCross.row, firstCross.col, firstCross.digit)

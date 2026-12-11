@@ -26,6 +26,7 @@ import {
   markHowToFinished,
   noteGuideId,
   readGuideHash,
+  elimTapShouldBlockToggle,
   shouldAdvanceElimTap,
   scoreLine,
   shouldOfferHowTo,
@@ -233,6 +234,7 @@ test("elim-tap advances only after the highlighted digit is crossed", () => {
   );
   const target = { row: 0, col: 0, digit: 5 };
   assert.equal(shouldAdvanceElimTap("elim-tap", target, empty), false);
+  assert.equal(elimTapShouldBlockToggle("elim-tap", target, empty), false);
   assert.equal(shouldAdvanceElimTap("elim-tap", null, empty), false);
   const marked = empty.map((row) => row.map((cell) => [...cell]));
   marked[0][0][4] = true;
@@ -243,4 +245,17 @@ test("elim-tap advances only after the highlighted digit is crossed", () => {
   assert.equal(shouldAdvanceElimTap("elim-tap", colTarget, marked), false);
   marked[1][1][7] = true;
   assert.equal(shouldAdvanceElimTap("elim-tap", colTarget, marked), true);
+});
+
+test("already-crossed elim-tap digit stays crossed and a tap may advance", () => {
+  const empty = Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => false)),
+  );
+  const target = { row: 0, col: 0, digit: 5 };
+  assert.equal(elimTapShouldBlockToggle("elim-tap", target, empty), false);
+  const marked = empty.map((row) => row.map((cell) => cell.map((v) => v)));
+  marked[0][0][4] = true;
+  assert.equal(elimTapShouldBlockToggle("elim-tap", target, marked), true);
+  assert.equal(shouldAdvanceElimTap("elim-tap", target, marked), true);
+  assert.equal(elimTapShouldBlockToggle("elim", target, marked), false);
 });

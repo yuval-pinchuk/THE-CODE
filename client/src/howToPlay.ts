@@ -71,6 +71,15 @@ export function shouldAdvanceElimTap(
   return crossed[target.row]?.[target.col]?.[target.digit - 1] === true;
 }
 
+/** If the target is already out, the tap must not toggle it off. */
+export function elimTapShouldBlockToggle(
+  step: GuideStep,
+  target: { row: number; col: number; digit: number } | null | undefined,
+  crossed: boolean[][][],
+): boolean {
+  return shouldAdvanceElimTap(step, target, crossed);
+}
+
 /** Which Game tab must be open for this step’s highlight target to exist. */
 export function guidePlayingTab(step: GuideStep): GuidePlayTab | null {
   switch (step) {

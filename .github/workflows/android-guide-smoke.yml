@@ -28,6 +28,7 @@ jobs:
       VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
       ANDROID_VERSION_CODE: "1"
       ANDROID_VERSION_NAME: "1.0.0"
+      ANDROID_GUIDE_SMOKE: "1"
       SMOKE_OUT: ${{ github.workspace }}/qa-smoke-out
     steps:
       - uses: actions/checkout@v4
@@ -85,20 +86,7 @@ jobs:
           ram-size: 2048M
           cores: 2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            mkdir -p "$SMOKE_OUT/screenshots"
-            adb install -r -d android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm clear com.yuvalpinchuk.ninelock || true
-            set +e
-            node qa/android-smoke/drive.cjs first
-            first_status=$?
-            node qa/android-smoke/drive.cjs relaunch
-            relaunch_status=$?
-            set -e
-            adb logcat -d > "$SMOKE_OUT/logcat.txt" || true
-            if [ "$first_status" -ne 0 ]; then exit "$first_status"; fi
-            exit "$relaunch_status"
+          script: bash qa/android-smoke/run.sh
       - name: Write step summary
         if: always()
         run: |
@@ -110,7 +98,8 @@ jobs:
               found=1
               echo "#### $(basename "$f")"
               node -e '
-                const r = require(process.argv[1]);
+                const fs = require("fs");
+                const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
                 const titles = (r.steps || []).filter((s) => s.c).map((s) => `${s.c.k} — ${s.c.t}${s.stuck ? " STUCK" : ""}`);
                 console.log(titles.join("\n") || "(no coach steps)");
                 if (r.prompt) console.log("prompt: " + JSON.stringify(r.prompt));

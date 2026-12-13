@@ -45,10 +45,13 @@ function adb(args, { allowFail = false, timeout = 120000 } = {}) {
       encoding: "utf8",
       timeout,
       maxBuffer: 20 * 1024 * 1024,
-    });
+    }).replace(/\r/g, "");
   } catch (error) {
-    if (allowFail) return `${error.stdout || ""}${error.stderr || ""}`;
-    throw error;
+    const text = `${error.stdout || ""}${error.stderr || ""}`.replace(/\r/g, "");
+    if (allowFail) return text;
+    const wrapped = new Error(text.trim() || error.message);
+    wrapped.cause = error;
+    throw wrapped;
   }
 }
 
@@ -80,37 +83,66 @@ function stepOf(kicker) {
   return { n: Number(match[1]), total: Number(match[2]) };
 }
 
+async function pageFromBrowser(browser) {
+  const pages = await browser.pages();
+  const found = pages.find((item) => item.url().includes("localhost")) || pages[0];
+  if (found) return found;
+  const target = browser.targets().find((item) => item.type() === "page");
+  if (!target) return null;
+  return target.page();
+}
+
 async function connect() {
+  let last = "devtools socket not ready";
   for (let i = 0; i < 40; i++) {
     try {
-      let socket = adbShell(
-        "cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*' | head -1",
-        { allowFail: true },
-      ).trim();
-      if (!socket) {
-        const pid = adbShell(`pidof ${PKG}`, { allowFail: true }).trim().split(/\s+/)[0];
-        if (pid) socket = `webview_devtools_remote_${pid}`;
+      const pid = adbShell(`pidof ${PKG}`, { allowFail: true }).trim().split(/\s+/)[0];
+      if (!pid) throw new Error("app process is not running");
+      const socket = `webview_devtools_remote_${pid}`;
+      adb(["forward", "--remove", "tcp:9222"], { allowFail: true });
+      adb(["forward", "tcp:9222", `localabstract:${socket}`]);
+      const listRes = await fetch("http://127.0.0.1:9222/json/list");
+      if (!listRes.ok) throw new Error(`devtools list HTTP ${listRes.status}`);
+      const list = await listRes.json();
+      const pageInfo = list.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
+      if (!pageInfo) throw new Error(`no page target in ${JSON.stringify(list).slice(0, 300)}`);
+      let browser;
+      const version = await fetch("http://127.0.0.1:9222/json/version")
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null);
+      if (version && version.webSocketDebuggerUrl) {
+        try {
+          browser = await puppeteer.connect({
+            browserWSEndpoint: version.webSocketDebuggerUrl,
+            defaultViewport: null,
+            protocolTimeout: 120000,
+          });
+        } catch (error) {
+          last = error instanceof Error ? error.message : String(error);
+        }
       }
-      if (socket) {
-        adb(["forward", "--remove", "tcp:9222"], { allowFail: true });
-        adb(["forward", "tcp:9222", `localabstract:${socket}`]);
-        const browser = await puppeteer.connect({
-          browserURL: "http://127.0.0.1:9222",
+      if (!browser) {
+        browser = await puppeteer.connect({
+          browserWSEndpoint: pageInfo.webSocketDebuggerUrl,
           defaultViewport: null,
           protocolTimeout: 120000,
         });
-        const pages = await browser.pages();
-        const page =
-          pages.find((item) => item.url().includes("localhost")) || pages[0];
-        if (page) return { b: browser, p: page };
-        await browser.disconnect();
       }
-    } catch {
-      /* WebView socket is not up yet */
+      const page = await pageFromBrowser(browser);
+      if (!page) {
+        await browser.disconnect().catch(() => {});
+        throw new Error("connected but no page");
+      }
+      console.log("WEBVIEW", pageInfo.url || page.url());
+      return { b: browser, p: page };
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+      if (i === 0 || i % 8 === 0) console.log("connect", last);
     }
-    await sleep(5000);
+    await sleep(3000);
   }
-  throw new Error("no webview");
+  const procs = adbShell("ps -A | grep -i ninelock || true", { allowFail: true }).trim();
+  throw new Error(`no webview: ${last}${procs ? `; proc ${procs.slice(0, 180)}` : ""}`);
 }
 
 const coach = (page) =>

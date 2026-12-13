@@ -23,8 +23,24 @@ export const INTRO_FRAME_COLOR = "#000000";
 export const INTRO_PLACEHOLDER_MS = 4000;
 /** Slow the 4s clip without re-encoding (~6.2s of motion). */
 export const INTRO_PLAYBACK_RATE = 0.65;
+/** Approved clip length. botimon-intro.mp4 is 4.0s; do not retune from the file. */
+export const INTRO_SOURCE_MS = 4000;
 /** Hold the last frame before cross-fading to the opening mark. */
 export const INTRO_HOLD_LAST_MS = 1400;
+/**
+ * Slack after slowed playback and the last-frame hold.
+ * Healthy path leaves the clip around 7s (4.0s / 0.65, then
+ * INTRO_HOLD_LAST_MS - LAUNCH_FADE_MS). This keeps the watchdog under 10s.
+ */
+export const INTRO_STALL_MARGIN_MS = 2000;
+/**
+ * Leave the intro if `ended`, `error`, or canplay never arrives.
+ * Budget is source / playbackRate + last-frame hold + margin (~9.6s).
+ * The launch timer restarts once playback starts, so a slow fetch still
+ * gets a full window; a hung request is capped by the same budget.
+ */
+export const INTRO_STALL_MS =
+  Math.ceil(INTRO_SOURCE_MS / INTRO_PLAYBACK_RATE) + INTRO_HOLD_LAST_MS + INTRO_STALL_MARGIN_MS;
 /** Nine Lock mark after the clip (not including cross-fades). */
 export const OPENING_BRAND_MS = 2400;
 export const LAUNCH_FADE_MS = 600;
@@ -118,12 +134,26 @@ export function guideHoleTarget(step: GuideStep): string | null {
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function hasFinishedHowTo(storage: StorageLike): boolean {
-  if (storage.getItem(HOW_TO_STORAGE_KEY) === "1") return true;
-  if (storage.getItem(HOW_TO_LEGACY_KEY) === "1") {
-    storage.setItem(HOW_TO_STORAGE_KEY, "1");
-    return true;
+  let seen: string | null;
+  try {
+    seen = storage.getItem(HOW_TO_STORAGE_KEY);
+  } catch {
+    return false;
   }
-  return false;
+  if (seen === "1") return true;
+  let legacy: string | null;
+  try {
+    legacy = storage.getItem(HOW_TO_LEGACY_KEY);
+  } catch {
+    return false;
+  }
+  if (legacy !== "1") return false;
+  try {
+    storage.setItem(HOW_TO_STORAGE_KEY, "1");
+  } catch {
+    /* private mode / quota: the legacy flag still counts as finished */
+  }
+  return true;
 }
 
 export function shouldOfferHowTo(storage: StorageLike): boolean {
@@ -131,11 +161,19 @@ export function shouldOfferHowTo(storage: StorageLike): boolean {
 }
 
 export function markHowToFinished(storage: StorageLike): void {
-  storage.setItem(HOW_TO_STORAGE_KEY, "1");
+  try {
+    storage.setItem(HOW_TO_STORAGE_KEY, "1");
+  } catch {
+    /* private mode / quota */
+  }
 }
 
 export function clearHowToFinished(storage: StorageLike): void {
-  storage.removeItem(HOW_TO_STORAGE_KEY);
+  try {
+    storage.removeItem(HOW_TO_STORAGE_KEY);
+  } catch {
+    /* private mode / quota */
+  }
 }
 
 export function readGuideHash(hash: string): "guide" | null {

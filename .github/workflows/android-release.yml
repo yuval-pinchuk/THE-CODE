@@ -221,7 +221,19 @@ jobs:
           npm run build:server
           npm run mobile:sync:android
           grep -q '10.0.2.2' dist/client-mobile/assets/*.js
-          cd android && ./gradlew --no-daemon :app:assembleDebug
+          cd android
+          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle assembleDebug failed"
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting before retry."
+            sleep $((attempt * 30))
+          done
       - name: Smoke on ${{ matrix.label }}
         # The stock API 24 image must show the WebView update screen.
         # API 35 is the full-smoke run that must pass. The Play image is the

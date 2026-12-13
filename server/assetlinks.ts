@@ -36,3 +36,9 @@ export function assetLinksJson(extraEnv?: string) {
     },
   ];
 }
+
+/** True for Digital Asset Links and any other `/.well-known` URL. */
+export function isWellKnownPath(urlPath: string): boolean {
+  const pathOnly = urlPath.split("?")[0].replace(/\/+$/, "") || "/";
+  return pathOnly === "/.well-known" || pathOnly.startsWith("/.well-known/");
+}

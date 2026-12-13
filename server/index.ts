@@ -38,7 +38,7 @@ import {
   updateLockedBoard,
   broadcastStates,
 } from "./rooms.js";
-import { assetLinksJson } from "./assetlinks.js";
+import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
 import {
   dropRoomSubscriptions,
   getVapidPublicKey,
@@ -528,7 +528,13 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
 
 if (existsSync(clientIndex)) {
   app.use(express.static(clientDist));
-  app.get("*", (_req, res) => {
+  app.get("*", (req, res) => {
+    // The assetlinks route above is the real response. This guard is what
+    // stops the SPA shell from answering any other /.well-known URL with HTML.
+    if (isWellKnownPath(req.path)) {
+      res.status(404).type("application/json").json({ error: "Not found" });
+      return;
+    }
     res.sendFile(clientIndex);
   });
 }

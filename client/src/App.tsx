@@ -98,6 +98,7 @@ export default function App() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsResync, setNeedsResync] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
   const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
@@ -186,6 +187,7 @@ export default function App() {
       }
       if (!savedRoom || !savedName || !savedToken) {
         setReconnecting(false);
+        setNeedsResync(false);
         return;
       }
 
@@ -203,6 +205,7 @@ export default function App() {
         if (!res.ok) {
           if (res.errorCode === "SESSION_REPLACED") {
             // This socket already lost the seat. One fresh connection can claim it.
+            if (hasStateRef.current) setNeedsResync(true);
             if (document.visibilityState !== "hidden" && !reclaiming) {
               reclaiming = true;
               forceReconnect();
@@ -215,11 +218,13 @@ export default function App() {
             localStorage.removeItem(SESSION_KEY);
             setState(null);
             setReconnecting(false);
+            setNeedsResync(false);
             setReconnectError(null);
             setError(`Couldn’t rejoin room ${savedRoom}: ${res.error}`);
           } else {
-            // Timeouts / offline: keep trying (see the retry loop below).
+            // Timeouts / offline: keep trying, including when a stale room is on screen.
             setReconnectError(res.error);
+            if (hasStateRef.current) setNeedsResync(true);
           }
           return;
         }
@@ -230,6 +235,7 @@ export default function App() {
         setRoomInUrl(savedRoom);
         if (res.state) setState(res.state);
         setReconnecting(false);
+        setNeedsResync(false);
         setReconnectError(null);
         reclaiming = false;
         void syncAlerts();
@@ -252,8 +258,10 @@ export default function App() {
       const alive = await pingServer(2000);
       if (pageHidden() || leavingRef.current) return;
       if (!alive) {
+        // State can still be on screen from before the socket died. Mark a
+        // resync so the retry loop below does not wait for an empty room.
+        if (hasSavedSession()) setNeedsResync(true);
         forceReconnect();
-        return;
       }
       await rejoinFromStorage();
     }
@@ -290,8 +298,8 @@ export default function App() {
         const alive = await pingServer(2000);
         if (document.visibilityState === "hidden" || leavingRef.current) return;
         if (!alive) {
+          setNeedsResync(true);
           forceReconnect();
-          return;
         }
         // A live socket can still be stale after the WebView was frozen. Pull the room again.
         await rejoinFromStorage();
@@ -337,19 +345,22 @@ export default function App() {
   }, [state]);
 
   // While reconnecting, keep retrying so a missed connect event can't strand the player.
+  // needsResync covers a room that is still on screen after the socket died:
+  // that used to return early (`if (state)`) and never rejoin.
   useEffect(() => {
-    if (state || !reconnecting) return;
+    if (!reconnecting && !needsResync) return;
     const t = window.setInterval(() => {
       ensureConnected();
       void rejoinRef.current?.();
     }, 3000);
     return () => window.clearInterval(t);
-  }, [state, reconnecting]);
+  }, [reconnecting, needsResync]);
 
   function cancelReconnect() {
     localStorage.removeItem(ROOM_KEY);
     localStorage.removeItem(SESSION_KEY);
     setReconnecting(false);
+    setNeedsResync(false);
     setReconnectError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);

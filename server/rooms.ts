@@ -105,6 +105,11 @@ interface TargetRef {
 export interface Room {
   code: string;
   managerId: string;
+  /**
+   * Manager whose socket dropped. They get the room back if they reconnect
+   * before grace removes them. A stand-in can run the room until then.
+   */
+  awayManagerId: string | null;
   players: Player[];
   phase: Phase;
   roundId: string | null;
@@ -339,6 +344,23 @@ function promoteManager(room: Room): void {
   if (!connected.some((p) => p.id === room.managerId)) {
     room.managerId = connected[0].id;
   }
+}
+
+function noteManagerAway(room: Room, playerId: string): void {
+  if (room.managerId !== playerId) return;
+  // Keep the original host's claim if a stand-in drops too.
+  if (room.awayManagerId && room.awayManagerId !== playerId) return;
+  room.awayManagerId = playerId;
+}
+
+function restoreManager(room: Room, playerId: string): void {
+  if (room.awayManagerId !== playerId) return;
+  room.managerId = playerId;
+  room.awayManagerId = null;
+}
+
+function clearAwayManager(room: Room, playerId: string): void {
+  if (room.awayManagerId === playerId) room.awayManagerId = null;
 }
 
 function isPaused(room: Room): boolean {
@@ -589,6 +611,7 @@ export function joinRoom(
       return { ok: false, error: "Leave your current seat before rejoining another." };
     }
     const previousSocketId = claimSocket(player, socketId);
+    restoreManager(room, player.id);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
       previousSocketId, room, state: toPublicState(room, player.id) };
@@ -608,6 +631,7 @@ export function joinRoom(
     room = {
       code: roomCode,
       managerId: playerId,
+      awayManagerId: null,
       players: [player],
       phase: "lobby",
       roundId: null,
@@ -644,6 +668,9 @@ export function joinRoom(
     };
   }
 
+  // Joining mid-game stays closed. A spectator seat would have to skip codes,
+  // the turn order, and restart votes. The roster shows who is waiting,
+  // spectating, or playing among people already in the room.
   if (room.phase !== "lobby") {
     return { ok: false, error: "Game already in progress." };
   }
@@ -797,6 +824,7 @@ export function findMatch(
   const room: Room = {
     code,
     managerId: playerId,
+    awayManagerId: null,
     players: [player],
     phase: "lobby",
     roundId: null,
@@ -930,6 +958,7 @@ export function startVsComputer(
   const room: Room = {
     code,
     managerId: humanId,
+    awayManagerId: null,
     players: [human, bot],
     phase: "lobby",
     roundId: null,
@@ -1217,6 +1246,9 @@ function noteDisconnect(
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
   onRoomDeleted: (code: string) => void,
 ): void {
+  // Hand the room to someone who is still here, but remember this manager
+  // so a return inside the grace period gives the room back (H3).
+  noteManagerAway(room, player.id);
   player.connected = false;
   player.socketId = null;
 
@@ -1236,6 +1268,7 @@ function noteDisconnect(
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
     captureOrphanTarget(current, still);
+    clearAwayManager(current, removedId);
     current.players = current.players.filter((p) => p.id !== removedId);
 
     if (current.players.length === 0) {
@@ -1299,6 +1332,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   const phaseBefore = room.phase;
   const leavingName = player.name;
   captureOrphanTarget(room, player);
+  clearAwayManager(room, playerId);
   room.players = room.players.filter((p) => p.id !== playerId);
 
   if (room.players.length === 0) {

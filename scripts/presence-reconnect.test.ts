@@ -109,6 +109,65 @@ describe("presence, reconnect, and leave notices", { concurrency: false }, () =>
     assert.equal(started.ok, true);
   });
 
+  test("host is handed off while away and restored when they reconnect (H3)", () => {
+    const dana = joinRoom("4310", "Dana", "sock-dana");
+    const eve = joinRoom("4310", "Eve", "sock-eve");
+    assert.equal(dana.ok && eve.ok, true);
+    if (!dana.ok || !eve.ok) return;
+    assert.equal(getRoom("4310")?.managerId, dana.playerId);
+
+    handleDisconnect("sock-dana", () => {}, () => {});
+    assert.equal(seat("4310", "Dana").connected, false);
+    assert.equal(getRoom("4310")?.managerId, eve.playerId);
+    assert.equal(getRoom("4310")?.awayManagerId, dana.playerId);
+    assert.equal(startGame("4310", eve.playerId).ok, false);
+
+    const back = joinRoom("4310", "Dana", "sock-dana-2", dana.sessionToken);
+    assert.equal(back.ok, true);
+    assert.equal(seat("4310", "Dana").connected, true);
+    assert.equal(seat("4310", "Dana").socketId, "sock-dana-2");
+    assert.equal(getRoom("4310")?.managerId, dana.playerId);
+    assert.equal(getRoom("4310")?.awayManagerId, null);
+
+    handleDisconnect("sock-dana", () => {}, () => {});
+    assert.equal(getRoom("4310")?.managerId, dana.playerId);
+    assert.equal(seat("4310", "Dana").connected, true);
+    assert.equal(startGame("4310", dana.playerId).ok, true);
+  });
+
+  test("a stand-in disconnect does not erase the original host's claim", () => {
+    const dana = joinRoom("4312", "Dana", "sock-d");
+    const eve = joinRoom("4312", "Eve", "sock-e");
+    const noa = joinRoom("4312", "Noa", "sock-n");
+    assert.equal(dana.ok && eve.ok && noa.ok, true);
+    if (!dana.ok) return;
+    handleDisconnect("sock-d", () => {}, () => {});
+    assert.equal(getRoom("4312")?.managerId, eve.playerId);
+    handleDisconnect("sock-e", () => {}, () => {});
+    assert.equal(getRoom("4312")?.awayManagerId, dana.playerId);
+    assert.equal(getRoom("4312")?.managerId, noa.playerId);
+    const back = joinRoom("4312", "Dana", "sock-d2", dana.sessionToken);
+    assert.equal(back.ok, true);
+    assert.equal(getRoom("4312")?.managerId, dana.playerId);
+    assert.equal(getRoom("4312")?.awayManagerId, null);
+  });
+
+  test("a host who never returns is removed when grace ends and does not stay manager", async () => {
+    setReconnectGraceForTests(30);
+    const dana = joinRoom("4311", "Dana", "sock-dana");
+    const eve = joinRoom("4311", "Eve", "sock-eve");
+    assert.equal(dana.ok && eve.ok, true);
+    if (!dana.ok || !eve.ok) return;
+    handleDisconnect("sock-dana", () => {}, () => {});
+    assert.equal(getRoom("4311")?.managerId, eve.playerId);
+    await delay(80);
+    const room = getRoom("4311");
+    assert.ok(room);
+    assert.equal(room.players.some((p) => p.id === dana.playerId), false);
+    assert.equal(room.managerId, eve.playerId);
+    assert.equal(room.awayManagerId, null);
+  });
+
   test("a heartbeat marks the current socket present and ignores a retired one", () => {
     const dana = joinRoom("4303", "Dana", "sock-a");
     assert.equal(dana.ok, true);

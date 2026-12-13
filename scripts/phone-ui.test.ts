@@ -12,6 +12,7 @@ import ConfirmDialog from "../client/src/components/ConfirmDialog.tsx";
 import {
   UPLOAD_KEY_SHA256,
   assetLinksJson,
+  isWellKnownPath,
 } from "../server/assetlinks.ts";
 
 const repoRoot = path.join(import.meta.dirname, "..");
@@ -51,6 +52,30 @@ test("assetlinks keeps the upload key and appends a Play signing fingerprint", (
   assert.equal(doc[0].target.package_name, "com.yuvalpinchuk.ninelock");
   assert.deepEqual(doc[0].relation, ["delegate_permission/common.handle_all_urls"]);
   assert.deepEqual(prints, [UPLOAD_KEY_SHA256, play]);
+});
+
+test("assetlinks is served before the SPA fallback, which never returns HTML for /.well-known", () => {
+  const server = readFileSync(path.join(repoRoot, "server/index.ts"), "utf8");
+  const asset = server.indexOf('app.get("/.well-known/assetlinks.json"');
+  const fallback = server.indexOf('app.get("*");');
+  // The registration uses a function, so search the call that follows static.
+  const star = server.indexOf('app.get("*",');
+  assert.ok(asset > 0);
+  assert.ok(star > asset);
+  assert.equal(fallback, -1);
+  assert.match(server, /isWellKnownPath\(req\.path\)/);
+  assert.match(server, /application\/json/);
+  assert.equal(isWellKnownPath("/.well-known/assetlinks.json"), true);
+  assert.equal(isWellKnownPath("/.well-known/assetlinks.json/"), true);
+  assert.equal(isWellKnownPath("/.well-known"), true);
+  assert.equal(isWellKnownPath("/?room=1234"), false);
+  const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
+  assert.doesNotMatch(app, /if \(state \|\| !reconnecting\) return/);
+  assert.match(app, /needsResync/);
+  assert.match(app, /appUrlOpen/);
+  const back = readFileSync(path.join(repoRoot, "client/src/useBackButton.ts"), "utf8");
+  assert.doesNotMatch(back, /window\.confirm\s*\(/);
+  assert.match(app, /askConfirm\("You're in an active game/);
 });
 
 test("android app links and system-bar insets are declared", () => {

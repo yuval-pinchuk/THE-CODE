@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import type { Difficulty } from "@shared/types";
+import { safeLocalStorage } from "../safeStorage";
 import TurnTimeControl from "../components/TurnTimeControl";
 
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
@@ -35,8 +36,9 @@ export default function VsSetup({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    localStorage.setItem("ofiny_name", name.trim());
-    onStart(name.trim(), difficulty, turnSeconds);
+    const trimmed = name.trim();
+    safeLocalStorage.setItem("ofiny_name", trimmed);
+    onStart(trimmed, difficulty, turnSeconds);
   }
 
   return (

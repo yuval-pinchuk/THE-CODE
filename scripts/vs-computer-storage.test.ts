@@ -1,0 +1,446 @@
+// Issue #51: VS Computer Start called localStorage.setItem before the match
+// request. A throwing setItem, or a localStorage object that itself throws,
+// left the screen on that form. getItem throwing at click time must not block
+// Start either. The home screen is loaded with working storage first; boot
+// crashes from a blocked localStorage are a separate path.
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { Window } from "happy-dom";
+import type { PublicRoomState } from "../shared/types.ts";
+import type { ReactElement } from "react";
+import type { Root } from "react-dom/client";
+
+type ReactNs = typeof import("react");
+type ReactDomNs = typeof import("react-dom/client");
+
+let createElement: ReactNs["createElement"];
+let StrictMode: ReactNs["StrictMode"];
+let act: ReactNs["act"];
+let createRoot: ReactDomNs["createRoot"];
+
+const INTRO_SESSION_KEY = "ninelock_intro_shown";
+
+type StorageMode = "ok" | "access" | "get" | "set";
+
+type VsStart = {
+  name: string;
+  difficulty: string;
+  turnSeconds: number;
+};
+
+const domGlobals = [
+  "document",
+  "navigator",
+  "HTMLElement",
+  "HTMLButtonElement",
+  "HTMLInputElement",
+  "HTMLFormElement",
+  "HTMLVideoElement",
+  "SVGElement",
+  "Element",
+  "Node",
+  "Text",
+  "Comment",
+  "DocumentFragment",
+  "MutationObserver",
+  "Event",
+  "CustomEvent",
+  "MouseEvent",
+  "KeyboardEvent",
+  "InputEvent",
+  "FocusEvent",
+  "PointerEvent",
+  "DOMParser",
+  "Range",
+  "Image",
+  "DOMRect",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "matchMedia",
+  "performance",
+  "ResizeObserver",
+  "sessionStorage",
+] as const;
+
+let dom: Window;
+let App: (props: Record<string, never>) => unknown;
+let scratch: string;
+const priorGlobals = new Map<string, PropertyDescriptor | undefined>();
+
+function installLocalStorage(mode: StorageMode, seed: Record<string, string> = {}) {
+  const memory = new Map(Object.entries(seed));
+  const area: Storage = {
+    get length() {
+      return memory.size;
+    },
+    clear() {
+      memory.clear();
+    },
+    getItem(key: string) {
+      if (mode === "get") throw new DOMException("getItem blocked", "SecurityError");
+      return memory.has(key) ? memory.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      if (mode === "set") throw new DOMException("setItem quota", "QuotaExceededError");
+      memory.set(key, String(value));
+    },
+    removeItem(key: string) {
+      memory.delete(key);
+    },
+    key(index: number) {
+      return [...memory.keys()][index] ?? null;
+    },
+  };
+  const getter = () => {
+    if (mode === "access") {
+      throw new DOMException(
+        "Failed to read the 'localStorage' property from 'Window'",
+        "SecurityError",
+      );
+    }
+    return area;
+  };
+  Object.defineProperty(dom, "localStorage", { configurable: true, get: getter });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get: getter });
+}
+
+function rootText() {
+  return document.getElementById("root")?.textContent ?? "";
+}
+
+async function mountApp() {
+  const host = document.createElement("div");
+  host.id = "root";
+  document.body.appendChild(host);
+  const seen: unknown[] = [];
+  let root: Root;
+  await act(async () => {
+    root = createRoot(host, {
+      onUncaughtError(error) {
+        seen.push(error);
+      },
+      onCaughtError(error) {
+        seen.push(error);
+      },
+    });
+    root.render(createElement(StrictMode, null, createElement(App, null)) as ReactElement);
+  });
+  return {
+    seen,
+    unmount: async () => {
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
+    },
+  };
+}
+
+async function waitFor(pred: () => boolean, label: string) {
+  const start = Date.now();
+  while (Date.now() - start < 5000) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    if (pred()) return;
+  }
+  throw new Error(`timed out waiting for ${label}\n---\n${rootText().slice(0, 600)}`);
+}
+
+function button(label: string): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll("button")].find(
+    (el) => el.textContent?.trim() === label,
+  ) as HTMLButtonElement | undefined;
+}
+
+async function click(label: string) {
+  await waitFor(() => {
+    const el = button(label);
+    return Boolean(el && !el.disabled);
+  }, `button ${label}`);
+  const el = button(label);
+  assert.ok(el, label);
+  await act(async () => {
+    el.click();
+  });
+}
+
+async function typeName(value: string) {
+  const input = document.getElementById("vs-name");
+  assert.ok(input instanceof HTMLInputElement, "vs name field");
+  let proto: object | null = input;
+  let setter: ((this: HTMLInputElement, next: string) => void) | undefined;
+  while (proto) {
+    const found = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (found) {
+      setter = found;
+      break;
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  assert.ok(setter, "input value setter");
+  const tracked = input as HTMLInputElement & {
+    _valueTracker?: { setValue: (next: string) => void };
+  };
+  await act(async () => {
+    setter.call(input, value);
+    // The instance setter updates React's tracker in place, so assigning
+    // input.value looks unchanged. Write underneath it, mark the tracker
+    // stale, then fire the same input event a keystroke would.
+    tracked._valueTracker?.setValue("");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function startedState(name: string): PublicRoomState {
+  return {
+    code: "4242",
+    phase: "setup",
+    roundId: "round-1",
+    players: [
+      {
+        id: "human-1",
+        name,
+        connected: true,
+        hasCode: false,
+        hasSolved: false,
+        wantsRestart: false,
+        isManager: true,
+        isBot: false,
+      },
+      {
+        id: "bot-1",
+        name: "Computer",
+        connected: true,
+        hasCode: true,
+        hasSolved: false,
+        wantsRestart: false,
+        isManager: false,
+        isBot: true,
+      },
+    ],
+    turnPlayerId: null,
+    history: [],
+    assignments: [],
+    yourTargetId: "bot-1",
+    yourTargetName: "Computer",
+    yourSeat: "playing",
+    celebration: null,
+    unsolvedCount: 2,
+    yourGrid: null,
+    playerLockedBoards: {},
+    paused: false,
+    message: null,
+    vsComputer: true,
+    difficulty: "medium",
+    turnLimitSeconds: 0,
+    turnDeadline: null,
+    ghostTargets: [],
+    matchmade: false,
+    targetPlayers: null,
+  };
+}
+
+function vsCalls(): VsStart[] {
+  return (globalThis as { __vsComputerCalls?: VsStart[] }).__vsComputerCalls ?? [];
+}
+
+function installAck() {
+  const bag = globalThis as {
+    __vsComputerCalls?: VsStart[];
+    __vsComputerAck?: (payload: VsStart) => unknown;
+  };
+  bag.__vsComputerCalls = [];
+  bag.__vsComputerAck = (payload) => {
+    bag.__vsComputerCalls?.push(payload);
+    return {
+      ok: true,
+      playerId: "human-1",
+      sessionToken: "session-1",
+      state: startedState(payload.name),
+    };
+  };
+}
+
+describe("VS Computer start survives a throwing localStorage", { concurrency: 1 }, () => {
+  before(async () => {
+    scratch = await mkdtemp(path.join(tmpdir(), "vs-computer-storage-"));
+    dom = new Window({ url: "http://localhost:5173/", width: 390, height: 844 });
+    (globalThis as { window?: Window }).window = dom;
+    for (const key of domGlobals) {
+      const value = (dom as unknown as Record<string, unknown>)[key];
+      if (value === undefined) continue;
+      priorGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        configurable: true,
+        writable: true,
+        value: typeof value === "function" ? value.bind(dom) : value,
+      });
+    }
+    priorGlobals.set("localStorage", Object.getOwnPropertyDescriptor(globalThis, "localStorage"));
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    installLocalStorage("ok");
+
+    // react-dom decides which events it can hear (including input) when it
+    // first loads. That has to be after this document exists.
+    const react = await import("react");
+    const reactDom = await import("react-dom/client");
+    createElement = react.createElement;
+    StrictMode = react.StrictMode;
+    act = react.act;
+    createRoot = reactDom.createRoot;
+
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const mockFile = path.join(scratch, "socket-mock.mjs");
+    await writeFile(
+      mockFile,
+      `
+        export function io() {
+          const listeners = new Map();
+          const socket = {
+            connected: true,
+            io: {
+              reconnection() { return this; },
+              on() { return this; },
+              off() { return this; },
+            },
+            on(event, handler) {
+              const list = listeners.get(event) ?? [];
+              list.push(handler);
+              listeners.set(event, list);
+              return socket;
+            },
+            off(event, handler) {
+              const list = listeners.get(event) ?? [];
+              listeners.set(event, list.filter((fn) => fn !== handler));
+              return socket;
+            },
+            connect() { socket.connected = true; return socket; },
+            disconnect() { return socket; },
+            close() {},
+            timeout() {
+              return {
+                emit(event, a, b) {
+                  const payload = typeof a === "function" ? undefined : a;
+                  const cb = typeof a === "function" ? a : b;
+                  if (typeof cb !== "function") return socket;
+                  if (event === "game:vsComputer") cb(null, globalThis.__vsComputerAck(payload));
+                  else cb(null, { ok: true });
+                  return socket;
+                },
+              };
+            },
+          };
+          return socket;
+        }
+      `,
+    );
+
+    // Keep the bundle inside the repo so Node can resolve external packages
+    // (react, Capacitor) from node_modules. Removed in after(); gitignored.
+    const outfile = path.join(projectRoot, "scripts/.vs-computer-storage-entry.mjs");
+    await build({
+      stdin: {
+        contents: `export { default as App } from "./client/src/App.tsx";`,
+        resolveDir: projectRoot,
+        sourcefile: "vs-computer-storage-entry.tsx",
+        loader: "tsx",
+      },
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "es2022",
+      outfile,
+      jsx: "automatic",
+      alias: {
+        "@shared": path.join(projectRoot, "shared"),
+        "socket.io-client": mockFile,
+      },
+      external: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "@capacitor/core",
+        "@capacitor/app",
+        "@capacitor/haptics",
+        "@capacitor/clipboard",
+        "@capacitor/share",
+      ],
+      define: {
+        "import.meta.env.PROD": "false",
+        "import.meta.env.DEV": "true",
+        "import.meta.env.SSR": "false",
+        "import.meta.env.MODE": '"test"',
+        "import.meta.env.VITE_GAME_SERVER_URL": "undefined",
+        "import.meta.env.VITE_PUBLIC_GAME_URL": "undefined",
+      },
+      logLevel: "silent",
+    });
+    const mod = await import(pathToFileURL(outfile).href);
+    App = mod.App;
+  });
+
+  after(async () => {
+    await dom?.happyDOM?.close();
+    for (const [key, descriptor] of priorGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+    delete (globalThis as { window?: unknown }).window;
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    await rm(path.join(projectRoot, "scripts/.vs-computer-storage-entry.mjs"), { force: true });
+    if (scratch) await rm(scratch, { recursive: true, force: true });
+  });
+
+  for (const mode of ["set", "access", "get"] as const) {
+    test(`Start leaves VS Computer when localStorage ${mode} throws`, async () => {
+      installLocalStorage("ok");
+      installAck();
+      window.history.replaceState(null, "", "/");
+      sessionStorage.clear();
+      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      const rejections: unknown[] = [];
+      const onReject = (error: unknown) => {
+        rejections.push(error);
+      };
+      process.on("unhandledRejection", onReject);
+      const view = await mountApp();
+      try {
+        await waitFor(() => rootText().includes("Want to learn how to play?"), "learn prompt");
+        await click("No");
+        await waitFor(() => !rootText().includes("Want to learn how to play?"), "prompt closed");
+        await click("VS Computer");
+        await waitFor(() => Boolean(document.getElementById("vs-name")), "vs form");
+        await typeName("Ada");
+        installLocalStorage(mode);
+        if (mode === "get") {
+          assert.throws(() => localStorage.getItem("ofiny_name"), /getItem blocked/);
+        } else {
+          assert.throws(() => localStorage.setItem("ofiny_name", "Ada"), mode);
+        }
+
+        await click("Start");
+        await waitFor(() => rootText().includes("Create your code"), `setup after ${mode}`);
+
+        assert.equal(view.seen.length, 0, `${mode} ${view.seen.map(String).join(" | ")}`);
+        assert.equal(rejections.length, 0, `${mode} ${rejections.map(String).join(" | ")}`);
+        assert.equal(document.querySelector("h2")?.textContent, "Create your code");
+        assert.equal(vsCalls().length, 1, mode);
+        assert.equal(vsCalls()[0]?.name, "Ada");
+        assert.equal(vsCalls()[0]?.difficulty, "medium");
+        assert.equal(vsCalls()[0]?.turnSeconds, 0);
+        assert.doesNotMatch(rootText(), /Not connected/);
+      } finally {
+        process.off("unhandledRejection", onReject);
+        await view.unmount();
+      }
+    });
+  }
+});

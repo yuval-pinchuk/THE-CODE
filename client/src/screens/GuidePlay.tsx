@@ -144,9 +144,13 @@ export default function GuidePlay({ onFinish }: Props) {
   }
 
   function forward() {
+    // Missing highlight on the setup screen is still an escape hatch.
+    // After the code is locked the setup controls are gone, so Next
+    // moves to the next coach step instead of leaving the guide.
     if (
       targetMissing &&
       !holdAuto &&
+      state.phase === "setup" &&
       (step === "setup-random" || step === "setup-lock" || step === "guess")
     ) {
       skip();

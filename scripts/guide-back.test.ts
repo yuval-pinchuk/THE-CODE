@@ -274,6 +274,22 @@ test("Back walks the guide, including elim to guess to elim, without skipping or
     await clickLabel("Next");
     await waitFor(() => coachTitle() === "Guess a line", "forward to guess");
 
+    await clickLabel("Back");
+    await waitFor(() => coachTitle() === "Lock it in", "back once after lock");
+    await clickLabel("Back");
+    await waitFor(() => coachTitle() === "Fill the grid", "back twice after lock");
+    await clickLabel("Next");
+    await waitFor(() => coachTitle() === "Lock it in", "next after double back");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    });
+    assert.equal(coachTitle(), "Lock it in");
+    assert.equal(finished, 0);
+    await clickLabel("Next");
+    await waitFor(() => coachTitle() === "Guess a line", "next from lock stays in the guide");
+    assert.equal(finished, 0);
+    assert.ok(document.querySelector(".coach-card"));
+
     await clickSelector('[data-guide="line-X"]');
     for (const digit of ["1", "2", "3"]) {
       const tray = [...document.querySelectorAll('[data-guide="guess-panel"] .digit-chip')].find(

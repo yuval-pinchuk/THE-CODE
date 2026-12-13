@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { safeLocalStorage } from "../safeStorage";
 
 export type SolvedLine = {
   id: string;
@@ -339,7 +340,7 @@ export default function DeductionMatrix({
   }, [storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(notes));
+    safeLocalStorage.setItem(storageKey, JSON.stringify(notes));
   }, [notes, storageKey]);
 
   useEffect(() => {

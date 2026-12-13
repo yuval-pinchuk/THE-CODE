@@ -4,6 +4,7 @@ import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
 import { roomInviteUrl } from "../roomUrl";
+import { safeLocalStorage } from "../safeStorage";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
@@ -45,7 +46,7 @@ export default function Lobby({
   onSetTurnLimit,
   onHowToPlay,
 }: Props) {
-  const [name, setName] = useState(() => localStorage.getItem("ofiny_name") ?? "");
+  const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [vsOpen, setVsOpen] = useState(false);
@@ -59,7 +60,7 @@ export default function Lobby({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    localStorage.setItem("ofiny_name", name.trim());
+    safeLocalStorage.setItem("ofiny_name", name.trim());
     onJoin(name.trim(), roomCode.trim());
   }
 
@@ -371,7 +372,7 @@ export default function Lobby({
 function meName(state: PublicRoomState, playerId: string | null): string {
   return (
     state.players.find((p) => p.id === playerId)?.name ??
-    localStorage.getItem("ofiny_name") ??
+    safeLocalStorage.getItem("ofiny_name") ??
     ""
   );
 }

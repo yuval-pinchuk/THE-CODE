@@ -32,6 +32,7 @@ import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
+import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
   findMatch,
@@ -59,10 +60,10 @@ const NAME_KEY = "ofiny_name";
 /** True when this device remembers a room it should be rejoining. */
 function hasSavedSession(): boolean {
   const urlRoom = readRoomFromUrl();
-  const savedRoom = localStorage.getItem(ROOM_KEY);
+  const savedRoom = safeLocalStorage.getItem(ROOM_KEY);
   if (urlRoom && savedRoom && urlRoom !== savedRoom) return false;
   return Boolean(
-    savedRoom && localStorage.getItem(NAME_KEY) && localStorage.getItem(SESSION_KEY),
+    savedRoom && safeLocalStorage.getItem(NAME_KEY) && safeLocalStorage.getItem(SESSION_KEY),
   );
 }
 
@@ -77,6 +78,10 @@ function shouldSkipLaunch(): boolean {
 }
 
 export default function App() {
+  // Call sites in this component keep the name `localStorage`, but it is the
+  // wrapper. A blocked WebView throws on the real object before getItem runs,
+  // including from the how-to prompt effect after the first paint.
+  const localStorage = safeLocalStorage;
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
   const [reconnecting, setReconnecting] = useState(() => hasSavedSession());

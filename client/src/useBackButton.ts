@@ -6,6 +6,9 @@ import { Capacitor } from "@capacitor/core";
  * Hardware back. The handler must stay synchronous: return true to keep the
  * app open, then confirm with the in-game dialog and call App.exitApp() only
  * after the player accepts. A native confirm dialog hangs the WebView.
+ *
+ * exitApp is deferred. On Android 15 (API 35) finish() inside the back
+ * callback is ignored, so Home Back never left the app.
  */
 export function useBackButton(handler: () => void | boolean) {
   useEffect(() => {
@@ -14,7 +17,9 @@ export function useBackButton(handler: () => void | boolean) {
     const listener = App.addListener("backButton", () => {
       const result = handler();
       if (result === false) {
-        void App.exitApp();
+        window.setTimeout(() => {
+          void App.exitApp();
+        }, 0);
       }
     });
 

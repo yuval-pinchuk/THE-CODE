@@ -3,6 +3,7 @@ import {
   INTRO_HOLD_LAST_MS,
   INTRO_PLACEHOLDER_MS,
   INTRO_PLAYBACK_RATE,
+  INTRO_STALL_MS,
   INTRO_VIDEO_PATH,
   LAUNCH_FADE_MS,
   OPENING_BRAND_MS,
@@ -30,9 +31,17 @@ function notifyNativePainted() {
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finished = useRef(false);
+  const stallTimer = useRef<number | null>(null);
+  const videoEnded = useRef(false);
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [stage, setStage] = useState<"video" | "opening" | "leave">("video");
+
+  function clearStallTimer() {
+    if (stallTimer.current == null) return;
+    window.clearTimeout(stallTimer.current);
+    stallTimer.current = null;
+  }
 
   function endLaunch() {
     if (finished.current) return;
@@ -42,6 +51,7 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
 
   function goOpening() {
     if (finished.current) return;
+    clearStallTimer();
     setStage((s) => (s === "video" ? "opening" : s));
   }
 
@@ -67,6 +77,18 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
     return () => window.clearTimeout(t);
   }, [videoReady, videoFailed]);
 
+  // If the clip stalls, or never fires canplay / error / ended, leave the intro.
+  // Restarts once playback starts so a slow fetch still gets a full window.
+  useEffect(() => {
+    if (stage !== "video" || videoEnded.current) return;
+    const id = window.setTimeout(goOpening, INTRO_STALL_MS);
+    stallTimer.current = id;
+    return () => {
+      window.clearTimeout(id);
+      if (stallTimer.current === id) stallTimer.current = null;
+    };
+  }, [stage, videoReady]);
+
   useEffect(() => {
     if (stage !== "opening") return;
     onRevealHome();
@@ -81,6 +103,8 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   }, [stage]);
 
   function onVideoEnded() {
+    videoEnded.current = true;
+    clearStallTimer();
     const v = videoRef.current;
     if (v) {
       v.pause();

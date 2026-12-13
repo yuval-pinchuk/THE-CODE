@@ -10,6 +10,9 @@ import {
   INTRO_HOLD_LAST_MS,
   INTRO_PLACEHOLDER_MS,
   INTRO_PLAYBACK_RATE,
+  INTRO_SOURCE_MS,
+  INTRO_STALL_MARGIN_MS,
+  INTRO_STALL_MS,
   INTRO_VIDEO_PATH,
   LAUNCH_FADE_MS,
   OPENING_BRAND_MS,
@@ -31,6 +34,7 @@ import {
   shouldAdvanceElimTap,
   scoreLine,
   shouldOfferHowTo,
+  type StorageLike,
 } from "../client/src/howToPlay.ts";
 import { scoreLine as liveScoreLine } from "../server/game.ts";
 
@@ -181,9 +185,48 @@ test("intro video slot is a public mp4 path and placeholder lasts about 4s", () 
   assert.equal(INTRO_PLACEHOLDER_MS, 4000);
   assert.equal(INTRO_FRAME_COLOR, "#000000");
   assert.equal(INTRO_PLAYBACK_RATE, 0.65);
+  assert.equal(INTRO_SOURCE_MS, 4000);
   assert.equal(INTRO_HOLD_LAST_MS, 1400);
   assert.equal(OPENING_BRAND_MS, 2400);
   assert.equal(LAUNCH_FADE_MS, 600);
+  const playMs = Math.ceil(INTRO_SOURCE_MS / INTRO_PLAYBACK_RATE);
+  assert.equal(INTRO_STALL_MS, playMs + INTRO_HOLD_LAST_MS + INTRO_STALL_MARGIN_MS);
+  assert.ok(INTRO_STALL_MS > playMs + INTRO_HOLD_LAST_MS);
+  assert.ok(INTRO_STALL_MS <= 10_000);
+});
+
+test("how-to storage failures do not throw and do not block launch", () => {
+  const denied: StorageLike = {
+    getItem() {
+      throw new Error("SecurityError");
+    },
+    setItem() {
+      throw new Error("QuotaExceededError");
+    },
+    removeItem() {
+      throw new Error("SecurityError");
+    },
+  };
+  assert.doesNotThrow(() => hasFinishedHowTo(denied));
+  assert.equal(hasFinishedHowTo(denied), false);
+  assert.equal(shouldOfferHowTo(denied), true);
+  assert.doesNotThrow(() => markHowToFinished(denied));
+  assert.doesNotThrow(() => clearHowToFinished(denied));
+
+  const legacyWriteFails: StorageLike = {
+    getItem(key: string) {
+      if (key === HOW_TO_LEGACY_KEY) return "1";
+      return null;
+    },
+    setItem() {
+      throw new Error("QuotaExceededError");
+    },
+    removeItem() {
+      throw new Error("SecurityError");
+    },
+  };
+  assert.equal(hasFinishedHowTo(legacyWriteFails), true);
+  assert.equal(shouldOfferHowTo(legacyWriteFails), false);
 });
 
 test("each How to play step highlights a target that lives on the matching tab", () => {

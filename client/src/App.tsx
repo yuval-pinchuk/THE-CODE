@@ -451,13 +451,25 @@ export default function App() {
       setLearnPrompt(false);
       return;
     }
-    if (!shouldOfferHowTo(localStorage)) return;
+    let offerHowTo = true;
+    try {
+      offerHowTo = shouldOfferHowTo(localStorage);
+    } catch {
+      offerHowTo = true;
+    }
+    if (!offerHowTo) return;
     const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [launchDone, guide, state, reconnecting]);
 
   function closeGuide(markDone: boolean) {
-    if (markDone) markHowToFinished(localStorage);
+    if (markDone) {
+      try {
+        markHowToFinished(localStorage);
+      } catch {
+        /* private mode */
+      }
+    }
     setGuide(false);
     setLearnPrompt(false);
     clearGuideHash();
@@ -620,7 +632,11 @@ export default function App() {
             setGuide(true);
           }}
           onNo={() => {
-            markHowToFinished(localStorage);
+            try {
+              markHowToFinished(localStorage);
+            } catch {
+              /* private mode */
+            }
             setLearnPrompt(false);
           }}
         />

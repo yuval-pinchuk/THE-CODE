@@ -581,7 +581,14 @@ export default function App() {
       offerHowTo = true;
     }
     if (!offerHowTo) return;
-    const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
+    const t = window.setTimeout(() => {
+      // The name field is autofocused. On Android 15 the keyboard eats the
+      // first Back, so Home Back never reaches the app and the smoke test
+      // stays in the foreground. Drop focus before the prompt covers it.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+      setLearnPrompt(true);
+    }, HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [launchDone, guide, state, reconnecting]);
 

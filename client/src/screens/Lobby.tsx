@@ -184,7 +184,6 @@ export default function Lobby({
             placeholder="Your name"
             autoComplete="nickname"
             required
-            autoFocus
           />
           {fromInviteLink ? (
             <input type="hidden" name="room" value={roomCode} />

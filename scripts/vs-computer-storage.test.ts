@@ -33,6 +33,12 @@ type VsStart = {
   turnSeconds: number;
 };
 
+type FindStart = {
+  name: string;
+  players: string | number;
+  timeChoice: string;
+};
+
 const domGlobals = [
   "document",
   "navigator",
@@ -171,9 +177,30 @@ async function click(label: string) {
   });
 }
 
-async function typeName(value: string) {
-  const input = document.getElementById("vs-name");
-  assert.ok(input instanceof HTMLInputElement, "vs name field");
+/** Browsers that can show turn alerts read storage while the toggle renders. */
+function enableTurnAlertsSurface() {
+  const notification = {
+    permission: "default",
+    requestPermission: async () => "default" as NotificationPermission,
+  };
+  const PushManager = function PushManager() {};
+  Object.defineProperty(dom.navigator, "serviceWorker", {
+    configurable: true,
+    value: {},
+  });
+  for (const key of ["Notification", "PushManager"] as const) {
+    if (!priorGlobals.has(key)) {
+      priorGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    }
+    const value = key === "Notification" ? notification : PushManager;
+    Object.defineProperty(dom, key, { configurable: true, value });
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+  }
+}
+
+async function typeName(value: string, id = "vs-name") {
+  const input = document.getElementById(id);
+  assert.ok(input instanceof HTMLInputElement, "name field");
   let proto: object | null = input;
   let setter: ((this: HTMLInputElement, next: string) => void) | undefined;
   while (proto) {
@@ -251,10 +278,55 @@ function vsCalls(): VsStart[] {
   return (globalThis as { __vsComputerCalls?: VsStart[] }).__vsComputerCalls ?? [];
 }
 
+function findCalls(): FindStart[] {
+  return (globalThis as { __matchFindCalls?: FindStart[] }).__matchFindCalls ?? [];
+}
+
+function matchState(name: string): PublicRoomState {
+  return {
+    code: "4242",
+    phase: "lobby",
+    roundId: null,
+    players: [
+      {
+        id: "human-1",
+        name,
+        connected: true,
+        hasCode: false,
+        hasSolved: false,
+        wantsRestart: false,
+        isManager: true,
+        isBot: false,
+      },
+    ],
+    turnPlayerId: null,
+    history: [],
+    assignments: [],
+    yourTargetId: null,
+    yourTargetName: null,
+    yourSeat: "playing",
+    celebration: null,
+    unsolvedCount: 0,
+    yourGrid: null,
+    playerLockedBoards: {},
+    paused: false,
+    message: null,
+    vsComputer: false,
+    difficulty: null,
+    turnLimitSeconds: 0,
+    turnDeadline: null,
+    ghostTargets: [],
+    matchmade: true,
+    targetPlayers: 2,
+  };
+}
+
 function installAck() {
   const bag = globalThis as {
     __vsComputerCalls?: VsStart[];
     __vsComputerAck?: (payload: VsStart) => unknown;
+    __matchFindCalls?: FindStart[];
+    __matchFindAck?: (payload: FindStart) => unknown;
   };
   bag.__vsComputerCalls = [];
   bag.__vsComputerAck = (payload) => {
@@ -266,6 +338,22 @@ function installAck() {
       state: startedState(payload.name),
     };
   };
+  bag.__matchFindCalls = [];
+  bag.__matchFindAck = (payload) => {
+    bag.__matchFindCalls?.push(payload);
+    return {
+      ok: true,
+      playerId: "human-1",
+      sessionToken: "session-1",
+      state: matchState(payload.name),
+    };
+  };
+}
+
+function assertStillMounted(mode: string, seen: unknown[]) {
+  const html = document.getElementById("root")?.innerHTML ?? "";
+  assert.ok(html.length > 0, `${mode} blanked #root`);
+  assert.equal(seen.length, 0, `${mode} ${seen.map(String).join(" | ")}`);
 }
 
 describe("VS Computer start survives a throwing localStorage", { concurrency: 1 }, () => {
@@ -331,6 +419,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
                   const cb = typeof a === "function" ? a : b;
                   if (typeof cb !== "function") return socket;
                   if (event === "game:vsComputer") cb(null, globalThis.__vsComputerAck(payload));
+                  else if (event === "match:find") cb(null, globalThis.__matchFindAck(payload));
                   else cb(null, { ok: true });
                   return socket;
                 },
@@ -403,6 +492,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
     test(`Start leaves VS Computer when localStorage ${mode} throws`, async () => {
       installLocalStorage("ok");
       installAck();
+      enableTurnAlertsSurface();
       window.history.replaceState(null, "", "/");
       sessionStorage.clear();
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
@@ -429,13 +519,60 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
         await click("Start");
         await waitFor(() => rootText().includes("Create your code"), `setup after ${mode}`);
 
-        assert.equal(view.seen.length, 0, `${mode} ${view.seen.map(String).join(" | ")}`);
+        assertStillMounted(mode, view.seen);
         assert.equal(rejections.length, 0, `${mode} ${rejections.map(String).join(" | ")}`);
         assert.equal(document.querySelector("h2")?.textContent, "Create your code");
         assert.equal(vsCalls().length, 1, mode);
         assert.equal(vsCalls()[0]?.name, "Ada");
         assert.equal(vsCalls()[0]?.difficulty, "medium");
         assert.equal(vsCalls()[0]?.turnSeconds, 0);
+        assert.doesNotMatch(rootText(), /Not connected/);
+      } finally {
+        process.off("unhandledRejection", onReject);
+        await view.unmount();
+      }
+    });
+  }
+
+  for (const mode of ["set", "access", "get"] as const) {
+    test(`Join random game keeps going when localStorage ${mode} throws`, async () => {
+      installLocalStorage("ok");
+      installAck();
+      enableTurnAlertsSurface();
+      window.history.replaceState(null, "", "/");
+      sessionStorage.clear();
+      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      const rejections: unknown[] = [];
+      const onReject = (error: unknown) => {
+        rejections.push(error);
+      };
+      process.on("unhandledRejection", onReject);
+      const view = await mountApp();
+      try {
+        await waitFor(() => rootText().includes("Want to learn how to play?"), "learn prompt");
+        await click("No");
+        await waitFor(() => !rootText().includes("Want to learn how to play?"), "prompt closed");
+        await click("Join random game");
+        await waitFor(() => Boolean(document.getElementById("find-name")), "find form");
+        await typeName("Ada", "find-name");
+        installLocalStorage(mode);
+        if (mode === "get") {
+          assert.throws(() => localStorage.getItem("ofiny_name"), /getItem blocked/);
+        } else {
+          assert.throws(() => localStorage.setItem("ofiny_name", "Ada"), mode);
+        }
+
+        await click("Start looking for rooms");
+        await waitFor(() => rootText().includes("Room 4242"), `match room after ${mode}`);
+
+        assertStillMounted(mode, view.seen);
+        assert.equal(rejections.length, 0, `${mode} ${rejections.map(String).join(" | ")}`);
+        assert.equal(document.querySelector("h2")?.textContent, "Room 4242");
+        assert.match(rootText(), /Looking for players/);
+        assert.equal(findCalls().length, 1, mode);
+        assert.equal(findCalls()[0]?.name, "Ada");
+        assert.equal(findCalls()[0]?.players, "any");
+        assert.equal(findCalls()[0]?.timeChoice, "any");
         assert.doesNotMatch(rootText(), /Not connected/);
       } finally {
         process.off("unhandledRejection", onReject);

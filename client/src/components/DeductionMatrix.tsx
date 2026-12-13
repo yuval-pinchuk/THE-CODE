@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { safeLocalStorage } from "../safeStorage";
 
 export type SolvedLine = {
   id: string;
@@ -339,7 +340,7 @@ export default function DeductionMatrix({
   }, [storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(notes));
+    safeLocalStorage.setItem(storageKey, JSON.stringify(notes));
   }, [notes, storageKey]);
 
   useEffect(() => {
@@ -580,6 +581,7 @@ export default function DeductionMatrix({
                         key={i}
                         type="button"
                         className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
+                        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           e.currentTarget.setPointerCapture(e.pointerId);

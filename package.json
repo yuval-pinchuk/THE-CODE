@@ -19,7 +19,7 @@
     "mobile:android": "npm run mobile:sync:android && cap open android",
     "mobile:ios": "npm run build:mobile && cap sync ios && cap open ios",
     "mobile:sync:android": "npm run build:mobile && cap sync android",
-    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs",
+    "test:qa": "node --test scripts/qa-release.test.mjs scripts/cors-origins.test.mjs scripts/webview-guard.test.mjs && node --import tsx --test scripts/how-to-play.test.ts scripts/bot-difficulty.test.ts scripts/storage-guard.test.ts",
     "test": "npm run build:server && npm run test:qa"
   },
   "dependencies": {
@@ -46,6 +46,7 @@
     "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
+    "happy-dom": "^21.0.4",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3"

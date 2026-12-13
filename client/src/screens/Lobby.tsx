@@ -4,6 +4,7 @@ import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
 import { roomInviteUrl } from "../roomUrl";
+import { safeLocalStorage } from "../safeStorage";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
@@ -25,6 +26,7 @@ type Props = {
   onFindMatch: (name: string, players: PlayerChoice, timeChoice: TimeChoice) => void;
   onStartVsRound: (difficulty: Difficulty, turnSeconds: number) => void;
   onSetTurnLimit: (turnSeconds: number) => void;
+  onHowToPlay: () => void;
 };
 
 export default function Lobby({
@@ -42,8 +44,9 @@ export default function Lobby({
   onFindMatch,
   onStartVsRound,
   onSetTurnLimit,
+  onHowToPlay,
 }: Props) {
-  const [name, setName] = useState(() => localStorage.getItem("ofiny_name") ?? "");
+  const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [vsOpen, setVsOpen] = useState(false);
@@ -57,7 +60,7 @@ export default function Lobby({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    localStorage.setItem("ofiny_name", name.trim());
+    safeLocalStorage.setItem("ofiny_name", name.trim());
     onJoin(name.trim(), roomCode.trim());
   }
 
@@ -223,6 +226,10 @@ export default function Lobby({
             >
               Join random game
             </button>
+            <div style={{ height: "0.65rem" }} />
+            <button type="button" className="btn btn-ghost" style={{ width: "100%" }} onClick={onHowToPlay}>
+              How to play
+            </button>
           </>
         ) : null}
         {fromInviteLink ? (
@@ -365,7 +372,7 @@ export default function Lobby({
 function meName(state: PublicRoomState, playerId: string | null): string {
   return (
     state.players.find((p) => p.id === playerId)?.name ??
-    localStorage.getItem("ofiny_name") ??
+    safeLocalStorage.getItem("ofiny_name") ??
     ""
   );
 }

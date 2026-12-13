@@ -16,12 +16,23 @@ import ConnectionStatus from "./components/ConnectionStatus";
 import TurnAlertsToggle from "./components/TurnAlertsToggle";
 import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
+import {
+  HOW_TO_PROMPT_DELAY_MS,
+  INTRO_SESSION_KEY,
+  markHowToFinished,
+  readGuideHash,
+  shouldOfferHowTo,
+} from "./howToPlay";
 import Game from "./screens/Game";
+import GuidePlay from "./screens/GuidePlay";
+import LaunchSequence from "./screens/LaunchSequence";
+import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
+import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
   findMatch,
@@ -49,14 +60,28 @@ const NAME_KEY = "ofiny_name";
 /** True when this device remembers a room it should be rejoining. */
 function hasSavedSession(): boolean {
   const urlRoom = readRoomFromUrl();
-  const savedRoom = localStorage.getItem(ROOM_KEY);
+  const savedRoom = safeLocalStorage.getItem(ROOM_KEY);
   if (urlRoom && savedRoom && urlRoom !== savedRoom) return false;
   return Boolean(
-    savedRoom && localStorage.getItem(NAME_KEY) && localStorage.getItem(SESSION_KEY),
+    savedRoom && safeLocalStorage.getItem(NAME_KEY) && safeLocalStorage.getItem(SESSION_KEY),
   );
 }
 
+function shouldSkipLaunch(): boolean {
+  if (hasSavedSession()) return true;
+  if (readGuideHash(window.location.hash)) return true;
+  try {
+    return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
+  // Call sites in this component keep the name `localStorage`, but it is the
+  // wrapper. A blocked WebView throws on the real object before getItem runs,
+  // including from the how-to prompt effect after the first paint.
+  const localStorage = safeLocalStorage;
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
   const [reconnecting, setReconnecting] = useState(() => hasSavedSession());
@@ -68,6 +93,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
+  const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
+  const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
+  const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
+  const [learnPrompt, setLearnPrompt] = useState(false);
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
@@ -393,12 +422,92 @@ export default function App() {
     setLinkRoomCode(null);
   }
 
+  function clearGuideHash() {
+    if (!window.location.hash) return;
+    const url = new URL(window.location.href);
+    url.hash = "";
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+
+  function markAppReady() {
+    document.documentElement.classList.add("app-ready");
+    document.body.classList.add("app-ready");
+    document.getElementById("root")?.classList.add("app-ready");
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute("content", "#0b3d4a");
+  }
+
+  function finishLaunch() {
+    try {
+      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+    } catch {
+      /* private mode */
+    }
+    markAppReady();
+    setLaunchDone(true);
+  }
+
+  useEffect(() => {
+    if (launchDone) markAppReady();
+  }, [launchDone]);
+
+  useEffect(() => {
+    if (!launchDone || guide || state || reconnecting) {
+      setLearnPrompt(false);
+      return;
+    }
+    let offerHowTo = true;
+    try {
+      offerHowTo = shouldOfferHowTo(localStorage);
+    } catch {
+      offerHowTo = true;
+    }
+    if (!offerHowTo) return;
+    const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [launchDone, guide, state, reconnecting]);
+
+  function closeGuide(markDone: boolean) {
+    if (markDone) {
+      try {
+        markHowToFinished(localStorage);
+      } catch {
+        /* private mode */
+      }
+    }
+    setGuide(false);
+    setLearnPrompt(false);
+    clearGuideHash();
+  }
+
+  function openGuide() {
+    setLearnPrompt(false);
+    setGuide(true);
+  }
+
+  useEffect(() => {
+    const onHash = () => {
+      if (readGuideHash(window.location.hash)) {
+        setHomeUnder(true);
+        finishLaunch();
+        openGuide();
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   const phase = state?.phase;
   const me = state?.players.find((p) => p.id === playerId);
   const inWaitingRoom =
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
 
   const handleBackButton = useCallback(() => {
+    if (guide) {
+      closeGuide(true);
+      return true;
+    }
+
     if (reconnecting && hasSavedSession()) {
       cancelReconnect();
       return true;
@@ -417,13 +526,24 @@ export default function App() {
     }
 
     return false;
-  }, [reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
+  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
 
   useBackButton(handleBackButton);
 
   return (
     <>
-      <ConnectionStatus />
+      {!launchDone ? (
+        <LaunchSequence
+          onRevealHome={() => {
+            markAppReady();
+            setHomeUnder(true);
+          }}
+          onDone={finishLaunch}
+        />
+      ) : null}
+      {homeUnder || launchDone ? (
+    <>
+      {launchDone ? <ConnectionStatus /> : null}
       <div className="app-shell">
         <header>
           <h1 className="brand">
@@ -462,7 +582,9 @@ export default function App() {
         </div>
       ) : null}
 
-      {(!state && !reconnecting) || (state && phase === "lobby") ? (
+      {guide ? (
+        <GuidePlay onFinish={() => closeGuide(true)} />
+      ) : (!state && !reconnecting) || (state && phase === "lobby") ? (
         <Lobby
           state={state}
           playerId={playerId}
@@ -478,10 +600,11 @@ export default function App() {
           onFindMatch={handleFindMatch}
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
+          onHowToPlay={openGuide}
         />
       ) : null}
 
-      {state && phase === "setup" && playerId ? (
+      {!guide && state && phase === "setup" && playerId ? (
         <Setup
           state={state}
           playerId={playerId}
@@ -495,7 +618,7 @@ export default function App() {
         <WaitingRoom state={state} busy={busy} onLeave={handleLeave} />
       ) : null}
 
-      {state && phase === "playing" && playerId && !me?.wantsRestart ? (
+      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart ? (
         <Game
           state={state}
           playerId={playerId}
@@ -507,7 +630,25 @@ export default function App() {
           onLeave={handleLeave}
         />
       ) : null}
+      {learnPrompt && !guide ? (
+        <LearnPrompt
+          onYes={() => {
+            setLearnPrompt(false);
+            setGuide(true);
+          }}
+          onNo={() => {
+            try {
+              markHowToFinished(localStorage);
+            } catch {
+              /* private mode */
+            }
+            setLearnPrompt(false);
+          }}
+        />
+      ) : null}
       </div>
+    </>
+      ) : null}
     </>
   );
 }

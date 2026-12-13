@@ -1,5 +1,6 @@
 node_modules/
 dist/
+scripts/.storage-guard-entry.mjs
 .DS_Store
 *.log
 .env

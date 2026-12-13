@@ -73,6 +73,15 @@ test("assetlinks is served before the SPA fallback, which never returns HTML for
   assert.doesNotMatch(app, /if \(state \|\| !reconnecting\) return/);
   assert.match(app, /needsResync/);
   assert.match(app, /appUrlOpen/);
+  const replacedAt = app.indexOf("onSessionReplaced(() =>");
+  const replaced = app.slice(replacedAt, app.indexOf("}), []);", replacedAt));
+  assert.match(replaced, /another window/);
+  assert.doesNotMatch(replaced, /forceReconnect/);
+  const sessionAck = app.slice(
+    app.indexOf('errorCode === "SESSION_REPLACED"'),
+    app.indexOf('errorCode === "INVALID_SESSION"'),
+  );
+  assert.doesNotMatch(sessionAck, /forceReconnect/);
   const back = readFileSync(path.join(repoRoot, "client/src/useBackButton.ts"), "utf8");
   assert.doesNotMatch(back, /window\.confirm\s*\(/);
   assert.match(app, /askConfirm\("You're in an active game/);

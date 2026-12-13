@@ -121,12 +121,17 @@ export default function App() {
   useEffect(() => onRoomState(setState), []);
   hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
-    // Another connection took the seat. A hidden app waits until it is
-    // foregrounded; a visible one opens a fresh socket and reclaims it.
+    // Another connection took the seat. Do not open a new socket here:
+    // a visible client that reclaims immediately will retire the other
+    // window, which then does the same, forever. Foreground (resume /
+    // visibility) is what takes the seat back. Leave storage alone so
+    // that other window can keep the session.
     replacedRef.current = true;
-    if (document.visibilityState === "hidden") return;
-    replacedRef.current = false;
-    forceReconnect();
+    setNeedsResync(false);
+    setReconnecting(false);
+    setReconnectError(null);
+    setState(null);
+    setError("This game is open in another window. Reopen the room to resume.");
   }), []);
 
   useEffect(
@@ -204,12 +209,14 @@ export default function App() {
         if (replacedRef.current) return;
         if (!res.ok) {
           if (res.errorCode === "SESSION_REPLACED") {
-            // This socket already lost the seat. One fresh connection can claim it.
-            if (hasStateRef.current) setNeedsResync(true);
-            if (document.visibilityState !== "hidden" && !reclaiming) {
-              reclaiming = true;
-              forceReconnect();
-            }
+            // This socket already lost the seat. Stop, same as room:sessionReplaced.
+            // A new socket here would take the seat back and bounce forever.
+            replacedRef.current = true;
+            setNeedsResync(false);
+            setReconnecting(false);
+            setReconnectError(null);
+            setState(null);
+            setError("This game is open in another window. Reopen the room to resume.");
             return;
           }
           if (res.errorCode === "INVALID_SESSION") {
@@ -237,7 +244,6 @@ export default function App() {
         setReconnecting(false);
         setNeedsResync(false);
         setReconnectError(null);
-        reclaiming = false;
         void syncAlerts();
       } finally {
         rejoinInFlight.current = false;
@@ -246,7 +252,6 @@ export default function App() {
     rejoinRef.current = rejoinFromStorage;
 
     let lastHeal = 0;
-    let reclaiming = false;
     const pageHidden = () => document.visibilityState === "hidden";
     async function healAndResync() {
       if (pageHidden() || leavingRef.current) return;

@@ -1,0 +1,8 @@
+{
+  "name": "android-guide-smoke",
+  "private": true,
+  "description": "QA-only dependency for the Android tutorial emulator driver. Not part of the app.",
+  "dependencies": {
+    "puppeteer-core": "^24.15.0"
+  }
+}

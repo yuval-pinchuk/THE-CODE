@@ -24,8 +24,10 @@ import {
   eliminationAdvice,
   eliminationFromGuess,
   guideFeedback,
+  guideForwardFinishes,
   guideHoleTarget,
   guidePlayingTab,
+  guideSetupScreenGone,
   guideShowsBack,
   guideShowsNext,
   nextGuideStep,
@@ -327,12 +329,74 @@ test("elim coach explains a silver medal and where to cross it out", () => {
   assert.doesNotMatch(three.body, /silver medal/);
 });
 
-test("history coach lets the player decide the medal, and does not reveal it", () => {
+test("history coach lets the player decide what to mark", () => {
   assert.equal(
     GUIDE_HISTORY_BODY,
-    "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses. The game doesn’t reveal which digit earned the medal.",
+    "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses.",
   );
   assert.doesNotMatch(GUIDE_HISTORY_BODY, /see which digits got gold or silver/);
+  assert.doesNotMatch(GUIDE_HISTORY_BODY, /reveal which digit earned the medal/);
+});
+
+test("after the code is locked, back twice then next stays in the guide", () => {
+  assert.equal(previousGuideStep("guess"), "setup-lock");
+  assert.equal(previousGuideStep("setup-lock"), "setup-random");
+  assert.equal(guideSetupScreenGone("setup-random", false), true);
+  assert.equal(guideSetupScreenGone("setup-lock", false), true);
+  assert.equal(guideSetupScreenGone("guess", false), false);
+  assert.equal(guideSetupScreenGone("setup-random", true), false);
+
+  assert.equal(
+    guideShowsNext({
+      step: "setup-random",
+      hasElimTap: false,
+      targetMissing: true,
+      holdAuto: true,
+      elimAlreadyCrossed: false,
+      setupScreenGone: true,
+    }),
+    true,
+  );
+  assert.equal(
+    guideForwardFinishes({
+      step: "setup-random",
+      targetMissing: true,
+      holdAuto: false,
+      phaseIsSetup: false,
+    }),
+    false,
+  );
+  assert.equal(nextGuideStep("setup-random"), "setup-lock");
+  assert.equal(
+    guideShowsNext({
+      step: "setup-lock",
+      hasElimTap: false,
+      targetMissing: true,
+      holdAuto: false,
+      elimAlreadyCrossed: false,
+      setupScreenGone: true,
+    }),
+    true,
+  );
+  assert.equal(
+    guideForwardFinishes({
+      step: "setup-lock",
+      targetMissing: true,
+      holdAuto: false,
+      phaseIsSetup: false,
+    }),
+    false,
+  );
+  assert.equal(nextGuideStep("setup-lock"), "guess");
+  assert.equal(
+    guideForwardFinishes({
+      step: "setup-random",
+      targetMissing: true,
+      holdAuto: false,
+      phaseIsSetup: true,
+    }),
+    true,
+  );
 });
 
 test("back from elim returns to guess, and forward returns to elim without auto-advancing", () => {

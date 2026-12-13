@@ -62,9 +62,9 @@ export const GUIDE_STEPS = [
   "done",
 ] as const;
 
-/** Step 6 coach body. Tapping history records the player's own mark; it does not reveal the medal. */
+/** Step 6 coach body. The player chooses the mark; the guide does not name a medal. */
 export const GUIDE_HISTORY_BODY =
-  "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses. The game doesn’t reveal which digit earned the medal.";
+  "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses.";
 
 /** Step 5 explanation appended whenever the guess earned silver. */
 export const SILVER_MEDAL_COPY =
@@ -412,6 +412,36 @@ export function guideStepWaitsForAction(step: GuideStep, hasElimTap: boolean): b
   );
 }
 
+/** Setup coach steps whose controls are not on screen once the code is locked. */
+export function guideSetupScreenGone(step: GuideStep, phaseIsSetup: boolean): boolean {
+  return (
+    !phaseIsSetup &&
+    (step === "setup-intro" || step === "setup-random" || step === "setup-lock")
+  );
+}
+
+/**
+ * True when Next should leave the guide.
+ * A missing setup control after the code is locked must not do that:
+ * Next moves to the next coach step instead.
+ */
+export function guideForwardFinishes(opts: {
+  step: GuideStep;
+  targetMissing: boolean;
+  holdAuto: boolean;
+  phaseIsSetup: boolean;
+}): boolean {
+  if (
+    opts.targetMissing &&
+    !opts.holdAuto &&
+    opts.phaseIsSetup &&
+    (opts.step === "setup-random" || opts.step === "setup-lock" || opts.step === "guess")
+  ) {
+    return true;
+  }
+  return nextGuideStep(opts.step) === null;
+}
+
 export function guideShowsNext(opts: {
   step: GuideStep;
   hasElimTap: boolean;
@@ -420,7 +450,10 @@ export function guideShowsNext(opts: {
   holdAuto: boolean;
   /** Highlighted elim digit was already crossed when this visit started. */
   elimAlreadyCrossed: boolean;
+  /** Setup controls are gone because the code is already locked. */
+  setupScreenGone?: boolean;
 }): boolean {
+  if (opts.setupScreenGone) return true;
   if (!guideStepWaitsForAction(opts.step, opts.hasElimTap)) return true;
   return opts.targetMissing || opts.holdAuto || (opts.step === "elim" && opts.elimAlreadyCrossed);
 }

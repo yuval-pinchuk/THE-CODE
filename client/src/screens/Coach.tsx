@@ -188,7 +188,7 @@ export default function Coach({
         </p>
         <div className="btn-row coach-nav">
           {onBack ? (
-            <button type="button" className="btn btn-primary btn-half" onClick={onBack}>
+            <button type="button" className="btn coach-back btn-half" onClick={onBack}>
               Back
             </button>
           ) : null}

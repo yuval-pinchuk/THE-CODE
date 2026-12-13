@@ -1460,6 +1460,19 @@ button {
   min-height: 44px;
 }
 
+.coach-nav .coach-back {
+  background: transparent;
+  color: var(--teal);
+  box-shadow: 0 8px 0 rgba(20, 99, 87, 0.22);
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+
+.coach-nav .coach-back:hover,
+.coach-nav .coach-back:focus-visible {
+  background: rgba(31, 138, 122, 0.1);
+}
+
 .coach-hint {
   flex: 1;
   text-align: center;

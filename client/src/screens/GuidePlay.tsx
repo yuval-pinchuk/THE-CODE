@@ -12,6 +12,8 @@ import {
   elimTapShouldBlockToggle,
   guideFeedback,
   guidePlayingTab,
+  guideForwardFinishes,
+  guideSetupScreenGone,
   guideShowsBack,
   guideShowsNext,
   nextGuideStep,
@@ -106,6 +108,7 @@ export default function GuidePlay({ onFinish }: Props) {
   stepRef.current = step;
   const crossedRef = useRef<boolean[][][]>([]);
   const elimArrivedCrossed = useRef(false);
+  const [elimAlreadyCrossed, setElimAlreadyCrossed] = useState(false);
   const elimVisitKey = useRef("");
   const elimTimer = useRef<number | null>(null);
 
@@ -144,14 +147,13 @@ export default function GuidePlay({ onFinish }: Props) {
   }
 
   function forward() {
-    // Missing highlight on the setup screen is still an escape hatch.
-    // After the code is locked the setup controls are gone, so Next
-    // moves to the next coach step instead of leaving the guide.
     if (
-      targetMissing &&
-      !holdAuto &&
-      state.phase === "setup" &&
-      (step === "setup-random" || step === "setup-lock" || step === "guess")
+      guideForwardFinishes({
+        step,
+        targetMissing,
+        holdAuto,
+        phaseIsSetup: state.phase === "setup",
+      })
     ) {
       skip();
       return;
@@ -265,13 +267,15 @@ export default function GuidePlay({ onFinish }: Props) {
     if (step !== "elim" || elimDigit < 1) {
       elimVisitKey.current = "";
       elimArrivedCrossed.current = false;
+      setElimAlreadyCrossed(false);
       return;
     }
     const key = `${elimRow}:${elimCol}:${elimDigit}`;
     if (elimVisitKey.current === key) return;
     elimVisitKey.current = key;
-    elimArrivedCrossed.current =
-      crossedRef.current?.[elimRow]?.[elimCol]?.[elimDigit - 1] === true;
+    const already = crossedRef.current?.[elimRow]?.[elimCol]?.[elimDigit - 1] === true;
+    elimArrivedCrossed.current = already;
+    setElimAlreadyCrossed(already);
   }, [step, elimRow, elimCol, elimDigit]);
 
   useEffect(() => {
@@ -325,15 +329,14 @@ export default function GuidePlay({ onFinish }: Props) {
     return () => window.clearTimeout(t);
   }, [holeTarget, step]);
 
-  const elimAlreadyCrossed =
-    elimDigit > 0 &&
-    crossedRef.current?.[elimRow]?.[elimCol]?.[elimDigit - 1] === true;
+  const setupScreenGone = guideSetupScreenGone(step, state.phase === "setup");
   const showNext = guideShowsNext({
     step,
     hasElimTap: elimDigit > 0,
     targetMissing,
     holdAuto,
     elimAlreadyCrossed,
+    setupScreenGone,
   });
 
   return (

@@ -278,13 +278,15 @@ test("Back walks the guide, including elim to guess to elim, without skipping or
     await waitFor(() => coachTitle() === "Lock it in", "back once after lock");
     await clickLabel("Back");
     await waitFor(() => coachTitle() === "Fill the grid", "back twice after lock");
-    await clickLabel("Next");
-    await waitFor(() => coachTitle() === "Lock it in", "next after double back");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 800));
-    });
-    assert.equal(coachTitle(), "Lock it in");
+    assert.equal(document.querySelector('[data-guide="setup-random"]'), null);
     assert.equal(finished, 0);
+    const backBtn = button("Back");
+    assert.ok(backBtn?.classList.contains("coach-back"));
+    assert.equal(backBtn?.classList.contains("btn-primary"), false);
+    await clickLabel("Next");
+    await waitFor(() => coachTitle() === "Lock it in", "next after double back continues");
+    assert.equal(finished, 0);
+    assert.equal(document.querySelector('[data-guide="setup-lock"]'), null);
     await clickLabel("Next");
     await waitFor(() => coachTitle() === "Guess a line", "next from lock stays in the guide");
     assert.equal(finished, 0);
@@ -329,8 +331,11 @@ test("Back walks the guide, including elim to guess to elim, without skipping or
 
     await clickSelector('[data-guide="note-XA-1"]');
     await waitFor(() => coachTitle() === "History", "step 6");
-    assert.match(coachBody(), /doesn’t reveal which digit earned the medal/);
-    assert.doesNotMatch(coachBody(), /see which digits got gold or silver/);
+    assert.equal(
+      coachBody(),
+      "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses.",
+    );
+    assert.doesNotMatch(coachBody(), /reveal which digit earned the medal/);
 
     await clickLabel("Back");
     await waitFor(() => coachTitle() === "One silver", "history back to elim");

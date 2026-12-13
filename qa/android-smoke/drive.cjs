@@ -83,18 +83,145 @@ function stepOf(kicker) {
   return { n: Number(match[1]), total: Number(match[2]) };
 }
 
-async function pageFromBrowser(browser) {
-  const pages = await browser.pages();
-  const found = pages.find((item) => item.url().includes("localhost")) || pages[0];
-  if (found) return found;
-  const target = browser.targets().find((item) => item.type() === "page");
-  if (!target) return null;
-  return target.page();
+async function messageText(data) {
+  if (typeof data === "string") return data;
+  if (Buffer.isBuffer(data)) return data.toString("utf8");
+  if (data && typeof data.text === "function") return data.text();
+  return String(data);
+}
+
+/** Page DevTools socket. Puppeteer's browser session does not list this target. */
+class CdpPage {
+  constructor(ws) {
+    this.ws = ws;
+    this.pending = new Map();
+    this.nextId = 0;
+    this.listeners = { console: [], pageerror: [] };
+  }
+
+  static async open(url) {
+    const ws = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("devtools websocket timed out")), 8000);
+      ws.addEventListener("open", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      ws.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("devtools websocket failed"));
+      });
+    });
+    const page = new CdpPage(ws);
+    ws.addEventListener("message", (event) => {
+      void messageText(event.data).then((text) => page.onMessage(text));
+    });
+    await page.send("Runtime.enable");
+    return page;
+  }
+
+  onMessage(text) {
+    const message = JSON.parse(text);
+    if (message.id && this.pending.has(message.id)) {
+      const pending = this.pending.get(message.id);
+      clearTimeout(pending.timer);
+      this.pending.delete(message.id);
+      if (message.error) pending.reject(new Error(JSON.stringify(message.error).slice(0, 400)));
+      else pending.resolve(message.result || {});
+      return;
+    }
+    if (message.method === "Runtime.exceptionThrown") {
+      const details = message.params?.exceptionDetails;
+      const text = details?.exception?.description || details?.text || "pageerror";
+      for (const fn of this.listeners.pageerror) fn({ message: String(text).slice(0, 200) });
+    }
+    if (message.method === "Runtime.consoleAPICalled") {
+      const type = message.params?.type || "log";
+      const body = (message.params?.args || [])
+        .map((arg) => arg.value ?? arg.description ?? "")
+        .join(" ");
+      for (const fn of this.listeners.console) fn({ type: () => type, text: () => body });
+    }
+  }
+
+  send(method, params = {}) {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`devtools ${method} timed out`));
+      }, 20000);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(fn, ...args) {
+    const extra = args.map((arg) => JSON.stringify(arg)).join(",");
+    return this.run(
+      `(() => { const __fn = ${fn.toString()}; return __fn(${extra}); })()`,
+    );
+  }
+
+  async run(expression) {
+    const result = await this.send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (result.exceptionDetails) {
+      const details = result.exceptionDetails;
+      throw new Error(String(details.exception?.description || details.text || "evaluate failed").slice(0, 500));
+    }
+    return result.result?.value;
+  }
+
+  callOnElement(selector, fn, fnArgs, { requireElement = false } = {}) {
+    const extra = fnArgs.map((arg) => JSON.stringify(arg)).join(",");
+    return this.run(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) ${requireElement ? `throw new Error("missing " + ${JSON.stringify(selector)})` : "return null"};
+      const inner = ${fn.toString()};
+      return inner(el${extra ? `, ${extra}` : ""});
+    })()`);
+  }
+
+  async $(selector) {
+    const exists = await this.evaluate((sel) => !!document.querySelector(sel), selector);
+    if (!exists) return null;
+    return {
+      evaluate: (fn, ...fnArgs) => this.callOnElement(selector, fn, fnArgs),
+    };
+  }
+
+  async $eval(selector, fn, ...fnArgs) {
+    return this.callOnElement(selector, fn, fnArgs, { requireElement: true });
+  }
+
+  on(event, fn) {
+    (this.listeners[event] || (this.listeners[event] = [])).push(fn);
+  }
+
+  async disconnect() {
+    try {
+      this.ws.close();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+async function openPage(wsUrl) {
+  // WebView's /json/version browser socket connects, but puppeteer lists no
+  // pages on it. One debugger client is allowed, so talk to the page socket.
+  if (!puppeteer.connect) throw new Error("puppeteer-core missing");
+  const page = await CdpPage.open(wsUrl);
+  return { b: page, p: page };
 }
 
 async function connect() {
   let last = "devtools socket not ready";
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 24; i++) {
     try {
       const pid = adbShell(`pidof ${PKG}`, { allowFail: true }).trim().split(/\s+/)[0];
       if (!pid) throw new Error("app process is not running");
@@ -106,40 +233,14 @@ async function connect() {
       const list = await listRes.json();
       const pageInfo = list.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
       if (!pageInfo) throw new Error(`no page target in ${JSON.stringify(list).slice(0, 300)}`);
-      let browser;
-      const version = await fetch("http://127.0.0.1:9222/json/version")
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null);
-      if (version && version.webSocketDebuggerUrl) {
-        try {
-          browser = await puppeteer.connect({
-            browserWSEndpoint: version.webSocketDebuggerUrl,
-            defaultViewport: null,
-            protocolTimeout: 120000,
-          });
-        } catch (error) {
-          last = error instanceof Error ? error.message : String(error);
-        }
-      }
-      if (!browser) {
-        browser = await puppeteer.connect({
-          browserWSEndpoint: pageInfo.webSocketDebuggerUrl,
-          defaultViewport: null,
-          protocolTimeout: 120000,
-        });
-      }
-      const page = await pageFromBrowser(browser);
-      if (!page) {
-        await browser.disconnect().catch(() => {});
-        throw new Error("connected but no page");
-      }
-      console.log("WEBVIEW", pageInfo.url || page.url());
-      return { b: browser, p: page };
+      const session = await openPage(pageInfo.webSocketDebuggerUrl);
+      console.log("WEBVIEW", pageInfo.url || "");
+      return session;
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
-      if (i === 0 || i % 8 === 0) console.log("connect", last);
+      if (i === 0 || i % 4 === 0) console.log("connect", last);
     }
-    await sleep(3000);
+    await sleep(2000);
   }
   const procs = adbShell("ps -A | grep -i ninelock || true", { allowFail: true }).trim();
   throw new Error(`no webview: ${last}${procs ? `; proc ${procs.slice(0, 180)}` : ""}`);

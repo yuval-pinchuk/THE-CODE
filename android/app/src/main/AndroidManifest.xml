@@ -25,6 +25,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- https://the-code-fs7y.onrender.com/?room=1234 opens the app once assetlinks is deployed. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="the-code-fs7y.onrender.com"
+                    android:pathPrefix="/" />
+            </intent-filter>
+
+            <!-- Custom-scheme fallback that does not need Digital Asset Links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="ninelock"
+                    android:host="room"
+                    android:pathPrefix="/" />
+            </intent-filter>
+
         </activity>
 
         <provider

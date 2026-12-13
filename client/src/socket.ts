@@ -13,7 +13,7 @@ import type {
 
 export type Ack<T = unknown> =
   | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "SESSION_REPLACED" };
 
 if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
   throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
@@ -39,6 +39,30 @@ export const socket: Socket = io(URL, {
 /** Ensure the socket is connecting/connected (e.g. after mobile backgrounding). */
 export function ensureConnected() {
   if (!socket.connected) socket.connect();
+}
+
+/** Drop a zombie WebView socket and open a fresh one. */
+export function forceReconnect() {
+  socket.disconnect();
+  socket.connect();
+}
+
+/** True when the server answers before the timeout. A silent socket is treated as dead. */
+export function pingServer(timeoutMs = 2000): Promise<boolean> {
+  if (!socket.connected) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.timeout(timeoutMs).emit("room:ping", (err: Error | null, res?: { ok?: boolean }) => {
+      clearTimeout(timer);
+      finish(!err && res?.ok === true);
+    });
+  });
 }
 
 function emitAck<T>(event: string, payload?: unknown): Promise<Ack<T>> {

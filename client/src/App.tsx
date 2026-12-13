@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
-import { confirmExitApp, useBackButton } from "./useBackButton";
+import { useBackButton } from "./useBackButton";
+import ConfirmDialog from "./components/ConfirmDialog";
+import LeaveBanner from "./components/LeaveBanner";
+import RoomRoster from "./components/RoomRoster";
+import { roomCodeFromDeepLink } from "./deepLink";
 import type {
   Axis,
   Difficulty,
@@ -36,6 +40,7 @@ import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
   findMatch,
+  forceReconnect,
   guessLine,
   joinRoom,
   kickPlayer,
@@ -44,6 +49,7 @@ import {
   onKicked,
   onRoomState,
   onSessionReplaced,
+  pingServer,
   requestRestart,
   setCode,
   solveCode,
@@ -100,17 +106,26 @@ export default function App() {
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
+  const hasStateRef = useRef(false);
+  const linkRoomRef = useRef<string | null>(null);
+  const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
+  const [confirmRequest, setConfirmRequest] = useState<{
+    message: string;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  const confirmRef = useRef<typeof confirmRequest>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
 
   useEffect(() => onRoomState(setState), []);
+  hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
-    // Do not clear shared localStorage: another tab may now own this session.
+    // Another connection took the seat. A hidden app waits until it is
+    // foregrounded; a visible one opens a fresh socket and reclaims it.
     replacedRef.current = true;
-    setState(null);
-    setReconnecting(false);
-    setReconnectError(null);
-    setError("This game is open in another window. Reopen the room to resume.");
+    if (document.visibilityState === "hidden") return;
+    replacedRef.current = false;
+    forceReconnect();
   }), []);
 
   useEffect(
@@ -159,6 +174,11 @@ export default function App() {
       const savedRoom = localStorage.getItem(ROOM_KEY);
       const savedName = localStorage.getItem(NAME_KEY);
       const savedToken = localStorage.getItem(SESSION_KEY);
+      const linked = linkRoomRef.current;
+      if (linked && savedRoom && linked !== savedRoom) {
+        setReconnecting(false);
+        return;
+      }
 
       if (urlRoom && savedRoom && urlRoom !== savedRoom) {
         setReconnecting(false);
@@ -169,7 +189,7 @@ export default function App() {
         return;
       }
 
-      setReconnecting(true);
+      if (!hasStateRef.current) setReconnecting(true);
       ensureConnected();
       rejoinInFlight.current = true;
       try {
@@ -178,8 +198,17 @@ export default function App() {
           roomCode: savedRoom,
           sessionToken: savedToken,
         });
-        if (leavingRef.current || replacedRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (replacedRef.current) return;
         if (!res.ok) {
+          if (res.errorCode === "SESSION_REPLACED") {
+            // This socket already lost the seat. One fresh connection can claim it.
+            if (document.visibilityState !== "hidden" && !reclaiming) {
+              reclaiming = true;
+              forceReconnect();
+            }
+            return;
+          }
           if (res.errorCode === "INVALID_SESSION") {
             // The seat is really gone: forget it and tell the player why.
             localStorage.removeItem(ROOM_KEY);
@@ -202,6 +231,7 @@ export default function App() {
         if (res.state) setState(res.state);
         setReconnecting(false);
         setReconnectError(null);
+        reclaiming = false;
         void syncAlerts();
       } finally {
         rejoinInFlight.current = false;
@@ -209,10 +239,28 @@ export default function App() {
     }
     rejoinRef.current = rejoinFromStorage;
 
+    let lastHeal = 0;
+    let reclaiming = false;
+    const pageHidden = () => document.visibilityState === "hidden";
+    async function healAndResync() {
+      if (pageHidden() || leavingRef.current) return;
+      const now = Date.now();
+      if (now - lastHeal < 800) return;
+      lastHeal = now;
+      // Foreground means this device should be present, even after another window took the seat.
+      replacedRef.current = false;
+      const alive = await pingServer(2000);
+      if (pageHidden() || leavingRef.current) return;
+      if (!alive) {
+        forceReconnect();
+        return;
+      }
+      await rejoinFromStorage();
+    }
+
     function resumeSession() {
       if (document.visibilityState && document.visibilityState !== "visible") return;
-      ensureConnected();
-      void rejoinFromStorage();
+      void healAndResync();
     }
 
     void rejoinFromStorage();
@@ -226,20 +274,60 @@ export default function App() {
 
     const nativeListener = Capacitor.isNativePlatform()
       ? NativeApp.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) {
-            ensureConnected();
-            void rejoinFromStorage();
-          }
+          if (isActive) void healAndResync();
+        })
+      : null;
+    const resumeListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("resume", () => {
+          void healAndResync();
         })
       : null;
 
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === "hidden" || leavingRef.current) return;
+      if (!hasSavedSession()) return;
+      void (async () => {
+        const alive = await pingServer(2000);
+        if (document.visibilityState === "hidden" || leavingRef.current) return;
+        if (!alive) {
+          forceReconnect();
+          return;
+        }
+        // A live socket can still be stale after the WebView was frozen. Pull the room again.
+        await rejoinFromStorage();
+      })();
+    }, 12000);
+
     return () => {
+      window.clearInterval(heartbeat);
       void nativeListener?.then((listener) => listener.remove()).catch(() => {});
+      void resumeListener?.then((listener) => listener.remove()).catch(() => {});
 
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
       window.removeEventListener("pageshow", resumeSession);
       window.removeEventListener("focus", resumeSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    const open = (url: string | undefined) => {
+      if (cancelled || !url) return;
+      const code = roomCodeFromDeepLink(url);
+      if (!code) return;
+      linkRoomRef.current = code;
+      setLinkRoomCode(code);
+      setRoomInUrl(code);
+      const name = localStorage.getItem(NAME_KEY);
+      if (name) void joinRef.current(name, code);
+    };
+    void NativeApp.getLaunchUrl().then((launch) => open(launch?.url));
+    const listener = NativeApp.addListener("appUrlOpen", (event) => open(event.url));
+    return () => {
+      cancelled = true;
+      void listener.then((handle) => handle.remove()).catch(() => {});
     };
   }, []);
 
@@ -290,6 +378,8 @@ export default function App() {
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
   }
 
+  joinRef.current = handleJoin;
+
   function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
     replacedRef.current = false;
     if (playerIdValue) {
@@ -311,8 +401,25 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
+  function askConfirm(message: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (confirmRef.current) confirmRef.current.resolve(false);
+      const request = { message, resolve };
+      confirmRef.current = request;
+      setConfirmRequest(request);
+    });
+  }
+
+  function settleConfirm(ok: boolean) {
+    const current = confirmRef.current;
+    if (!current) return;
+    confirmRef.current = null;
+    setConfirmRequest(null);
+    current.resolve(ok);
+  }
+
   async function handleKick(targetId: string, targetName: string) {
-    if (!window.confirm(`Remove ${targetName} from the room?`)) return;
+    if (!(await askConfirm(`Remove ${targetName} from the room?`))) return;
     setError(null);
     const res = await kickPlayer(targetId);
     if (!res.ok) setError(res.error);
@@ -387,7 +494,7 @@ export default function App() {
   }
 
   async function handleRestart() {
-    if (!window.confirm("Restart this game? You’ll wait until everyone restarts or leaves.")) {
+    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves."))) {
       return;
     }
     setBusy(true);
@@ -398,7 +505,7 @@ export default function App() {
   }
 
   async function handleLeave() {
-    if (!window.confirm("Leave this game?")) {
+    if (!(await askConfirm("Leave this game?"))) {
       return;
     }
     leavingRef.current = true;
@@ -513,11 +620,16 @@ export default function App() {
       return true;
     }
 
+    if (confirmRef.current) {
+      settleConfirm(false);
+      return true;
+    }
+
     if (state && phase === "playing" && !me?.wantsRestart) {
-      const shouldExit = confirmExitApp(
-        "You're in an active game. Are you sure you want to leave the app?",
-      );
-      return !shouldExit;
+      void askConfirm("You're in an active game. Are you sure you want to leave the app?").then((ok) => {
+        if (ok) void NativeApp.exitApp();
+      });
+      return true;
     }
 
     if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
@@ -530,8 +642,19 @@ export default function App() {
 
   useBackButton(handleBackButton);
 
+  const inGame = Boolean(state && (phase === "setup" || phase === "playing"));
+
   return (
     <>
+      <div className="safe-area-bar" aria-hidden="true" />
+      <LeaveBanner notices={state?.notices ?? []} />
+      {confirmRequest ? (
+        <ConfirmDialog
+          message={confirmRequest.message}
+          onCancel={() => settleConfirm(false)}
+          onConfirm={() => settleConfirm(true)}
+        />
+      ) : null}
       {!launchDone ? (
         <LaunchSequence
           onRevealHome={() => {
@@ -550,6 +673,7 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">Crack the 3×3 code</p>
+        {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}

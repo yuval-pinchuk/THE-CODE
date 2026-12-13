@@ -11,6 +11,7 @@ import type {
   Phase,
   PlayerChoice,
   PublicRoomState,
+  RoomNotice,
   TimeChoice,
 } from "../shared/types.js";
 import {
@@ -132,9 +133,63 @@ export interface Room {
   targetPlayers: number | null;
   /** Turn-time choice the room was matched on; "any" = undecided. */
   timeChoice: TimeChoice;
+  /** Full leaves still worth showing to clients that resync. */
+  recentNotices: { id: string; text: string; at: number }[];
 }
 
 const rooms = new Map<string, Room>();
+const NOTICE_TTL_MS = 60_000;
+const DEFAULT_RECONNECT_GRACE_MS = RECONNECT_GRACE_MS;
+let reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
+/**
+ * Socket ids that already lost this seat to a newer connection.
+ * A late join/disconnect from one of these must not clobber the newer socket
+ * or mark the player away. Capped so the process cannot grow without bound.
+ */
+const retiredSockets: string[] = [];
+
+function retireSocket(socketId: string | null): void {
+  if (!socketId) return;
+  if (!retiredSockets.includes(socketId)) retiredSockets.push(socketId);
+  if (retiredSockets.length > 200) retiredSockets.splice(0, retiredSockets.length - 200);
+}
+
+function isRetiredSocket(socketId: string): boolean {
+  return retiredSockets.includes(socketId);
+}
+
+/** Point the seat at this socket and clear any away timer from an older one. */
+function claimSocket(player: Player, socketId: string): string | null {
+  const previous = player.socketId && player.socketId !== socketId ? player.socketId : null;
+  if (previous) retireSocket(previous);
+  if (player.disconnectTimer) {
+    clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = null;
+  }
+  player.socketId = socketId;
+  player.connected = true;
+  return previous;
+}
+
+function leaveBannerText(name: string, returnedToRoom: boolean): string {
+  if (returnedToRoom) {
+    return `${name} left the room. You’re back in the room because there aren’t enough players left.`;
+  }
+  return `${name} left the room`;
+}
+
+function pushNotice(room: Room, text: string): void {
+  const now = Date.now();
+  room.recentNotices.push({ id: randomUUID(), text, at: now });
+  room.recentNotices = room.recentNotices.filter((notice) => now - notice.at <= NOTICE_TTL_MS).slice(-6);
+}
+
+function currentNotices(room: Room): RoomNotice[] {
+  const now = Date.now();
+  return room.recentNotices
+    .filter((notice) => now - notice.at <= NOTICE_TTL_MS)
+    .map(({ id, text }) => ({ id, text }));
+}
 
 function normalizeRoomCode(code: unknown): string | null {
   if (typeof code !== "string") return null;
@@ -487,12 +542,13 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       .map((orphan) => ({ id: orphan.id, name: orphan.name })),
     matchmade: room.matchmade,
     targetPlayers: room.targetPlayers,
+    notices: currentNotices(room),
   };
 }
 
 export type JoinResult =
   | { ok: true; playerId: string; sessionToken: string; previousSocketId?: string | null; room: Room; state: PublicRoomState }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+  | { ok: false; error: string; errorCode?: "INVALID_SESSION" | "SESSION_REPLACED" };
 
 export function joinRoom(
   roomCodeRaw: unknown,
@@ -501,6 +557,13 @@ export function joinRoom(
   sessionToken?: unknown,
   legacyPlayerId?: unknown,
 ): JoinResult {
+  if (isRetiredSocket(socketId)) {
+    return {
+      ok: false,
+      error: "This game is open in another window.",
+      errorCode: "SESSION_REPLACED",
+    };
+  }
   const roomCode = normalizeRoomCode(roomCodeRaw);
   if (!roomCode) {
     return { ok: false, error: "Room code must be exactly 4 digits." };
@@ -525,13 +588,7 @@ export function joinRoom(
     if (room.players.some((p) => p !== player && p.socketId === socketId)) {
       return { ok: false, error: "Leave your current seat before rejoining another." };
     }
-    const previousSocketId = player.socketId;
-    if (player.disconnectTimer) {
-      clearTimeout(player.disconnectTimer);
-      player.disconnectTimer = null;
-    }
-    player.socketId = socketId;
-    player.connected = true;
+    const previousSocketId = claimSocket(player, socketId);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
       previousSocketId, room, state: toPublicState(room, player.id) };
@@ -575,6 +632,7 @@ export function joinRoom(
       matchmade: false,
       targetPlayers: null,
       timeChoice: "any",
+      recentNotices: [],
     };
     rooms.set(roomCode, room);
     return {
@@ -674,6 +732,13 @@ export function findMatch(
   timeRaw: unknown,
   socketId: string,
 ): JoinResult {
+  if (isRetiredSocket(socketId)) {
+    return {
+      ok: false,
+      error: "This game is open in another window.",
+      errorCode: "SESSION_REPLACED",
+    };
+  }
   const name = validateName(nameRaw);
   if (!name) {
     return { ok: false, error: "Please enter a display name." };
@@ -756,6 +821,7 @@ export function findMatch(
     matchmade: true,
     targetPlayers: players === "any" ? null : players,
     timeChoice: time,
+    recentNotices: [],
   };
   rooms.set(code, room);
   return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
@@ -824,6 +890,13 @@ export function startVsComputer(
   turnSeconds: unknown,
   socketId: string,
 ): JoinResult {
+  if (isRetiredSocket(socketId)) {
+    return {
+      ok: false,
+      error: "This game is open in another window.",
+      errorCode: "SESSION_REPLACED",
+    };
+  }
   const name = validateName(nameRaw);
   if (!name) return { ok: false, error: "Please enter a display name." };
   if (namesMatch(name, "Computer")) {
@@ -881,6 +954,7 @@ export function startVsComputer(
     matchmade: false,
     targetPlayers: null,
     timeChoice: "any",
+    recentNotices: [],
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return { ok: false, error: settingsError };
@@ -1137,6 +1211,53 @@ export function updateLockedBoard(
   return { ok: true, room, states: broadcastStates(room) };
 }
 
+function noteDisconnect(
+  room: Room,
+  player: Player,
+  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomDeleted: (code: string) => void,
+): void {
+  player.connected = false;
+  player.socketId = null;
+
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+
+  const graceMs =
+    room.matchmade && room.phase === "lobby" ? MATCH_LOBBY_GRACE_MS : reconnectGraceMs;
+  const removedName = player.name;
+  player.disconnectTimer = setTimeout(() => {
+    const current = rooms.get(room.code);
+    if (!current) return;
+    const still = current.players.find((p) => p.id === player.id);
+    // A newer socket reclaimed the seat. Do not remove them or announce a leave.
+    if (!still || still.connected || still.socketId) return;
+
+    const removedId = still.id;
+    const hadTurn = current.turnPlayerId === removedId;
+    const phaseBefore = current.phase;
+    captureOrphanTarget(current, still);
+    current.players = current.players.filter((p) => p.id !== removedId);
+
+    if (current.players.length === 0) {
+      rooms.delete(current.code);
+      onRoomDeleted(current.code);
+      return;
+    }
+
+    afterPlayerRemoved(current, removedId, hadTurn);
+    pruneOrphans(current);
+    const returnedToRoom = phaseBefore !== "lobby" && current.phase === "lobby";
+    pushNotice(current, leaveBannerText(removedName, returnedToRoom));
+    onRoomUpdate(current, broadcastStates(current));
+  }, graceMs);
+
+  promoteManager(room);
+  if (room.turnPlayerId === player.id && room.phase === "playing") {
+    // Keep turn until grace ends; pause handles waiting.
+  }
+  onRoomUpdate(room, broadcastStates(room));
+}
+
 export function handleDisconnect(
   socketId: string,
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
@@ -1146,40 +1267,11 @@ export function handleDisconnect(
     const player = room.players.find((p) => p.socketId === socketId);
     if (!player) continue;
 
-    player.connected = false;
-    player.socketId = null;
+    // Only the socket that currently owns the seat can mark it away.
+    // A disconnect from an older socket, after a newer one has connected, is ignored.
+    if (player.socketId !== socketId) continue;
 
-    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-
-    const graceMs =
-      room.matchmade && room.phase === "lobby" ? MATCH_LOBBY_GRACE_MS : RECONNECT_GRACE_MS;
-    player.disconnectTimer = setTimeout(() => {
-      const current = rooms.get(room.code);
-      if (!current) return;
-      const still = current.players.find((p) => p.id === player.id);
-      if (!still || still.connected) return;
-
-      const removedId = still.id;
-      const hadTurn = current.turnPlayerId === removedId;
-      captureOrphanTarget(current, still);
-      current.players = current.players.filter((p) => p.id !== removedId);
-
-      if (current.players.length === 0) {
-        rooms.delete(current.code);
-        onRoomDeleted(current.code);
-        return;
-      }
-
-      afterPlayerRemoved(current, removedId, hadTurn);
-      pruneOrphans(current);
-      onRoomUpdate(current, broadcastStates(current));
-    }, graceMs);
-
-    promoteManager(room);
-    if (room.turnPlayerId === player.id && room.phase === "playing") {
-      // Keep turn until grace ends; pause handles waiting.
-    }
-    onRoomUpdate(room, broadcastStates(room));
+    noteDisconnect(room, player, onRoomUpdate, onRoomDeleted);
     return;
   }
 }
@@ -1204,6 +1296,8 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
     return { ok: true, room, states: new Map(), deleteRoom: true };
   }
 
+  const phaseBefore = room.phase;
+  const leavingName = player.name;
   captureOrphanTarget(room, player);
   room.players = room.players.filter((p) => p.id !== playerId);
 
@@ -1214,6 +1308,8 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   afterPlayerRemoved(room, playerId, hadTurn);
   pruneOrphans(room);
+  const returnedToRoom = phaseBefore !== "lobby" && room.phase === "lobby";
+  pushNotice(room, leaveBannerText(leavingName, returnedToRoom));
 
   return { ok: true, room, states: broadcastStates(room) };
 }
@@ -1242,6 +1338,76 @@ export function kickPlayer(roomCode: string, managerId: string, targetId: unknow
   room.kickedIds.add(targetId);
   room.kickedNames.add(target.name.trim().toLowerCase());
   return { ok: true, room, states: result.states, kickedSocketId };
+}
+
+/**
+ * The host's start check reads `connected`. Refresh it from sockets that are
+ * actually still open so a stale away flag cannot block the game, and a dead
+ * socket cannot count as present.
+ */
+export function reconcileRoomPresence(
+  room: Room,
+  isSocketLive: (socketId: string) => boolean,
+  onRoomUpdate?: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomDeleted?: (code: string) => void,
+): boolean {
+  let changed = false;
+  for (const player of room.players) {
+    if (player.isBot) continue;
+    const live = Boolean(player.socketId) && isSocketLive(player.socketId as string);
+    if (live && !player.connected) {
+      player.connected = true;
+      if (player.disconnectTimer) {
+        clearTimeout(player.disconnectTimer);
+        player.disconnectTimer = null;
+      }
+      changed = true;
+    } else if (
+      !live &&
+      player.connected &&
+      player.socketId &&
+      !isSocketLive(player.socketId) &&
+      onRoomUpdate &&
+      onRoomDeleted
+    ) {
+      noteDisconnect(room, player, onRoomUpdate, onRoomDeleted);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** Heartbeat from the socket that currently owns a seat. Clears a stale away flag. */
+export function markSocketPresent(socketId: string): Room | null {
+  if (!socketId || isRetiredSocket(socketId)) return null;
+  for (const room of rooms.values()) {
+    const player = room.players.find((p) => !p.isBot && p.socketId === socketId);
+    if (!player) continue;
+    if (player.connected && !player.disconnectTimer) return null;
+    player.connected = true;
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+    return room;
+  }
+  return null;
+}
+
+export function setReconnectGraceForTests(ms: number): void {
+  reconnectGraceMs = ms;
+}
+
+export function clearRoomsForTests(): void {
+  for (const room of rooms.values()) {
+    clearAutomationTimers(room);
+    for (const player of room.players) {
+      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    }
+  }
+  rooms.clear();
+  retiredSockets.length = 0;
+  reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
 }
 
 export function getRoom(roomCode: string): Room | undefined {

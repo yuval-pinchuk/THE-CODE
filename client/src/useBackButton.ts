@@ -18,8 +18,3 @@ export function useBackButton(handler: () => void | boolean) {
     };
   }, [handler]);
 }
-
-export function confirmExitApp(message: string): boolean {
-  if (!Capacitor.isNativePlatform()) return false;
-  return window.confirm(message);
-}

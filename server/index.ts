@@ -26,6 +26,8 @@ import {
   joinRoom,
   kickPlayer,
   leaveRoom,
+  markSocketPresent,
+  reconcileRoomPresence,
   requestRestart,
   setCode,
   startGame,
@@ -34,7 +36,9 @@ import {
   solve,
   toPublicState,
   updateLockedBoard,
+  broadcastStates,
 } from "./rooms.js";
+import { assetLinksJson } from "./assetlinks.js";
 import {
   dropRoomSubscriptions,
   getVapidPublicKey,
@@ -311,11 +315,30 @@ io.on("connection", (socket) => {
     );
   }));
 
+  socket.on("room:ping", safeHandler("room:ping", (...args: unknown[]) => {
+    const { ack } = splitAck(args);
+    const room = markSocketPresent(socket.id);
+    if (room) publishRoom(room.code, broadcastStates(room));
+    ack?.({ ok: true });
+  }));
+
   socket.on("game:start", safeHandler("game:start", (...args: unknown[]) => {
     const { payload, ack } = splitAck<StartGamePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
       return;
+    }
+    const roomBefore = getRoom(data.roomCode);
+    let presenceChanged = markSocketPresent(socket.id) !== null;
+    if (roomBefore) {
+      presenceChanged = reconcileRoomPresence(
+        roomBefore,
+        (socketId) => io.sockets.sockets.has(socketId),
+        (room, states) => publishRoom(room.code, states),
+        (code) => {
+          dropRoomSubscriptions(code);
+        },
+      ) || presenceChanged;
     }
     const result = startGame(
       data.roomCode,
@@ -323,6 +346,9 @@ io.on("connection", (socket) => {
       payload?.difficulty,
       payload?.turnSeconds,
     );
+    if (!result.ok && presenceChanged && roomBefore) {
+      publishRoom(roomBefore.code, broadcastStates(roomBefore));
+    }
     if (!result.ok) {
       ack?.({ ok: false, error: result.error });
       return;
@@ -490,6 +516,14 @@ const clientIndex = path.join(clientDist, "index.html");
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
+});
+
+// Android App Links. Takes effect only after this server is deployed.
+// PLAY_APP_SIGNING_SHA256 adds the Play App Signing cert (see assetlinks.ts).
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300");
+  res.type("application/json");
+  res.json(assetLinksJson());
 });
 
 if (existsSync(clientIndex)) {

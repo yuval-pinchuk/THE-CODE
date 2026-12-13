@@ -1,3 +1,5 @@
+import { safeLocalStorage } from "./safeStorage";
+
 const NOTES_PREFIX = "ofiny_notes_";
 const COIN_MARKS_PREFIX = "ofiny_coinmarks_";
 
@@ -29,7 +31,7 @@ export function loadCoinMarks(storageKey: string): CoinMarksMap {
 }
 
 export function saveCoinMarks(storageKey: string, marks: CoinMarksMap) {
-  localStorage.setItem(storageKey, JSON.stringify(marks));
+  safeLocalStorage.setItem(storageKey, JSON.stringify(marks));
 }
 
 export function emptyCoinMarks(gold: number, silver: number): CoinMarks {
@@ -60,9 +62,9 @@ export function normalizeCoinMarks(
 export function clearRoomNotes(roomCode: string) {
   const prefixes = [`${NOTES_PREFIX}${roomCode}_`, `${COIN_MARKS_PREFIX}${roomCode}_`];
   const toRemove: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
+  for (let i = 0; i < safeLocalStorage.length; i++) {
+    const key = safeLocalStorage.key(i);
     if (key && prefixes.some((p) => key.startsWith(p))) toRemove.push(key);
   }
-  for (const key of toRemove) localStorage.removeItem(key);
+  for (const key of toRemove) safeLocalStorage.removeItem(key);
 }

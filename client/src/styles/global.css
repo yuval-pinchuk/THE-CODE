@@ -1422,6 +1422,44 @@ button {
   }
 }
 
+.coach-top {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -0.35rem 0 0.1rem;
+}
+
+.coach-skip {
+  margin-inline-start: auto;
+  min-width: 44px;
+  min-height: 44px;
+  width: auto;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.coach-skip:hover,
+.coach-skip:focus-visible {
+  background: rgba(11, 61, 74, 0.06);
+  color: var(--navy);
+}
+
+.coach-nav {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.coach-nav .btn {
+  flex: 1 1 0;
+  width: auto;
+  min-height: 44px;
+}
+
 .coach-hint {
   flex: 1;
   text-align: center;
@@ -1429,6 +1467,7 @@ button {
   color: var(--teal);
   font-size: 0.9rem;
   align-self: center;
+  min-height: 44px;
 }
 
 .guide-backdrop {
@@ -1442,7 +1481,7 @@ button {
 }
 
 .guide-kicker {
-  margin: 0 0 0.25rem;
+  margin: 0;
   color: var(--muted);
   font-weight: 800;
   font-size: 0.85rem;

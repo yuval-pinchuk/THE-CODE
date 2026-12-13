@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  GUIDE_HISTORY_BODY,
   GUIDE_SAMPLE_GUESS,
   GUIDE_SECRET,
   GUIDE_STEPS,
+  SILVER_MEDAL_COPY,
   HOW_TO_LEGACY_KEY,
   HOW_TO_STORAGE_KEY,
   INTRO_FRAME_COLOR,
@@ -24,6 +26,13 @@ import {
   guideFeedback,
   guideHoleTarget,
   guidePlayingTab,
+  guideShowsBack,
+  guideShowsNext,
+  nextGuideStep,
+  previousGuideStep,
+  shouldAutoAdvanceElim,
+  shouldAutoAdvanceSetupRandom,
+  shouldBounceSetupLock,
   hasFinishedHowTo,
   lineFromGrid,
   markHowToFinished,
@@ -104,6 +113,8 @@ test("guide scores the guess the player made against the demo lock", () => {
   assert.match(row.body, /X: 5 · 4 · 8/);
   assert.match(row.body, /0 gold, 1 silver/);
   assert.match(row.body, /Tap 5 in AX/);
+  assert.match(row.body, new RegExp(SILVER_MEDAL_COPY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(row.body, /Wrong cells/);
   assert.equal(row.tap?.digit, 5);
   assert.equal(cellName(row.tap!.row, row.tap!.col), "AX");
 
@@ -286,6 +297,202 @@ test("already-crossed elim digit stays crossed and a tap may advance", () => {
   assert.equal(elimTapShouldBlockToggle("elim", target, marked), true);
   assert.equal(shouldAdvanceElimTap("elim", target, marked), true);
   assert.equal(elimTapShouldBlockToggle("history", target, marked), false);
+});
+
+test("elim coach explains a silver medal and where to cross it out", () => {
+  const row = guideFeedback("row", 0, [1, 2, 3]);
+  assert.deepEqual({ gold: row.gold, silver: row.silver }, { gold: 0, silver: 1 });
+  assert.equal(row.title, "One silver");
+  assert.equal(
+    row.body,
+    `X: 1 · 2 · 3 — 0 gold, 1 silver. ${SILVER_MEDAL_COPY} Tap 1 in AX.`,
+  );
+
+  const two = guideFeedback("row", 0, [9, 2, 1]);
+  assert.deepEqual({ gold: two.gold, silver: two.silver }, { gold: 0, silver: 2 });
+  assert.match(two.body, /0 gold, 2 silver/);
+  assert.ok(two.body.includes(SILVER_MEDAL_COPY));
+
+  const both = guideFeedback("row", 1, [3, 7, 1]);
+  assert.equal(both.gold, 1);
+  assert.equal(both.silver, 1);
+  assert.match(both.body, /Gold stays\. /);
+  assert.ok(both.body.includes(SILVER_MEDAL_COPY));
+
+  const miss = guideFeedback("row", 0, [1, 3, 6]);
+  assert.equal(miss.gold, 0);
+  assert.equal(miss.silver, 0);
+  assert.doesNotMatch(miss.body, /silver medal/);
+  const three = guideFeedback("row", 0, [4, 9, 2]);
+  assert.doesNotMatch(three.body, /silver medal/);
+});
+
+test("history coach lets the player decide the medal, and does not reveal it", () => {
+  assert.equal(
+    GUIDE_HISTORY_BODY,
+    "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses. The game doesn’t reveal which digit earned the medal.",
+  );
+  assert.doesNotMatch(GUIDE_HISTORY_BODY, /see which digits got gold or silver/);
+});
+
+test("back from elim returns to guess, and forward returns to elim without auto-advancing", () => {
+  assert.equal(guideShowsBack("setup-intro"), false);
+  assert.equal(previousGuideStep("setup-intro"), null);
+  assert.equal(nextGuideStep("setup-intro"), "setup-random");
+  assert.equal(previousGuideStep("setup-random"), "setup-intro");
+  assert.equal(previousGuideStep("setup-lock"), "setup-random");
+  assert.equal(nextGuideStep("done"), null);
+
+  for (const step of GUIDE_STEPS) {
+    if (step === "setup-intro") continue;
+    const prev = previousGuideStep(step);
+    assert.ok(prev, step);
+    assert.equal(nextGuideStep(prev), step, step);
+    assert.equal(guideShowsBack(step), true, step);
+  }
+
+  assert.equal(previousGuideStep("elim"), "guess");
+  assert.equal(nextGuideStep("guess"), "elim");
+  assert.equal(nextGuideStep("elim"), "history");
+
+  assert.equal(
+    shouldAutoAdvanceElim({
+      step: "elim",
+      alreadyCrossedOnArrival: true,
+      crossedNow: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoAdvanceElim({
+      step: "elim",
+      alreadyCrossedOnArrival: false,
+      crossedNow: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldAutoAdvanceElim({
+      step: "elim",
+      alreadyCrossedOnArrival: false,
+      crossedNow: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoAdvanceElim({
+      step: "guess",
+      alreadyCrossedOnArrival: false,
+      crossedNow: true,
+    }),
+    false,
+  );
+
+  assert.equal(
+    guideShowsNext({
+      step: "guess",
+      hasElimTap: true,
+      targetMissing: false,
+      holdAuto: true,
+      elimAlreadyCrossed: false,
+    }),
+    true,
+  );
+  assert.equal(
+    guideShowsNext({
+      step: "elim",
+      hasElimTap: true,
+      targetMissing: false,
+      holdAuto: true,
+      elimAlreadyCrossed: true,
+    }),
+    true,
+  );
+  assert.equal(
+    guideShowsNext({
+      step: "elim",
+      hasElimTap: true,
+      targetMissing: false,
+      holdAuto: false,
+      elimAlreadyCrossed: false,
+    }),
+    false,
+  );
+  assert.equal(
+    guideShowsNext({
+      step: "elim",
+      hasElimTap: true,
+      targetMissing: false,
+      holdAuto: false,
+      elimAlreadyCrossed: true,
+    }),
+    true,
+  );
+  assert.equal(
+    guideShowsNext({
+      step: "setup-intro",
+      hasElimTap: false,
+      targetMissing: false,
+      holdAuto: false,
+      elimAlreadyCrossed: false,
+    }),
+    true,
+  );
+
+  assert.equal(
+    shouldAutoAdvanceSetupRandom({
+      step: "setup-random",
+      lockReady: true,
+      holdAuto: true,
+      seenUnready: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoAdvanceSetupRandom({
+      step: "setup-random",
+      lockReady: true,
+      holdAuto: true,
+      seenUnready: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldAutoAdvanceSetupRandom({
+      step: "setup-random",
+      lockReady: true,
+      holdAuto: false,
+      seenUnready: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldBounceSetupLock({
+      step: "setup-lock",
+      phaseIsSetup: false,
+      lockReady: false,
+      holdAuto: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldBounceSetupLock({
+      step: "setup-lock",
+      phaseIsSetup: true,
+      lockReady: false,
+      holdAuto: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldBounceSetupLock({
+      step: "setup-lock",
+      phaseIsSetup: true,
+      lockReady: false,
+      holdAuto: true,
+    }),
+    false,
+  );
 });
 
 test("note ids still match AX-style cells", () => {

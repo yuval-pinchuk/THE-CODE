@@ -7,6 +7,7 @@ type Props = {
   body: string;
   target: string | null;
   onSkip: () => void;
+  onBack?: () => void;
   nextLabel?: string;
   onNext?: () => void;
 };
@@ -61,6 +62,7 @@ export default function Coach({
   body,
   target,
   onSkip,
+  onBack,
   onNext,
   nextLabel = "Next",
 }: Props) {
@@ -174,15 +176,22 @@ export default function Coach({
         aria-modal="false"
         aria-labelledby="coach-title"
       >
-        <p className="guide-kicker">How to play · {step + 1}/{total}</p>
+        <div className="coach-top">
+          <p className="guide-kicker">How to play · {step + 1}/{total}</p>
+          <button type="button" className="coach-skip" onClick={onSkip}>
+            Skip
+          </button>
+        </div>
         <h2 id="coach-title">{title}</h2>
         <p className="lobby-lead" style={{ marginBottom: "0.65rem" }}>
           {body}
         </p>
-        <div className="btn-row">
-          <button type="button" className="btn btn-ghost" onClick={onSkip}>
-            Skip
-          </button>
+        <div className="btn-row coach-nav">
+          {onBack ? (
+            <button type="button" className="btn btn-primary btn-half" onClick={onBack}>
+              Back
+            </button>
+          ) : null}
           {onNext ? (
             <button type="button" className="btn btn-primary btn-half" onClick={onNext}>
               {nextLabel}

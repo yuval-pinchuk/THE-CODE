@@ -16,6 +16,7 @@ import { hebrew } from "../client/src/i18n/he.ts";
 import { I18nProvider, useI18n } from "../client/src/i18n/I18nProvider.tsx";
 import { applyDocumentLocale, localeFromNavigator, LOCALE_KEY } from "../client/src/i18n/locale.ts";
 import { ERROR_CODE_KEYS, presentError } from "../client/src/i18n/presentError.ts";
+import { languagePickerVisible } from "../client/src/components/LanguagePicker.tsx";
 import { statsLine, waitingForPlayers, winnerSubtitle, winnerTitle } from "../client/src/roundResultsCopy.ts";
 import { ERROR_CODES } from "../shared/errorCodes.ts";
 
@@ -117,6 +118,18 @@ test("document direction follows the locale", () => {
   applyDocumentLocale("en");
   assert.equal(win.document.documentElement.dir, "ltr");
   globalThis.document = previous;
+});
+
+test("language picker is on home and in the lobby, and hidden once a round starts", () => {
+  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: false, phase: undefined }), true);
+  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "lobby" }), true);
+  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "setup" }), false);
+  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "playing" }), false);
+  assert.equal(languagePickerVisible({ guide: true, reconnecting: false, inRoom: false, phase: undefined }), false);
+  assert.equal(languagePickerVisible({ guide: false, reconnecting: true, inRoom: false, phase: undefined }), false);
+  const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
+  assert.match(app, /languagePickerVisible\(/);
+  assert.match(app, /<LanguagePicker \/>/);
 });
 
 test("switching language keeps component state", async () => {

@@ -4,7 +4,7 @@ import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { useBackButton } from "./useBackButton";
 import ConfirmDialog from "./components/ConfirmDialog";
-import LanguagePicker from "./components/LanguagePicker";
+import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
 import { roomCodeFromDeepLink } from "./deepLink";
@@ -842,7 +842,14 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">{t("tagline")}</p>
-          <LanguagePicker />
+          {languagePickerVisible({
+            guide,
+            reconnecting,
+            inRoom: Boolean(state),
+            phase,
+          }) ? (
+            <LanguagePicker />
+          ) : null}
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />

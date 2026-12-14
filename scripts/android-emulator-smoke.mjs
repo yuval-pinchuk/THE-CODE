@@ -238,6 +238,20 @@ async function clickButton(label) {
   note(`clicked ${label}`);
 }
 
+/** Yes button on ConfirmDialog. The visible label is Leave, Restart, or Remove. */
+async function clickConfirmYes() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) await connectCdp();
+  const clicked = await evaluate(`(() => {
+    const button = document.querySelector('[data-testid="confirm-yes"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`);
+  if (clicked !== true) throw new Error('Could not click [data-testid="confirm-yes"]');
+  note("clicked confirm-yes");
+  await delay(700);
+}
+
 async function clickButtonExpectingDialog(label) {
   const socket = ws;
   if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -495,7 +509,7 @@ async function run() {
 
   await setInput("#name", "Smoke");
   await setInput("#code", ROOM);
-  await clickButton("Create / join room");
+  await clickButton("Create room");
   await waitForText(`Room ${ROOM}`);
   await shot("02-lobby");
 
@@ -519,9 +533,9 @@ async function run() {
   await shot("03-lobby-back-cancel");
 
   await pressBack();
-  const lobbyLeave = await waitForDialog("Leave this game?");
+  await waitForDialog("Leave this game?");
   await shot("03-lobby-back-dialog");
-  await tapLabeled(lobbyLeave, "Confirm");
+  await clickConfirmYes();
   await waitDialogGone();
   await connectCdp();
   await waitForText("Enter a room");
@@ -560,9 +574,9 @@ async function run() {
   await shot("07-in-game-back-cancel");
 
   await pressBack();
-  const confirmDialog = await waitForDialog("leave the app");
+  await waitForDialog("leave the app");
   await shot("08-in-game-back-confirm-dialog");
-  await tapLabeled(confirmDialog, "Confirm");
+  await clickConfirmYes();
   await waitUntilBackground("In-game Back confirm");
   await shot("08-in-game-back-confirm");
 
@@ -570,8 +584,8 @@ async function run() {
   await waitForText("Leave room", 30000);
   await shot("09-restored");
   await clickButtonExpectingDialog("Leave room");
-  const leaveRestored = await waitForDialog("Leave this game?");
-  await tapLabeled(leaveRestored, "Confirm");
+  await waitForDialog("Leave this game?");
+  await clickConfirmYes();
   await waitDialogGone();
   await connectCdp();
   await waitForText("Enter a room");

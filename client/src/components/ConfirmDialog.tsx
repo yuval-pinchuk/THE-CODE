@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, type KeyboardEvent } from "react";
+import { copy, type ConfirmLabel } from "../copy";
 
 type Props = {
   message: string;
+  confirmLabel: ConfirmLabel;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-export default function ConfirmDialog({ message, onCancel, onConfirm }: Props) {
+export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfirm }: Props) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -56,15 +58,16 @@ export default function ConfirmDialog({ message, onCancel, onConfirm }: Props) {
             className="btn btn-ghost"
             onClick={onCancel}
           >
-            Cancel
+            {copy.cancel}
           </button>
           <button
             ref={confirmRef}
             type="button"
             className="btn btn-coral"
+            data-testid="confirm-yes"
             onClick={onConfirm}
           >
-            Confirm
+            {confirmLabel}
           </button>
         </div>
       </div>

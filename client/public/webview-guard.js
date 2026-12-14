@@ -11,6 +11,8 @@
   window.__PIN_WEBVIEW_BLOCKED = true;
 
   function show() {
+    var splash = document.getElementById("boot-splash");
+    if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
     var root = document.getElementById("root");
     if (!root) return;
     root.innerHTML = "";

@@ -416,7 +416,13 @@ describe("leave banners over socket clients", { concurrency: false }, () => {
     await join(eve, "5610", "Eve");
     await join(noa, "5610", "Noa");
     assert.equal((await emit(eve, "room:leave")).ok, true);
-    await until("lobby leave", () => danaStates.some((state) => !state.players.some((p) => p.name === "Eve")));
+    // The first roster snapshot also has no Eve, so wait for the leave text itself.
+    await until(
+      "lobby leave",
+      () =>
+        bannerTexts(danaStates, false).includes(short("Eve")) &&
+        bannerTexts(noaStates, false).includes(short("Eve")),
+    );
     assertBanners(danaStates, [short("Eve")]);
     assertBanners(noaStates, [short("Eve")]);
 
@@ -438,7 +444,11 @@ describe("leave banners over socket clients", { concurrency: false }, () => {
     assertBanners(hostStates, [short("Eve")]);
     assertBanners(lastStates, [short("Eve")]);
     assert.equal((await emit(last, "room:leave")).ok, true);
-    await until("back to lobby", () => hostStates.some((state) => state.phase === "lobby" && state.players.length === 1));
+    // Host's first snapshot is already a one-player lobby. Wait for both leave texts.
+    await until("back to lobby", () => {
+      const texts = bannerTexts(hostStates, false);
+      return texts.includes(short("Eve")) && texts.includes(long("Noa"));
+    });
     assertBanners(hostStates, [short("Eve"), long("Noa")]);
 
     const kicker = await connect();
@@ -450,7 +460,12 @@ describe("leave banners over socket clients", { concurrency: false }, () => {
     const guest = await join(kicked, "5612", "Eve");
     await join(watcher, "5612", "Noa");
     assert.equal((await emit(kicker, "room:kick", { playerId: guest.playerId })).ok, true);
-    await until("kicked", () => watcherStates.some((state) => !state.players.some((p) => p.name === "Eve")));
+    await until(
+      "kicked",
+      () =>
+        bannerTexts(kickerStates, false).includes(short("Eve")) &&
+        bannerTexts(watcherStates, false).includes(short("Eve")),
+    );
     assertBanners(kickerStates, [short("Eve")]);
     assertBanners(watcherStates, [short("Eve")]);
   });

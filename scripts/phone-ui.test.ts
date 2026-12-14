@@ -144,6 +144,7 @@ test("confirm dialog replaces the native prompt and exposes Cancel and Confirm",
     await act(async () => {
       root.render(createElement(ConfirmDialog, {
         message: "Restart this game? You’ll wait until everyone restarts or leaves.",
+        confirmLabel: "Restart",
         onCancel: () => {
           choice = false;
         },
@@ -157,8 +158,9 @@ test("confirm dialog replaces the native prompt and exposes Cancel and Confirm",
     assert.equal(dialog.getAttribute("aria-modal"), "true");
     assert.match(host.textContent ?? "", /Restart this game/);
     const buttons = [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
-    assert.deepEqual(buttons, ["Cancel", "Confirm"]);
-    const confirm = host.querySelectorAll("button")[1];
+    assert.deepEqual(buttons, ["Cancel", "Restart"]);
+    const confirm = host.querySelector("[data-testid='confirm-yes']");
+    assert.ok(confirm);
     await act(async () => {
       confirm.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });

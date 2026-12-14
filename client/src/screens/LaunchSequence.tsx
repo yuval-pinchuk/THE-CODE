@@ -1,121 +1,72 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  INTRO_HOLD_LAST_MS,
-  INTRO_PLACEHOLDER_MS,
-  INTRO_PLAYBACK_RATE,
-  INTRO_STALL_MS,
-  INTRO_VIDEO_PATH,
-  LAUNCH_FADE_MS,
-  OPENING_BRAND_MS,
-} from "../howToPlay";
+// Default React import: the node test loader compiles this file with the classic JSX runtime.
+import React, { useEffect, useRef, useState } from "react";
+import { copy } from "../copy";
+import { INTRO_PLAYBACK_RATE, INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
+import { releaseNativeSplash } from "../nativeSplash";
 
 type Props = {
   onRevealHome: () => void;
   onDone: () => void;
 };
 
-function notifyNativePainted() {
-  try {
-    const native = (window as unknown as { NineLockNative?: { videoPainted?: () => void } })
-      .NineLockNative;
-    native?.videoPainted?.();
-  } catch {
-    /* web */
-  }
-}
-
 /**
- * Cold-start sequence: Botimon clip (slowed, last frame held) → Nine Lock mark → home.
- * Layers cross-fade; the video stays hidden until a frame is ready to show.
+ * One short splash per cold start. The clip may play, but home is interactive
+ * by SPLASH_MAX_MS from navigation start, and the overlay never stays more
+ * than half a second after the app is ready. Invite links never mount this.
  */
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finished = useRef(false);
-  const stallTimer = useRef<number | null>(null);
-  const videoEnded = useRef(false);
+  const onDoneRef = useRef(onDone);
+  const onRevealRef = useRef(onRevealHome);
+  onDoneRef.current = onDone;
+  onRevealRef.current = onRevealHome;
   const [videoReady, setVideoReady] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [stage, setStage] = useState<"video" | "opening" | "leave">("video");
-
-  function clearStallTimer() {
-    if (stallTimer.current == null) return;
-    window.clearTimeout(stallTimer.current);
-    stallTimer.current = null;
-  }
 
   function endLaunch() {
     if (finished.current) return;
     finished.current = true;
-    onDone();
+    onDoneRef.current();
   }
 
-  function goOpening() {
-    if (finished.current) return;
-    clearStallTimer();
-    setStage((s) => (s === "video" ? "opening" : s));
-  }
+  useEffect(() => {
+    onRevealRef.current();
+    releaseNativeSplash();
+  }, []);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     v.playbackRate = INTRO_PLAYBACK_RATE;
     v.muted = true;
+    if (typeof v.play !== "function") return;
     const play = v.play();
-    if (play) void play.catch(() => {});
+    if (play && typeof play.catch === "function") void play.catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (videoReady) notifyNativePainted();
-  }, [videoReady]);
-
-  useEffect(() => {
-    if (videoReady) return;
-    const t = window.setTimeout(() => {
-      if (videoFailed) goOpening();
-      else notifyNativePainted();
-    }, INTRO_PLACEHOLDER_MS);
-    return () => window.clearTimeout(t);
-  }, [videoReady, videoFailed]);
-
-  // If the clip stalls, or never fires canplay / error / ended, leave the intro.
-  // Restarts once playback starts so a slow fetch still gets a full window.
-  useEffect(() => {
-    if (stage !== "video" || videoEnded.current) return;
-    const id = window.setTimeout(goOpening, INTRO_STALL_MS);
-    stallTimer.current = id;
-    return () => {
-      window.clearTimeout(id);
-      if (stallTimer.current === id) stallTimer.current = null;
-    };
-  }, [stage, videoReady]);
-
-  useEffect(() => {
-    if (stage !== "opening") return;
-    onRevealHome();
-    const leave = window.setTimeout(() => setStage("leave"), OPENING_BRAND_MS);
-    return () => window.clearTimeout(leave);
-  }, [stage]);
-
-  useEffect(() => {
-    if (stage !== "leave") return;
-    const done = window.setTimeout(endLaunch, LAUNCH_FADE_MS);
-    return () => window.clearTimeout(done);
-  }, [stage]);
-
-  function onVideoEnded() {
-    videoEnded.current = true;
-    clearStallTimer();
-    const v = videoRef.current;
-    if (v) {
-      v.pause();
-      if (v.duration) v.currentTime = Math.max(0, v.duration - 0.04);
+    const onSkip = () => endLaunch();
+    window.addEventListener("ninelock-skip-splash", onSkip);
+    const elapsed = launchElapsedMs();
+    document.documentElement.dataset.splashReadyAt = String(Math.round(elapsed));
+    const skippedEarly = Boolean(
+      (window as Window & { __NINELOCK_SKIP_SPLASH?: boolean }).__NINELOCK_SKIP_SPLASH,
+    );
+    const hold = skippedEarly ? 0 : splashHoldAfterReady(elapsed);
+    if (hold <= 0) {
+      endLaunch();
+      return () => window.removeEventListener("ninelock-skip-splash", onSkip);
     }
-    window.setTimeout(goOpening, Math.max(0, INTRO_HOLD_LAST_MS - LAUNCH_FADE_MS));
-  }
+    const t = window.setTimeout(endLaunch, hold);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("ninelock-skip-splash", onSkip);
+    };
+  }, []);
 
   return (
-    <div className="launch-root" onClick={goOpening} role="presentation">
-      <div className={`launch-layer launch-video-layer ${stage === "video" ? "on" : "off"}`}>
+    <div className="launch-root" onClick={endLaunch} role="presentation">
+      <div className="launch-layer launch-video-layer on">
         <video
           ref={videoRef}
           className={`intro-video ${videoReady ? "on" : ""}`}
@@ -129,24 +80,27 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
             const v = videoRef.current;
             if (v && v.videoWidth > 0) setVideoReady(true);
           }}
-          onEnded={onVideoEnded}
-          onError={() => {
-            setVideoFailed(true);
-            notifyNativePainted();
-          }}
+          onError={() => setVideoReady(false)}
         />
       </div>
-      {stage !== "video" ? (
-        <div
-          className={`launch-layer opening-brand ${stage === "opening" ? "on" : "off"}`}
-          aria-hidden={stage !== "opening"}
-        >
-          <img className="opening-mark" src="/apple-touch-icon.png" alt="" />
-          <h1 className="brand opening-title">
+      {videoReady ? null : (
+        <div className="intro-placeholder">
+          <p className="intro-kicker">BOTIMON</p>
+          <h1 className="brand intro-brand">
             Nine <span>Lock</span>
           </h1>
         </div>
-      ) : null}
+      )}
+      <button
+        type="button"
+        className="launch-skip"
+        onClick={(event) => {
+          event.stopPropagation();
+          endLaunch();
+        }}
+      >
+        {copy.skip}
+      </button>
     </div>
   );
 }

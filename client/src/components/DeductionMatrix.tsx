@@ -21,6 +21,8 @@ type Props = {
   canOfferSolve?: boolean;
   busy?: boolean;
   onSolveBoard?: (grid: Grid) => void;
+  /** Pins the large digit editor on this cell (how-to-play highlight). */
+  editorCell?: { row: number; col: number } | null;
 };
 
 type NotesState = {
@@ -33,6 +35,9 @@ type NotesState = {
 
 const SOLE_SURVIVOR_MS = 2000;
 const LONG_PRESS_MS = 1000;
+
+/** One-time "long press = lock" hint. Cleared through safeLocalStorage. */
+export const HOLD_LOCK_HINT_KEY = "ninelock_hold_lock_hint_dismissed";
 
 function defaultCrossed(): boolean[][][] {
   return Array.from({ length: 3 }, () =>
@@ -308,9 +313,13 @@ export default function DeductionMatrix({
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
+  editorCell = null,
 }: Props) {
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(
+    () => safeLocalStorage.getItem(HOLD_LOCK_HINT_KEY) === "1",
+  );
   const [holding, setHolding] = useState<{ r: number; c: number; digitIndex: number } | null>(
     null,
   );
@@ -525,11 +534,9 @@ export default function DeductionMatrix({
     }
   }, [notes.crossed, notes.locked, editing]);
 
-  function cellMode(r: number, c: number): "big" | "grid" {
-    if (editing?.r === r && editing?.c === c) return "grid";
-    if (notes.locked[r][c] !== null) return "big";
-    if (soleSurvivor(notes.crossed[r][c]) !== null) return "big";
-    return "grid";
+  function dismissHoldHint() {
+    safeLocalStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    setHintDismissed(true);
   }
 
   function bigDigit(r: number, c: number): number {
@@ -537,9 +544,50 @@ export default function DeductionMatrix({
   }
 
   const completeGrid = useMemo(() => completeBoardGrid(notes), [notes]);
+  const active = editorCell ? { r: editorCell.row, c: editorCell.col } : editing;
+
+  function renderEditorDigit(r: number, c: number, i: number, rowLabel: string, colLabel: string) {
+    const isHolding = holding?.r === r && holding?.c === c && holding.digitIndex === i;
+    return (
+      <button
+        key={i}
+        type="button"
+        className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
+        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
+        aria-pressed={notes.crossed[r][c][i]}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          onDigitPointerDown(r, c, i);
+        }}
+        onPointerUp={onDigitPointerEnd}
+        onPointerCancel={onDigitPointerEnd}
+        onLostPointerCapture={onDigitPointerEnd}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (longPressDone.current) {
+            longPressDone.current = false;
+            return;
+          }
+          toggle(r, c, i);
+        }}
+        aria-label={`Toggle ${i + 1} in ${colLabel}-${rowLabel}. Hold to lock.`}
+      >
+        {i + 1}
+      </button>
+    );
+  }
 
   return (
     <div>
+      {hintDismissed ? null : (
+        <div className="deduction-hint" data-hold-hint="open">
+          <p>Tap = mark or clear. Long press = lock.</p>
+          <button type="button" className="deduction-hint-dismiss" onClick={dismissHoldHint}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="deduction">
         <div />
         {COL_LABELS.map((label) => (
@@ -551,8 +599,11 @@ export default function DeductionMatrix({
           <Fragment key={rowLabel}>
             <div className="grid-row-label">{rowLabel}</div>
             {COL_LABELS.map((colLabel, c) => {
-              const mode = cellMode(r, c);
-              if (mode === "big") {
+              const isActive = active?.r === r && active?.c === c;
+              const showBig =
+                !isActive &&
+                (notes.locked[r][c] !== null || soleSurvivor(notes.crossed[r][c]) !== null);
+              if (showBig) {
                 const digit = bigDigit(r, c);
                 const pending = notes.locked[r][c] === null;
                 return (
@@ -561,55 +612,53 @@ export default function DeductionMatrix({
                     type="button"
                     className={`deduction-cell deduction-cell-big ${pending ? "pending" : "locked"}`}
                     onClick={() => openBigCell(r, c)}
-                    aria-label={`Cell ${rowLabel}${colLabel} is ${digit}. Tap to edit.`}
+                    aria-label={`Cell ${colLabel}-${rowLabel} is ${digit}. Tap to edit.`}
                   >
                     <span className="deduction-big-digit">{digit}</span>
                   </button>
                 );
               }
               return (
-                <div
+                <button
                   key={`${rowLabel}${colLabel}`}
-                  className="deduction-cell"
-                  onClick={() => focusCell(r, c)}
+                  type="button"
+                  className={`deduction-cell ${isActive ? "is-selected" : ""}`}
+                  aria-expanded={isActive}
+                  aria-controls={isActive ? "deduction-editor" : undefined}
+                  aria-label={`Cell ${colLabel}-${rowLabel}. Tap to edit notes.`}
+                  onClick={() => {
+                    focusCell(r, c);
+                    setEditing({ r, c });
+                  }}
                 >
-                  {Array.from({ length: 9 }, (_, i) => {
-                    const isHolding =
-                      holding?.r === r && holding?.c === c && holding.digitIndex === i;
-                    return (
-                      <button
+                  <span className="deduction-mini" aria-hidden="true">
+                    {Array.from({ length: 9 }, (_, i) => (
+                      <span
                         key={i}
-                        type="button"
-                        className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
-                        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          onDigitPointerDown(r, c, i);
-                        }}
-                        onPointerUp={onDigitPointerEnd}
-                        onPointerCancel={onDigitPointerEnd}
-                        onLostPointerCapture={onDigitPointerEnd}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (longPressDone.current) {
-                            longPressDone.current = false;
-                            return;
-                          }
-                          toggle(r, c, i);
-                        }}
-                        aria-label={`Toggle ${i + 1} in ${rowLabel}${colLabel}. Hold to lock.`}
+                        className={`deduction-mini-digit ${notes.crossed[r][c][i] ? "out" : ""}`}
                       >
                         {i + 1}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                    ))}
+                  </span>
+                </button>
               );
             })}
           </Fragment>
         ))}
       </div>
+      {active ? (
+        <div className="deduction-editor" id="deduction-editor">
+          <p className="deduction-editor-label" id="deduction-editor-label">
+            Cell {COL_LABELS[active.c]}-{ROW_LABELS[active.r]}
+          </p>
+          <div className="deduction-editor-grid" role="group" aria-labelledby="deduction-editor-label">
+            {Array.from({ length: 9 }, (_, i) =>
+              renderEditorDigit(active.r, active.c, i, ROW_LABELS[active.r], COL_LABELS[active.c]),
+            )}
+          </div>
+        </div>
+      ) : null}
       <div className="btn-row" style={{ marginTop: "0.75rem" }}>
         <button type="button" className="btn btn-ghost" onClick={reset}>
           Reset notes

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   players: PublicPlayer[];
@@ -26,6 +27,7 @@ export default function AssignmentCircle({
   onClose,
 }: Props) {
   const [peekId, setPeekId] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(true, onClose, peekId);
   const size = 300;
   const cx = size / 2;
   const cy = size / 2;
@@ -51,10 +53,11 @@ export default function AssignmentCircle({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Who solves for whom"
+      aria-labelledby={peekPlayer ? "assignment-peek-title" : "assignment-title"}
       onClick={onClose}
     >
       <div className="modal assignment-modal" onClick={(e) => e.stopPropagation()}>
@@ -68,7 +71,7 @@ export default function AssignmentCircle({
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+            <h2 id="assignment-peek-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
               {peekPlayer.name}’s board
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>
@@ -102,7 +105,7 @@ export default function AssignmentCircle({
           </div>
         ) : (
           <>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+            <h2 id="assignment-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
               Who solves whom
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>

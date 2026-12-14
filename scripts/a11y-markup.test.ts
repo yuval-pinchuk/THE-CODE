@@ -1,0 +1,331 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { after, before, describe, test } from "node:test";
+import { build } from "esbuild";
+import { Window } from "happy-dom";
+import { createElement, act, type ComponentType } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+const css = readFileSync(path.join(import.meta.dirname, "../client/src/styles/global.css"), "utf8");
+
+describe("accessibility markup", () => {
+  let win: Window;
+  let host: HTMLDivElement;
+  let root: Root;
+  let COL_LABELS: readonly string[];
+  let ROW_LABELS: readonly string[];
+  let HOLD_LOCK_HINT_KEY: string;
+  let ConfirmDialog: ComponentType<{ message: string; onCancel: () => void; onConfirm: () => void }>;
+  let DeductionMatrix: ComponentType<{ storageKey: string; editorCell?: { row: number; col: number } | null }>;
+  let HistoryCoinMarksModal: ComponentType<Record<string, unknown>>;
+  let LabeledGrid: ComponentType<{ values: (number | null)[][] }>;
+  let SolveCelebration: ComponentType<Record<string, unknown>>;
+  let LearnPrompt: ComponentType<{ onYes: () => void; onNo: () => void }>;
+  let Coach: ComponentType<{
+    step: number;
+    total: number;
+    title: string;
+    body: string;
+    target: string | null;
+    onSkip: () => void;
+  }>;
+  const bundlePath = path.join(import.meta.dirname, ".a11y-markup-entry.mjs");
+  const previous = {
+    window: globalThis.window,
+    document: globalThis.document,
+    HTMLElement: globalThis.HTMLElement,
+    Node: globalThis.Node,
+    KeyboardEvent: globalThis.KeyboardEvent,
+    MouseEvent: globalThis.MouseEvent,
+    PointerEvent: globalThis.PointerEvent,
+    getComputedStyle: globalThis.getComputedStyle,
+    navigator: globalThis.navigator,
+  };
+
+  before(async () => {
+    await build({
+      stdin: {
+        contents: `
+          export { default as ConfirmDialog } from "./client/src/components/ConfirmDialog.tsx";
+          export { default as DeductionMatrix, HOLD_LOCK_HINT_KEY } from "./client/src/components/DeductionMatrix.tsx";
+          export { default as HistoryCoinMarksModal } from "./client/src/components/HistoryCoinMarksModal.tsx";
+          export { default as LabeledGrid } from "./client/src/components/LabeledGrid.tsx";
+          export { default as SolveCelebration } from "./client/src/components/SolveCelebration.tsx";
+          export { default as LearnPrompt } from "./client/src/screens/LearnPrompt.tsx";
+          export { default as Coach } from "./client/src/screens/Coach.tsx";
+          export { COL_LABELS, ROW_LABELS } from "./shared/types.ts";
+        `,
+        resolveDir: path.join(import.meta.dirname, ".."),
+        sourcefile: "a11y-markup-entry.tsx",
+        loader: "tsx",
+      },
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "es2022",
+      outfile: bundlePath,
+      jsx: "automatic",
+      alias: { "@shared": path.join(import.meta.dirname, "../shared") },
+      external: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
+    });
+    const mod = await import(pathToFileURL(bundlePath).href);
+    COL_LABELS = mod.COL_LABELS;
+    ROW_LABELS = mod.ROW_LABELS;
+    HOLD_LOCK_HINT_KEY = mod.HOLD_LOCK_HINT_KEY;
+    ConfirmDialog = mod.ConfirmDialog;
+    DeductionMatrix = mod.DeductionMatrix;
+    HistoryCoinMarksModal = mod.HistoryCoinMarksModal;
+    LabeledGrid = mod.LabeledGrid;
+    SolveCelebration = mod.SolveCelebration;
+    LearnPrompt = mod.LearnPrompt;
+    Coach = mod.Coach;
+    win = new Window({ url: "http://localhost/" });
+    globalThis.window = win as unknown as Window & typeof globalThis.window;
+    globalThis.document = win.document as unknown as Document;
+    globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+    globalThis.Node = win.Node as unknown as typeof Node;
+    globalThis.KeyboardEvent = win.KeyboardEvent as unknown as typeof KeyboardEvent;
+    globalThis.MouseEvent = win.MouseEvent as unknown as typeof MouseEvent;
+    globalThis.PointerEvent = win.PointerEvent as unknown as typeof PointerEvent;
+    globalThis.getComputedStyle = win.getComputedStyle.bind(win) as typeof getComputedStyle;
+    Object.defineProperty(globalThis, "navigator", { value: win.navigator, configurable: true });
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = win.document.createElement("div");
+    win.document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  after(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    await win.happyDOM.close();
+    globalThis.window = previous.window;
+    globalThis.document = previous.document;
+    globalThis.HTMLElement = previous.HTMLElement;
+    globalThis.Node = previous.Node;
+    globalThis.KeyboardEvent = previous.KeyboardEvent;
+    globalThis.MouseEvent = previous.MouseEvent;
+    globalThis.PointerEvent = previous.PointerEvent;
+    globalThis.getComputedStyle = previous.getComputedStyle;
+    Object.defineProperty(globalThis, "navigator", { value: previous.navigator, configurable: true });
+    await rm(bundlePath, { force: true });
+  });
+
+  async function render(node: ReturnType<typeof createElement>) {
+    await act(async () => {
+      root.render(node);
+    });
+  }
+
+  test("grid cells name the column, row, and value", async () => {
+    await render(createElement(LabeledGrid, {
+      values: [
+        [5, null, null],
+        [null, null, null],
+        [null, null, null],
+      ],
+    }));
+    const buttons = [...host.querySelectorAll("button")];
+    assert.equal(buttons.length, 9);
+    assert.equal(buttons[0].getAttribute("aria-label"), `Cell ${COL_LABELS[0]}-${ROW_LABELS[0]}: 5`);
+    assert.equal(buttons[1].getAttribute("aria-label"), `Cell ${COL_LABELS[1]}-${ROW_LABELS[0]}, empty`);
+    assert.ok(buttons.every((button) => (button.getAttribute("aria-label") ?? "").length > 0));
+  });
+
+  test("hold-to-lock hint dismisses once through safe storage", async () => {
+    win.localStorage.removeItem(HOLD_LOCK_HINT_KEY);
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes" }));
+    const hint = host.querySelector("[data-hold-hint='open']");
+    assert.ok(hint);
+    assert.match(hint.textContent ?? "", /Long press = lock/);
+    const dismiss = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Dismiss");
+    assert.ok(dismiss);
+    await act(async () => {
+      dismiss.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(host.querySelector("[data-hold-hint='open']"), null);
+    assert.equal(win.localStorage.getItem(HOLD_LOCK_HINT_KEY), "1");
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-2" }));
+    assert.equal(host.querySelector("[data-hold-hint='open']"), null);
+  });
+
+  test("opening a cell keeps mark and does not drop the nine digits", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-mark" }));
+    const cell = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A-X. Tap to edit notes.",
+    );
+    assert.ok(cell);
+    const minis = cell.querySelectorAll(".deduction-mini-digit");
+    assert.deepEqual([...minis].map((node) => node.textContent), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    await act(async () => {
+      cell.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const digits = [...host.querySelectorAll(".deduction-editor-grid .deduction-digit")];
+    assert.equal(digits.length, 9);
+    assert.equal(digits[0].getAttribute("aria-label"), "Toggle 1 in A-X. Hold to lock.");
+    await act(async () => {
+      digits[0].dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const crossed = host.querySelector(".deduction-editor-grid .deduction-digit");
+    assert.ok(crossed?.classList.contains("out"));
+  });
+
+  test("pinned editor cell exposes the guide target", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    await render(createElement(DeductionMatrix, {
+      storageKey: "a11y-notes-guide",
+      editorCell: { row: 1, col: 2 },
+    }));
+    const target = host.querySelector("[data-guide='note-YC-4']");
+    assert.ok(target);
+    assert.equal(target.getAttribute("aria-label"), "Toggle 4 in C-Y. Hold to lock.");
+  });
+
+  test("confirm dialog restores focus and closes on Escape", async () => {
+    const opener = win.document.createElement("button");
+    opener.textContent = "Restart";
+    win.document.body.appendChild(opener);
+    opener.focus();
+    let closed = false;
+    await render(createElement(ConfirmDialog, {
+      message: "Restart this game?",
+      onCancel: () => {
+        closed = true;
+      },
+      onConfirm: () => {},
+    }));
+    const dialog = host.querySelector("[role='dialog']");
+    assert.equal(dialog?.getAttribute("aria-labelledby"), "confirm-dialog-title");
+    assert.equal(document.activeElement, host.querySelector("button"));
+    dialog?.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    assert.equal(closed, true);
+    await render(createElement("div"));
+    assert.equal(document.activeElement, opener);
+    opener.remove();
+  });
+
+  test("learn prompt traps Tab and Escape declines", async () => {
+    let answer: string | null = null;
+    await render(createElement(LearnPrompt, {
+      onYes: () => {
+        answer = "yes";
+      },
+      onNo: () => {
+        answer = "no";
+      },
+    }));
+    const dialog = host.querySelector("[role='dialog']");
+    assert.equal(dialog?.getAttribute("aria-labelledby"), "learn-title");
+    const [noButton, yesButton] = [...host.querySelectorAll("button")];
+    yesButton.focus();
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    assert.equal(document.activeElement, noButton);
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(answer, "no");
+  });
+
+  test("coin mark dialog is named", async () => {
+    await render(createElement(HistoryCoinMarksModal, {
+      entry: {
+        id: "g1",
+        playerId: "p1",
+        playerName: "Ada",
+        axis: "row",
+        index: 0,
+        label: "X",
+        values: [1, 2, 3],
+        gold: 1,
+        silver: 1,
+      },
+      marks: { gold: [null], silver: [2] },
+      onChange: () => {},
+      onClose: () => {},
+    }));
+    const dialog = host.querySelector("[role='dialog']");
+    assert.equal(dialog?.getAttribute("aria-labelledby"), "coin-marks-title");
+    assert.equal(host.querySelector("#coin-marks-title")?.textContent, "Line X: 1 2 3");
+  });
+
+  test("Escape skips the coach unless a modal is open", async () => {
+    let skips = 0;
+    await render(createElement(Coach, {
+      step: 1,
+      total: 3,
+      title: "Notes",
+      body: "Cross out digits.",
+      target: null,
+      onSkip: () => {
+        skips += 1;
+      },
+    }));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(skips, 1);
+    await render(createElement("div", null,
+      createElement("div", { className: "modal-backdrop", role: "dialog", "aria-modal": "true" }),
+      createElement(Coach, {
+        step: 1,
+        total: 3,
+        title: "Notes",
+        body: "Cross out digits.",
+        target: null,
+        onSkip: () => {
+          skips += 1;
+        },
+      }),
+    ));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(skips, 1);
+  });
+
+  test("reduced motion skips the celebration canvas", async () => {
+    let frames = 0;
+    win.requestAnimationFrame = (() => {
+      frames += 1;
+      return frames;
+    }) as typeof win.requestAnimationFrame;
+    const media = win.matchMedia.bind(win);
+    win.matchMedia = ((query: string) => {
+      if (query.includes("prefers-reduced-motion")) {
+        return {
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener() {},
+          removeEventListener() {},
+          addListener() {},
+          removeListener() {},
+          dispatchEvent() {
+            return false;
+          },
+        } as unknown as MediaQueryList;
+      }
+      return media(query);
+    }) as typeof win.matchMedia;
+    await render(createElement(SolveCelebration, {
+      celebration: {
+        id: "c1",
+        solverId: "p1",
+        solverName: "Ada",
+        targetId: "p2",
+        targetName: "Bob",
+      },
+      viewerId: "p1",
+      busy: false,
+      canContinue: true,
+      onContinue: () => {},
+      onRestart: () => {},
+      onLeave: () => {},
+    }));
+    assert.equal(frames, 0);
+    assert.equal(host.querySelector("[role='dialog']")?.getAttribute("aria-labelledby"), "celebration-title");
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+    assert.match(css, /\.confetti-canvas \{\s*display: none !important;/);
+    assert.match(css, /clip-path: polygon/);
+    assert.match(css, /\.coin\.silver[\s\S]*linear-gradient/);
+  });
+});

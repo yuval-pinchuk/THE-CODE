@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { GuessHistoryEntry } from "@shared/types";
 import type { CoinMarks } from "../notesStorage";
+import { useDialogA11y } from "../useDialogA11y";
 import Coins from "./Coins";
 
 type Props = {
@@ -30,6 +31,7 @@ export default function HistoryCoinMarksModal({
   );
 
   const guessDigits = [...new Set(entry.values)];
+  const dialogRef = useDialogA11y(true, onClose, entry.id);
 
   function setMark(kind: "gold" | "silver", index: number, digit: number | null) {
     const next: CoinMarks = {
@@ -61,10 +63,11 @@ export default function HistoryCoinMarksModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Mark coins"
+      aria-labelledby="coin-marks-title"
       onClick={onClose}
     >
       <div
@@ -72,7 +75,7 @@ export default function HistoryCoinMarksModal({
         onClick={(e) => e.stopPropagation()}
       >
         <p className="guess-result-kicker">Your guess</p>
-        <h2 className="guess-result-title">
+        <h2 id="coin-marks-title" className="guess-result-title">
           Line {entry.label}: {entry.values.join(" ")}
         </h2>
         <p className="coin-marks-lead">

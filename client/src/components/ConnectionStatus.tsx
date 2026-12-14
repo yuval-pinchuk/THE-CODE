@@ -62,8 +62,8 @@ export default function ConnectionStatus() {
         fontWeight: 700,
         fontSize: "0.9rem",
         zIndex: 1000,
-        background: showError ? "var(--coral)" : "var(--gold)",
-        color: showError ? "white" : "var(--ink)",
+        background: showError ? "#c8391c" : "var(--gold)",
+        color: showError ? "#fff" : "var(--ink)",
         boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
       }}
     >
@@ -72,6 +72,7 @@ export default function ConnectionStatus() {
           Unable to reach server. Check your connection.
           <button
             type="button"
+            className="connection-retry"
             onClick={() => {
               setShowError(false);
               setIsReconnecting(true);
@@ -79,10 +80,12 @@ export default function ConnectionStatus() {
             }}
             style={{
               marginLeft: "0.75rem",
-              padding: "0.3rem 0.75rem",
+              padding: "0.3rem 0.85rem",
+              minWidth: 44,
+              minHeight: 44,
               background: "white",
-              color: "var(--coral)",
-              borderRadius: "4px",
+              color: "var(--navy)",
+              borderRadius: "999px",
               fontWeight: 700,
               fontSize: "0.85rem",
             }}

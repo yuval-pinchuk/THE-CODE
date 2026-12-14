@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CelebrationState } from "@shared/types";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   celebration: CelebrationState;
@@ -74,19 +75,27 @@ export default function SolveCelebration({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isSolver = celebration.solverId === viewerId;
+  const dialogRef = useDialogA11y(true, onContinue, celebration.id);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     return burstConfetti(canvas);
   }, [celebration.id]);
 
   return (
-    <div className="modal-backdrop celebration-backdrop" role="dialog" aria-modal="true">
+    <div
+      ref={dialogRef}
+      className="modal-backdrop celebration-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="celebration-title"
+    >
       <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />
       <div className="modal celebration-modal">
         <p className="guess-result-kicker">Code cracked!</p>
-        <h2 className="celebration-title">
+        <h2 id="celebration-title" className="celebration-title">
           {isSolver ? "You" : celebration.solverName} solved{" "}
           {celebration.targetId === viewerId ? "your" : `${celebration.targetName}’s`} code
         </h2>

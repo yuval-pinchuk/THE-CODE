@@ -1,0 +1,343 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { createServer, type Server } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { build } from "esbuild";
+import puppeteer, { type Browser, type Page } from "puppeteer-core";
+
+const require = createRequire(import.meta.url);
+const repoRoot = path.join(import.meta.dirname, "..");
+const axePath = require.resolve("axe-core/axe.min.js");
+const MIN = 44;
+const VIEWPORTS = [
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+] as const;
+const SCREENS = ["home", "lobby", "setup", "game"] as const;
+
+type ControlSize = {
+  tag: string;
+  name: string;
+  width: number;
+  height: number;
+};
+
+function chromePath(): string {
+  const fromPath = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].flatMap((bin) => {
+    try {
+      const found = execFileSync("which", [bin], { encoding: "utf8" }).trim();
+      return found ? [found] : [];
+    } catch {
+      return [];
+    }
+  });
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    ...fromPath,
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/usr/local/bin/google-chrome",
+  ].filter((item): item is string => Boolean(item));
+  const found = candidates.find((item) => existsSync(item));
+  if (!found) throw new Error(`Chrome not found. Tried ${candidates.join(", ")}`);
+  return found;
+}
+
+function listen(server: Server): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address && typeof address === "object") resolve(address.port);
+      else reject(new Error("no port"));
+    });
+  });
+}
+
+describe("tap targets, overflow, and axe", () => {
+  let browser: Browser;
+  let port = 0;
+  let server: Server;
+
+  before(async () => {
+    const bundled = await build({
+      absWorkingDir: repoRoot,
+      entryPoints: [path.join(repoRoot, "scripts/a11y-harness.tsx")],
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      write: false,
+      jsx: "automatic",
+      alias: { "@shared": path.join(repoRoot, "shared") },
+      define: {
+        "import.meta.env.PROD": "false",
+        "import.meta.env.DEV": "true",
+        "import.meta.env.VITE_GAME_SERVER_URL": '""',
+        "import.meta.env.VITE_PUBLIC_GAME_URL": '"http://127.0.0.1"',
+      },
+    });
+    const js = bundled.outputFiles[0].text;
+    const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+    const html = `<!doctype html>
+<html class="app-ready">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/global.css">
+</head>
+<body class="app-ready">
+  <div id="root"></div>
+  <script src="/harness.js"></script>
+</body>
+</html>`;
+    server = createServer((req, res) => {
+      const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      if (pathname === "/harness.js") {
+        res.setHeader("content-type", "text/javascript; charset=utf-8");
+        res.end(js);
+        return;
+      }
+      if (pathname === "/global.css") {
+        res.setHeader("content-type", "text/css; charset=utf-8");
+        res.end(css);
+        return;
+      }
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.end(html);
+    });
+    port = await listen(server);
+    browser = await puppeteer.launch({
+      executablePath: chromePath(),
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+  });
+
+  after(async () => {
+    await browser?.close();
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  async function open(screen: string, viewport: { width: number; height: number }, motion: "reduce" | "no-preference") {
+    const page = await browser.newPage();
+    await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: 1 });
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
+    await page.goto(`http://127.0.0.1:${port}/?screen=${screen}`, { waitUntil: "networkidle0" });
+    await page.waitForSelector(".app-shell");
+    return page;
+  }
+
+  async function sizes(page: Page): Promise<ControlSize[]> {
+    return page.evaluate(() => {
+      const nodes = [...document.querySelectorAll("button, input, [role='button'], a[href]")];
+      return nodes.flatMap((node) => {
+        if (!(node instanceof HTMLElement)) return [];
+        if (node instanceof HTMLInputElement && node.type === "hidden") return [];
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return [];
+        const rect = node.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return [];
+        const name = (node.getAttribute("aria-label") || node.textContent || node.tagName).trim().replace(/\s+/g, " ").slice(0, 80);
+        return [{ tag: node.tagName.toLowerCase(), name, width: rect.width, height: rect.height }];
+      });
+    });
+  }
+
+  function assertSizes(found: ControlSize[], label: string) {
+    const small = found.filter((item) => item.width < MIN || item.height < MIN);
+    for (const item of found) {
+      console.log(`${label} ${item.width.toFixed(1)}x${item.height.toFixed(1)} ${item.tag} ${item.name}`);
+    }
+    assert.deepEqual(
+      small.map((item) => `${item.width.toFixed(1)}x${item.height.toFixed(1)} ${item.tag} ${item.name}`),
+      [],
+      `${label} controls under ${MIN}px`,
+    );
+  }
+
+  async function assertNoOverflow(page: Page, label: string) {
+    const report = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const past = [...document.body.querySelectorAll("*")].flatMap((node) => {
+        if (!(node instanceof HTMLElement)) return [];
+        const rect = node.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return [];
+        if (rect.right <= window.innerWidth + 1 && rect.left >= -1) return [];
+        return [`${node.tagName}.${String(node.className).slice(0, 60)} right=${rect.right.toFixed(1)}`];
+      });
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        innerWidth: window.innerWidth,
+        past: past.slice(0, 12),
+      };
+    });
+    console.log(
+      `${label} overflow scrollWidth=${report.scrollWidth} clientWidth=${report.clientWidth} inner=${report.innerWidth}`,
+    );
+    assert.deepEqual(report.past, [], `${label} paints past the viewport`);
+    assert.ok(
+      report.scrollWidth <= report.clientWidth + 1,
+      `${label} scrollWidth ${report.scrollWidth} != clientWidth ${report.clientWidth}`,
+    );
+  }
+
+  async function axe(page: Page) {
+    await page.addScriptTag({ path: axePath });
+    return page.evaluate(async () => {
+      const runner = (window as unknown as {
+        axe: {
+          run: (node: Element, options: unknown) => Promise<{
+            violations: { id: string; impact: string | null; nodes: { html: string; failureSummary?: string }[] }[];
+          }>;
+        };
+      }).axe;
+      const result = await runner.run(document.body, {
+        runOnly: { type: "rule", values: ["color-contrast", "button-name"] },
+        resultTypes: ["violations"],
+      });
+      return result.violations.map((violation) => ({
+        id: violation.id,
+        impact: violation.impact,
+        nodes: violation.nodes.slice(0, 6).map((node) => ({
+          html: node.html,
+          summary: node.failureSummary ?? "",
+        })),
+      }));
+    });
+  }
+
+  for (const viewport of VIEWPORTS) {
+    for (const screen of SCREENS) {
+      test(`${screen} controls at ${viewport.width}x${viewport.height}`, async () => {
+        const page = await open(screen, viewport, "reduce");
+        try {
+          if (screen === "game") {
+            await page.click("[aria-label='Cell A-X. Tap to edit notes.']");
+            await page.waitForSelector(".deduction-editor-grid .deduction-digit");
+          }
+          const found = await sizes(page);
+          assert.ok(found.length > 0, `${screen} rendered no controls`);
+          assertSizes(found, `${screen}@${viewport.width}`);
+          await assertNoOverflow(page, `${screen}@${viewport.width}`);
+          if (screen === "game") {
+            const digits = await page.$$eval(".deduction-editor-grid .deduction-digit", (nodes) =>
+              nodes.map((node) => {
+                const rect = node.getBoundingClientRect();
+                return {
+                  text: node.textContent?.trim() ?? "",
+                  x: rect.x,
+                  y: rect.y,
+                  width: rect.width,
+                  height: rect.height,
+                };
+              }),
+            );
+            assert.deepEqual(digits.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+            for (let i = 0; i < digits.length; i++) {
+              assert.ok(digits[i].width >= MIN && digits[i].height >= MIN);
+              for (let j = i + 1; j < digits.length; j++) {
+                const overlap = !(
+                  digits[i].x + digits[i].width <= digits[j].x + 0.5 ||
+                  digits[j].x + digits[j].width <= digits[i].x + 0.5 ||
+                  digits[i].y + digits[i].height <= digits[j].y + 0.5 ||
+                  digits[j].y + digits[j].height <= digits[i].y + 0.5
+                );
+                assert.equal(overlap, false, `digits ${digits[i].text} and ${digits[j].text} overlap`);
+              }
+            }
+            const minis = await page.$$eval(".deduction-cell.is-selected .deduction-mini-digit", (nodes) =>
+              nodes.map((node) => {
+                const rect = node.getBoundingClientRect();
+                return { text: node.textContent?.trim() ?? "", x: rect.x, y: rect.y, width: rect.width };
+              }),
+            );
+            assert.deepEqual(minis.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+            assert.ok(minis.every((digit) => digit.width > 2));
+          }
+          if (viewport.width === 390) {
+            const violations = await axe(page);
+            assert.deepEqual(violations, [], `${screen} axe violations ${JSON.stringify(violations, null, 2)}`);
+          }
+        } finally {
+          await page.close();
+        }
+      });
+    }
+  }
+
+  test("hint, coins, marks, and reduced motion", async () => {
+    const page = await open("game", { width: 390, height: 844 }, "reduce");
+    try {
+      assert.match(await page.$eval("[data-hold-hint='open']", (node) => node.textContent ?? ""), /Long press = lock/);
+      await page.click(".deduction-hint-dismiss");
+      await page.waitForSelector("[data-hold-hint='open']", { hidden: true });
+      assert.equal(await page.evaluate(() => localStorage.getItem("ninelock_hold_lock_hint_dismissed")), "1");
+      await page.reload({ waitUntil: "networkidle0" });
+      assert.equal(await page.$("[data-hold-hint='open']"), null);
+
+      const shapes = await page.evaluate(() => {
+        const gold = document.querySelector(".legend .coin.gold");
+        const silver = document.querySelector(".legend .coin.silver");
+        if (!gold || !silver) return null;
+        const goldStyle = getComputedStyle(gold);
+        const silverStyle = getComputedStyle(silver);
+        const star = getComputedStyle(gold, "::before");
+        return {
+          goldRadius: goldStyle.borderRadius,
+          goldImage: goldStyle.backgroundImage,
+          star: star.clipPath,
+          silverBorder: silverStyle.borderTopWidth,
+          silverImage: silverStyle.backgroundImage,
+          silverFill: silverStyle.backgroundColor,
+        };
+      });
+      assert.ok(shapes);
+      assert.match(shapes.goldRadius, /%/);
+      assert.match(shapes.goldImage, /radial-gradient/);
+      assert.doesNotMatch(shapes.goldImage, /linear-gradient/);
+      assert.match(shapes.star, /polygon/);
+      assert.notEqual(shapes.silverBorder, "0px");
+      assert.match(shapes.silverImage, /linear-gradient/);
+      assert.doesNotMatch(shapes.silverImage, /radial-gradient/);
+      assert.equal(shapes.silverFill, "rgba(0, 0, 0, 0)");
+
+      await page.click("[aria-label='Cell A-X. Tap to edit notes.']");
+      await page.waitForSelector("[aria-label='Toggle 1 in A-X. Hold to lock.']");
+      await page.click("[aria-label='Toggle 1 in A-X. Hold to lock.']");
+      assert.equal(
+        await page.$eval("[aria-label='Toggle 1 in A-X. Hold to lock.']", (node) => node.classList.contains("out")),
+        true,
+      );
+      const lock = await page.$("[aria-label='Toggle 5 in A-X. Hold to lock.']");
+      assert.ok(lock);
+      const box = await lock.boundingBox();
+      assert.ok(box);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      await page.mouse.up();
+      await page.waitForSelector("[aria-label='Cell A-X is 5. Tap to edit.']");
+
+      assert.equal(await page.$eval(".banner", (node) => getComputedStyle(node).animationName), "none");
+      await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.className = "confetti-canvas";
+        document.body.appendChild(canvas);
+      });
+      assert.equal(await page.$eval(".confetti-canvas", (node) => getComputedStyle(node).display), "none");
+    } finally {
+      await page.close();
+    }
+
+    const moving = await open("game", { width: 390, height: 844 }, "no-preference");
+    try {
+      const name = await moving.$eval(".banner", (node) => getComputedStyle(node).animationName);
+      assert.match(name, /pulse-soft/);
+    } finally {
+      await moving.close();
+    }
+  });
+});

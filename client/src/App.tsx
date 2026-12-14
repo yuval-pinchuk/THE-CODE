@@ -517,8 +517,9 @@ export default function App() {
   const me = state?.players.find((p) => p.id === playerId);
   const inWaitingRoom =
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
+  // A room, including its lobby, and the how-to prompt defer the update UI.
   const updateSurface: UpdateSurface =
-    launchDone && !guide && !reconnecting && (!state || phase === "lobby") ? "home" : "away";
+    launchDone && !guide && !reconnecting && !learnPrompt && !state ? "home" : "away";
   const playUpdate = usePlayUpdate(updateSurface);
 
   const handleBackButton = useCallback(() => {

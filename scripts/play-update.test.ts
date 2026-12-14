@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  PLAY_UPDATE_DECLINE_COOLDOWN_MS,
+  PLAY_UPDATE_DECLINE_KEY,
   PlayInstallStatus,
   PlayUpdateAvailability,
+  PlayUpdateResultCode,
   PlayUpdateSession,
   presentPlayUpdate,
   restartFlexibleUpdate,
   runPlayUpdateCheck,
+  type DeclineStore,
   type PlayUpdateClient,
   type PlayUpdateInfo,
   type UpdateSurface,
@@ -294,4 +298,195 @@ test("a rejected flexible start does not throw or retry in the same launch", asy
   });
   assert.equal(calls.checks, 1);
   assert.equal(calls.starts, 1);
+
+  session.arm();
+  await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(calls.starts, 2);
+});
+
+function memoryStore(): DeclineStore & { raw(): string | null } {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+    raw: () => data.get(PLAY_UPDATE_DECLINE_KEY) ?? null,
+  };
+}
+
+test("declining the sheet, then background then foreground, does not prompt again", async () => {
+  const store = memoryStore();
+  let now = 1_700_000_000_000;
+  const versioned: PlayUpdateInfo = { ...available, availableVersionCode: "42" };
+  let starts = 0;
+  const session = new PlayUpdateSession({ store, now: () => now });
+  const client: PlayUpdateClient = {
+    getAppUpdateInfo: async () => versioned,
+    startFlexibleUpdate: async () => {
+      starts += 1;
+      return { code: PlayUpdateResultCode.CANCELED };
+    },
+    completeFlexibleUpdate: async () => {},
+  };
+  const check = () =>
+    runPlayUpdateCheck({
+      platform: "android",
+      surface: "home",
+      session,
+      client,
+      timeoutMs: 1000,
+    });
+
+  const opened = await check();
+  assert.equal(starts, 1);
+  assert.equal(opened.kind, "none");
+
+  session.arm();
+  const resumed = await check();
+  assert.equal(starts, 1);
+  assert.equal(resumed.kind, "none");
+
+  const reloaded = new PlayUpdateSession({ store, now: () => now });
+  const cold = await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session: reloaded,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(starts, 1);
+  assert.equal(cold.kind, "none");
+  assert.ok(store.raw()?.includes('"42"'));
+
+  client.getAppUpdateInfo = async () => ({ ...available, availableVersionCode: "43" });
+  reloaded.arm();
+  const newer = await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session: reloaded,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(starts, 2);
+  assert.equal(newer.kind, "none");
+
+  now += PLAY_UPDATE_DECLINE_COOLDOWN_MS;
+  reloaded.arm();
+  await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session: reloaded,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(starts, 3);
+});
+
+test("a Play sheet that is still open when the app resumes does not open a second sheet", async () => {
+  let finish: (result: { code: number }) => void = () => {};
+  let started: () => void = () => {};
+  const opened = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let starts = 0;
+  const session = new PlayUpdateSession();
+  const client: PlayUpdateClient = {
+    getAppUpdateInfo: async () => ({ ...available, availableVersionCode: "42" }),
+    startFlexibleUpdate: () => {
+      starts += 1;
+      started();
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+    completeFlexibleUpdate: async () => {},
+  };
+  const pending = runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session,
+    client,
+    timeoutMs: 1000,
+  });
+  await opened;
+  session.arm();
+  const resumed = await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(starts, 1);
+  assert.equal(resumed.kind, "none");
+  finish({ code: PlayUpdateResultCode.CANCELED });
+  const first = await pending;
+  assert.equal(first.kind, "none");
+  session.arm();
+  const later = await runPlayUpdateCheck({
+    platform: "android",
+    surface: "home",
+    session,
+    client,
+    timeoutMs: 1000,
+  });
+  assert.equal(starts, 1);
+  assert.equal(later.kind, "none");
+});
+
+test("Not now on the restart prompt, then resume, does not prompt again", async () => {
+  const store = memoryStore();
+  let now = 1_700_000_000_000;
+  const versioned: PlayUpdateInfo = { ...downloaded, availableVersionCode: "42" };
+  let completes = 0;
+  const session = new PlayUpdateSession({ store, now: () => now });
+  const client: PlayUpdateClient = {
+    getAppUpdateInfo: async () => versioned,
+    startFlexibleUpdate: async () => {
+      throw new Error("restart must not open the download sheet");
+    },
+    completeFlexibleUpdate: async () => {
+      completes += 1;
+    },
+  };
+  const check = (current: PlayUpdateSession) =>
+    runPlayUpdateCheck({
+      platform: "android",
+      surface: "home",
+      session: current,
+      client,
+      timeoutMs: 1000,
+    });
+
+  const shown = await check(session);
+  assert.equal(shown.kind, "restart");
+  session.dismissRestart();
+  assert.equal(session.decision("home", "android").kind, "none");
+
+  session.arm();
+  const resumed = await check(session);
+  assert.equal(resumed.kind, "none");
+  assert.equal(completes, 0);
+
+  const reloaded = new PlayUpdateSession({ store, now: () => now });
+  const cold = await check(reloaded);
+  assert.equal(cold.kind, "none");
+
+  client.getAppUpdateInfo = async () => ({ ...downloaded, availableVersionCode: "43" });
+  reloaded.arm();
+  const newer = await check(reloaded);
+  assert.equal(newer.kind, "restart");
+
+  now += PLAY_UPDATE_DECLINE_COOLDOWN_MS;
+  const cooled = new PlayUpdateSession({ store, now: () => now });
+  client.getAppUpdateInfo = async () => versioned;
+  const again = await check(cooled);
+  assert.equal(again.kind, "restart");
 });

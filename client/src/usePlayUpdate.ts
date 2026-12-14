@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { safeLocalStorage } from "./safeStorage";
 import {
   PLAY_UPDATE_CHECK_TIMEOUT_MS,
   presentPlayUpdate,
@@ -34,6 +35,7 @@ async function loadAndroidPlayClient(): Promise<PlayUpdateClient | null> {
           updateAvailability: info.updateAvailability,
           installStatus: info.installStatus,
           flexibleUpdateAllowed: info.flexibleUpdateAllowed,
+          availableVersionCode: info.availableVersionCode,
         };
       },
       startFlexibleUpdate: () => AppUpdate.startFlexibleUpdate(),
@@ -47,8 +49,8 @@ async function loadAndroidPlayClient(): Promise<PlayUpdateClient | null> {
 /**
  * Flexible Play updates only. Play's sheet is the "new version available,
  * update?" ask. We never call performImmediateUpdate. The restart prompt is
- * React state, shown on the home surface after a download, and this hook
- * never blocks the first paint.
+ * React state, shown on the home screen when no room is open, and this hook
+ * never blocks the first paint. A decline is stored for a day per versionCode.
  */
 export function usePlayUpdate(surface: UpdateSurface): {
   restartVisible: boolean;
@@ -58,6 +60,7 @@ export function usePlayUpdate(surface: UpdateSurface): {
   const [restartVisible, setRestartVisible] = useState(false);
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
+  sharedSession({ store: safeLocalStorage });
 
   const showRestart = useCallback((visible: boolean) => {
     setRestartVisible(visible);

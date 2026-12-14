@@ -29,6 +29,7 @@ async function withServer(extraEnv, fn) {
       PORT: String(port),
       NODE_ENV: "production",
       WEB_ORIGIN: "",
+      PUBLIC_HOST: "",
       RENDER_EXTERNAL_URL: deployed,
       ALLOW_LOCALHOST_ORIGINS: "",
       ANDROID_EMULATOR_SMOKE: "",
@@ -101,5 +102,38 @@ test("ALLOW_LOCALHOST_ORIGINS admits localhost for debug and smoke only", async 
     }
     await assert.rejects(connect(url, "http://localhost:9999"));
     await assert.rejects(connect(url, "https://evil.example"));
+  });
+});
+
+test("PUBLIC_HOST is the web origin and the Render host stays allowed", async () => {
+  await withServer({
+    WEB_ORIGIN: "",
+    RENDER_EXTERNAL_URL: "",
+    PUBLIC_HOST: "nine-lock.fly.dev",
+  }, async (url) => {
+    for (const origin of [
+      "https://nine-lock.fly.dev",
+      deployed,
+      "https://localhost",
+      "capacitor://localhost",
+    ]) {
+      const client = await connect(url, origin);
+      client.disconnect();
+    }
+    await assert.rejects(connect(url, "https://evil.example"));
+  });
+});
+
+test("explicit WEB_ORIGIN overrides PUBLIC_HOST", async () => {
+  await withServer({
+    WEB_ORIGIN: "https://other.example",
+    PUBLIC_HOST: "nine-lock.fly.dev",
+    RENDER_EXTERNAL_URL: "",
+  }, async (url) => {
+    const client = await connect(url, "https://other.example");
+    client.disconnect();
+    const legacy = await connect(url, deployed);
+    legacy.disconnect();
+    await assert.rejects(connect(url, "https://nine-lock.fly.dev"));
   });
 });

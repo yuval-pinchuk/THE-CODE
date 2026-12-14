@@ -334,7 +334,12 @@ function returnToLobby(room: Room): void {
  */
 function promoteManager(room: Room): void {
   const connected = room.players.filter((p) => p.connected);
-  if (connected.length === 0) return;
+  if (connected.length === 0) {
+    if (room.players.length > 0 && !room.players.some((p) => p.id === room.managerId)) {
+      room.managerId = room.players[0].id;
+    }
+    return;
+  }
   if (connected.some((p) => p.id === room.managerId)) return;
   const index = room.players.findIndex((p) => p.id === room.managerId);
   if (index === -1) {
@@ -1260,7 +1265,8 @@ function noteDisconnect(
 
     afterPlayerRemoved(current, removedId, hadTurn);
     pruneOrphans(current);
-    const returnedToRoom = phaseBefore !== "lobby" && current.phase === "lobby";
+    const returnedToRoom =
+      phaseBefore !== "lobby" && current.phase === "lobby" && current.players.length < MIN_PLAYERS;
     pushNotice(current, leaveBannerText(removedName, returnedToRoom));
     onRoomUpdate(current, broadcastStates(current));
   }, graceMs);
@@ -1326,7 +1332,8 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   afterPlayerRemoved(room, playerId, hadTurn);
   pruneOrphans(room);
-  const returnedToRoom = phaseBefore !== "lobby" && room.phase === "lobby";
+  const returnedToRoom =
+    phaseBefore !== "lobby" && room.phase === "lobby" && room.players.length < MIN_PLAYERS;
   pushNotice(room, leaveBannerText(leavingName, returnedToRoom));
 
   return { ok: true, room, states: broadcastStates(room) };

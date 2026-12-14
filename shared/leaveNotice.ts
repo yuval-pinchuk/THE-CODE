@@ -1,5 +1,7 @@
 import { leaveBannerText, type PublicRoomState, type RoomNotice } from "./types.js";
 
+let leaveSerial = 0;
+
 /**
  * Notices to show after a room snapshot.
  * Server notices are kept. If this snapshot dropped `notices` (the phone
@@ -23,9 +25,11 @@ export function noticesForTransition(
   const removed = prev.players.filter((player) => !stillThere.has(player.id));
   if (removed.length === 0) return server;
 
-  const returnedToRoom = prev.phase !== "lobby" && next.phase === "lobby";
+  const returnedToRoom =
+    prev.phase !== "lobby" && next.phase === "lobby" && next.players.length < 2;
+  const serial = ++leaveSerial;
   return removed.map((player, index) => ({
-    id: `leave:${next.code}:${player.id}`,
+    id: `leave:${next.code}:${player.id}:${serial}`,
     text: leaveBannerText(player.name, returnedToRoom && index === removed.length - 1),
   }));
 }

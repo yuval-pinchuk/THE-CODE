@@ -161,6 +161,21 @@ describe("presence, reconnect, and leave notices", { concurrency: false }, () =>
     assert.equal(seat("4312", "Dana").connected, true);
   });
 
+  test("a host who leaves while everyone else is away still leaves a real manager", () => {
+    const dana = joinRoom("4313", "Dana", "sock-d");
+    const eve = joinRoom("4313", "Eve", "sock-e");
+    assert.equal(dana.ok && eve.ok, true);
+    if (!dana.ok || !eve.ok) return;
+    handleDisconnect("sock-e", () => {}, () => {});
+    assert.equal(getRoom("4313")?.managerId, dana.playerId);
+    const left = leaveRoom("4313", dana.playerId);
+    assert.equal(left.ok, true);
+    const room = getRoom("4313");
+    assert.ok(room);
+    assert.equal(room.players.some((p) => p.id === room.managerId), true);
+    assert.equal(room.managerId, eve.playerId);
+  });
+
   test("a host who never returns is removed when grace ends and does not stay manager", async () => {
     setReconnectGraceForTests(30);
     const dana = joinRoom("4311", "Dana", "sock-dana");

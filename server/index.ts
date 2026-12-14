@@ -557,11 +557,11 @@ if (existsSync(clientIndex)) {
 }
 
 const PORT = Number(process.env.PORT) || 3000;
-// Socket tests shorten reconnect grace. Production ignores this so a stray
-// env var cannot drop players early.
+// Socket tests shorten reconnect grace. Only NODE_ENV=test may do that, so a
+// stray env var cannot drop players early when production leaves NODE_ENV unset.
 const graceOverride = Number(process.env.RECONNECT_GRACE_MS);
 if (
-  process.env.NODE_ENV !== "production" &&
+  process.env.NODE_ENV === "test" &&
   process.env.RECONNECT_GRACE_MS &&
   Number.isFinite(graceOverride) &&
   graceOverride >= 0

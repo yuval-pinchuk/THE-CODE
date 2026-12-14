@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { createElement, useState } from "react";
@@ -156,6 +156,28 @@ describe("leave notices from roster changes", () => {
     assert.deepEqual(texts, []);
   });
 
+  test("the same player leaving again gets a new banner id", () => {
+    const first = noticesForTransition(
+      snapshot("lobby", [dana, eve]),
+      snapshot("lobby", [dana]),
+    );
+    const second = noticesForTransition(
+      snapshot("lobby", [dana, eve]),
+      snapshot("lobby", [dana]),
+    );
+    assert.equal(first[0]?.text, short("Eve"));
+    assert.equal(second[0]?.text, short("Eve"));
+    assert.notEqual(first[0]?.id, second[0]?.id);
+  });
+
+  test("a leave that lands in the lobby with two players left stays short", () => {
+    const texts = noticesForTransition(
+      snapshot("playing", [dana, eve, noa]),
+      snapshot("lobby", [dana, eve]),
+    ).map((notice) => notice.text);
+    assert.deepEqual(texts, [short("Noa")]);
+  });
+
   test("switching rooms does not announce the previous roster", () => {
     const next = snapshot("lobby", [dana]);
     next.code = "5601";
@@ -234,6 +256,19 @@ describe("leave banners over socket clients", { concurrency: false }, () => {
   const clients: Socket[] = [];
 
   before(async () => {
+    const dist = path.join(repoRoot, "dist/server/index.js");
+    if (!existsSync(dist)) {
+      throw new Error("dist/server/index.js is missing. Run npm run build:server before npm run test:qa.");
+    }
+    const built = statSync(dist).mtimeMs;
+    const stale = ["server/index.ts", "server/rooms.ts", "shared/types.ts"].filter(
+      (file) => statSync(path.join(repoRoot, file)).mtimeMs > built,
+    );
+    if (stale.length > 0) {
+      throw new Error(
+        `${stale.join(", ")} is newer than dist/server/index.js. Run npm run build:server before npm run test:qa.`,
+      );
+    }
     const probe = createServer();
     probe.listen(0, "127.0.0.1");
     await once(probe, "listening");

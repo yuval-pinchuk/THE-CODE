@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { Window } from "happy-dom";
 import { createElement, act, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { useDialogA11y } from "../client/src/useDialogA11y.ts";
 
 const css = readFileSync(path.join(import.meta.dirname, "../client/src/styles/global.css"), "utf8");
 
@@ -280,6 +281,83 @@ describe("accessibility markup", () => {
     ));
     document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     assert.equal(skips, 1);
+  });
+
+  test("Escape closes the dialog painted on top when a parent effect runs later", async () => {
+    let behind = 0;
+    let front = 0;
+    function Parent() {
+      const ref = useDialogA11y(true, () => {
+        behind += 1;
+      });
+      return createElement("div", null,
+        createElement("div", { ref, className: "modal-backdrop", role: "dialog" },
+          createElement("button", { type: "button" }, "Behind"),
+        ),
+        createElement(LearnPrompt, {
+          onYes: () => {},
+          onNo: () => {
+            front += 1;
+          },
+        }),
+      );
+    }
+    await render(createElement(Parent));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(front, 1);
+    assert.equal(behind, 0);
+  });
+
+  test("Escape closes only the dialog on top", async () => {
+    let learn = 0;
+    let marks = 0;
+    const marksProps = {
+      entry: {
+        id: "g1",
+        playerId: "p1",
+        playerName: "Ada",
+        axis: "row" as const,
+        index: 0,
+        label: "X",
+        values: [1, 2, 3],
+        gold: 1,
+        silver: 1,
+      },
+      marks: { gold: [null], silver: [2] },
+      onChange: () => {},
+      onClose: () => {
+        marks += 1;
+      },
+    };
+    await render(createElement("div", null,
+      createElement(LearnPrompt, {
+        onYes: () => {},
+        onNo: () => {
+          learn += 1;
+        },
+      }),
+      createElement(HistoryCoinMarksModal, marksProps),
+    ));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(marks, 1);
+    assert.equal(learn, 0);
+    await render(createElement(LearnPrompt, {
+      onYes: () => {},
+      onNo: () => {
+        learn += 1;
+      },
+    }));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(learn, 1);
+    assert.equal(marks, 1);
+  });
+
+  test("solved turn banner stays the win style", () => {
+    const game = readFileSync(path.join(import.meta.dirname, "../client/src/screens/Game.tsx"), "utf8");
+    assert.match(
+      game,
+      /state\.paused\s*\?\s*"banner warn"\s*:\s*hasSolved\s*\?\s*"banner win"\s*:\s*myTurn\s*\?\s*"banner"\s*:\s*"banner warn"/,
+    );
   });
 
   test("reduced motion skips the celebration canvas", async () => {

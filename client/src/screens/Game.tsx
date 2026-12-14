@@ -311,11 +311,13 @@ export default function Game({
         <div style={{ height: "0.65rem" }} />
         <div
           className={
-            state.paused || !myTurn
-              ? hasSolved && !state.paused
+            state.paused
+              ? "banner warn"
+              : hasSolved
                 ? "banner win"
-                : "banner warn"
-              : "banner"
+                : myTurn
+                  ? "banner"
+                  : "banner warn"
           }
           role="status"
           aria-live="polite"

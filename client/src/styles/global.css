@@ -1764,6 +1764,10 @@ button {
   pointer-events: auto;
 }
 
+html[dir="rtl"] .launch-skip {
+  inset-inline-end: calc(0.75rem + env(safe-area-inset-left, 0px));
+}
+
 .home-entry-actions {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import React, { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { MessageKey } from "../copy";
 import { applyDocumentLocale, initialLocale, writeSavedLocale, type Locale } from "./locale";
 import { translate } from "./translate";
@@ -24,8 +24,10 @@ export function I18nProvider({
   initial?: Locale;
 }) {
   const [locale, setLocaleState] = useState<Locale>(() => initial ?? initialLocale());
-  const value = useMemo<I18nValue>(() => {
+  useLayoutEffect(() => {
     applyDocumentLocale(locale);
+  }, [locale]);
+  const value = useMemo<I18nValue>(() => {
     return {
       locale,
       setLocale(next: Locale) {

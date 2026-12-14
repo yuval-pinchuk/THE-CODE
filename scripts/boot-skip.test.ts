@@ -133,10 +133,17 @@ test("early skip on a slow bundle leaves the logo until home can take a tap", { 
   const browser: Browser = await puppeteer.launch({
     executablePath: executable,
     headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--lang=en-US"],
   });
   try {
     const page: Page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      try {
+        localStorage.setItem("ninelock_locale", "en");
+      } catch {
+        /* storage can throw; --lang=en-US still keeps the home copy in English */
+      }
+    });
     const navigation = page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load", timeout: 20_000 });
     await page.waitForSelector("#boot-skip", { timeout: 10_000 });
     await page.click("#boot-skip");

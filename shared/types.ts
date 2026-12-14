@@ -72,7 +72,11 @@ export type HistoryEntry =
 
 export interface RoomNotice {
   id: string;
+  /** English sentence. Older clients show this as-is. */
   text: string;
+  /** Lets the client translate. Omitted by older servers. */
+  code?: "left" | "leftReturned";
+  name?: string;
 }
 
 /** Banner copy for a full leave. Temporary disconnects do not use this. */
@@ -128,7 +132,11 @@ export interface PublicRoomState {
   /** Large locked digits each player has published from their deduction board. */
   playerLockedBoards: Record<string, LockedBoard>;
   paused: boolean;
+  /** English status line. Older clients show this as-is. */
   message: string | null;
+  /** Lets the client translate `message`. Omitted by older servers. */
+  messageCode?: "waitReconnectNamed" | "waitReconnect" | "waitRestart" | "spectatingCracked" | null;
+  messageName?: string | null;
   vsComputer: boolean;
   difficulty: Difficulty | null;
   /** 0 means no turn clock. */

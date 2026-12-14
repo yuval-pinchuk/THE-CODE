@@ -1,3 +1,6 @@
+import type { Locale } from "./i18n/locale";
+import { translate } from "./i18n/translate";
+
 export type Axis = "row" | "col";
 export type Grid = [
   [number, number, number],
@@ -389,6 +392,48 @@ function elimCopy(
   };
 }
 
+function isolate(text: string): string {
+  return `\u2066${text}\u2069`;
+}
+
+/** Hebrew coach copy. English elimCopy stays the source of the exact test strings. */
+function elimCopyHe(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  gold: number,
+  silver: number,
+  tap: ElimMark | null,
+): { title: string; body: string } {
+  const line = isolate(lineLabel(axis, index));
+  const head = isolate(`${lineLabel(axis, index)}: ${values.join(" · ")}`);
+  const tapBit = tap
+    ? ` ${translate("he", "elimTap", { digit: tap.digit, cell: cellName(tap.row, tap.col) })}`
+    : "";
+  const note = translate("he", "silverMedal");
+  if (gold === 3) {
+    return { title: translate("he", "guideElimThree"), body: `${translate("he", "elimThreeBody", { head })}${tapBit}` };
+  }
+  if (gold === 0 && silver === 0) {
+    return {
+      title: translate("he", "guideElimMiss"),
+      body: `${translate("he", "elimMissBody", { head, line })}${tapBit}`,
+    };
+  }
+  if (gold === 0) {
+    return {
+      title: silver === 1 ? translate("he", "guideElimOneSilver") : translate("he", "guideElimSilver", { n: silver }),
+      body: `${translate("he", "elimSilverBody", { head, silver, note })}${tapBit}`,
+    };
+  }
+  const title = gold === 1 && silver === 0 ? translate("he", "guideElimOneGold") : translate("he", "guideElimCoins");
+  const body =
+    silver > 0
+      ? translate("he", "elimCoinsSilverBody", { head, gold, silver, note })
+      : translate("he", "elimCoinsBody", { head, gold, silver });
+  return { title, body: `${body}${tapBit}` };
+}
+
 export function eliminationAdvice(
   axis: Axis,
   index: number,
@@ -425,6 +470,7 @@ export function guideFeedback(
   index: number,
   values: LineValues,
   secret: Grid = GUIDE_SECRET,
+  locale: Locale = "en",
 ): {
   gold: number;
   silver: number;
@@ -437,7 +483,10 @@ export function guideFeedback(
   const coins = scoreLine(values, truth);
   const crosses = marksFromTruth(axis, index, values, truth);
   const tap = crosses[0] ?? null;
-  const copy = elimCopy(axis, index, values, coins.gold, coins.silver, tap);
+  const copy =
+    locale === "he"
+      ? elimCopyHe(axis, index, values, coins.gold, coins.silver, tap)
+      : elimCopy(axis, index, values, coins.gold, coins.silver, tap);
   return { gold: coins.gold, silver: coins.silver, crosses, tap, ...copy };
 }
 

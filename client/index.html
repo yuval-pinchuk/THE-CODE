@@ -46,10 +46,12 @@
         font-weight: 700;
         line-height: 1.1;
       }
+      html[dir="rtl"] #boot-skip .boot-skip-en { display: none; }
+      html[dir="ltr"] #boot-skip .boot-skip-he { display: none; }
       #boot-skip {
         position: absolute;
         top: calc(0.75rem + env(safe-area-inset-top, 0px));
-        right: calc(0.75rem + env(safe-area-inset-right, 0px));
+        inset-inline-end: calc(0.75rem + env(safe-area-inset-right, 0px));
         min-width: 44px;
         min-height: 44px;
         padding: 0 0.95rem;
@@ -66,6 +68,19 @@
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Nine Lock</title>
+    <script>
+      (function () {
+        var lang = "en";
+        try {
+          var saved = localStorage.getItem("ninelock_locale");
+          var primary = (navigator.language || "").toLowerCase().split("-")[0];
+          if (saved === "he" || saved === "en") lang = saved;
+          else if (primary === "he") lang = "he";
+        } catch (e) {}
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+      })();
+    </script>
     <link rel="stylesheet" href="/fonts/fonts.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="/fonts/fonts.css" /></noscript>
   </head>
@@ -73,7 +88,7 @@
     <div id="boot-splash">
       <p>BOTIMON</p>
       <h1>Nine Lock</h1>
-      <button type="button" id="boot-skip">Skip</button>
+      <button type="button" id="boot-skip"><span class="boot-skip-en">Skip</span><span class="boot-skip-he">דלג</span></button>
     </div>
     <div id="root"></div>
     <script src="/webview-guard.js"></script>

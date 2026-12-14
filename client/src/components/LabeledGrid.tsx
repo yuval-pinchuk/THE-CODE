@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
   values: (number | null)[][];
@@ -20,8 +21,9 @@ export default function LabeledGrid({
   readOnly,
   announceCells,
 }: Props) {
+  const { t } = useI18n();
   return (
-    <div className="grid-wrap" dir="ltr" aria-label="3 by 3 code grid">
+    <div className="grid-wrap" dir="ltr" aria-label={t("gridLabel")}>
       <div className="grid-corner" />
       {COL_LABELS.map((label) => (
         <div key={label} className="grid-col-label">
@@ -46,7 +48,7 @@ export default function LabeledGrid({
                 disabled={readOnly}
                 aria-label={
                   announceCells && value != null
-                    ? `Cell ${colLabel}-${rowLabel}: ${value}`
+                    ? t("cellValue", { cell: `${colLabel}-${rowLabel}`, digit: value })
                     : undefined
                 }
               >

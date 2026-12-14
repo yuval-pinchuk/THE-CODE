@@ -16,6 +16,7 @@ import type {
   UpdateLockedBoardPayload,
   VsComputerPayload,
 } from "../shared/types.js";
+import { deny } from "../shared/errorCodes.js";
 import { driveRoom, stopRoomAutomation } from "./drive.js";
 import {
   applyRoomPing,
@@ -109,6 +110,18 @@ type SocketData = {
 
 type AckFn = (res: unknown) => void;
 
+function failAck(
+  ack: AckFn | undefined,
+  result: { error: string; errorCode?: string; errorParams?: Record<string, string | number> },
+) {
+  ack?.({
+    ok: false,
+    error: result.error,
+    errorCode: result.errorCode,
+    errorParams: result.errorParams,
+  });
+}
+
 function splitAck<T>(args: unknown[]): { payload: T; ack?: AckFn } {
   const last = args[args.length - 1];
   if (typeof last === "function") {
@@ -127,7 +140,7 @@ function safeHandler(eventName: string, handler: (...args: unknown[]) => void) {
     } catch (error) {
       console.error(`[${eventName}] Uncaught error:`, error);
       const { ack } = splitAck(args);
-      ack?.({ ok: false, error: "An unexpected error occurred. Please try again." });
+      failAck(ack, deny("An unexpected error occurred. Please try again.", "UNEXPECTED"));
     }
   };
 }
@@ -169,7 +182,7 @@ io.on("connection", (socket) => {
     );
 
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error, errorCode: result.errorCode });
+      failAck(ack, result);
       return;
     }
 
@@ -216,7 +229,7 @@ io.on("connection", (socket) => {
       socket.id,
     );
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
 
@@ -244,7 +257,7 @@ io.on("connection", (socket) => {
   socket.on("room:leave", safeHandler("room:leave", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const code = data.roomCode;
@@ -254,7 +267,7 @@ io.on("connection", (socket) => {
     data.playerId = undefined;
 
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
 
@@ -270,13 +283,13 @@ io.on("connection", (socket) => {
   socket.on("room:kick", safeHandler("room:kick", (...args: unknown[]) => {
     const { payload, ack } = splitAck<KickPlayerPayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const code = data.roomCode;
     const result = kickPlayer(code, data.playerId, payload?.playerId);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
 
@@ -305,7 +318,7 @@ io.on("connection", (socket) => {
       socket.id,
     );
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     
@@ -339,7 +352,7 @@ io.on("connection", (socket) => {
   socket.on("game:start", safeHandler("game:start", (...args: unknown[]) => {
     const { payload, ack } = splitAck<StartGamePayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const roomBefore = getRoom(data.roomCode);
@@ -364,7 +377,7 @@ io.on("connection", (socket) => {
       publishRoom(roomBefore.code, broadcastStates(roomBefore));
     }
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -374,12 +387,12 @@ io.on("connection", (socket) => {
   socket.on("game:setTurnLimit", safeHandler("game:setTurnLimit", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SetTurnLimitPayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = setTurnLimit(data.roomCode, data.playerId, payload?.turnSeconds);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -389,12 +402,12 @@ io.on("connection", (socket) => {
   socket.on("game:setCode", safeHandler("game:setCode", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SetCodePayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = setCode(data.roomCode, data.playerId, payload?.grid);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -404,7 +417,7 @@ io.on("connection", (socket) => {
   socket.on("game:guessLine", safeHandler("game:guessLine", (...args: unknown[]) => {
     const { payload, ack } = splitAck<GuessLinePayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = guessLine(
@@ -415,7 +428,7 @@ io.on("connection", (socket) => {
       payload?.values,
     );
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -425,12 +438,12 @@ io.on("connection", (socket) => {
   socket.on("game:solve", safeHandler("game:solve", (...args: unknown[]) => {
     const { payload, ack } = splitAck<SolvePayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = solve(data.roomCode, data.playerId, payload?.grid);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -440,12 +453,12 @@ io.on("connection", (socket) => {
   socket.on("game:requestRestart", safeHandler("game:requestRestart", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = requestRestart(data.roomCode, data.playerId);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -455,12 +468,12 @@ io.on("connection", (socket) => {
   socket.on("notes:updateLocked", safeHandler("notes:updateLocked", (...args: unknown[]) => {
     const { payload, ack } = splitAck<UpdateLockedBoardPayload>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = updateLockedBoard(data.roomCode, data.playerId, payload?.locked);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -477,12 +490,12 @@ io.on("connection", (socket) => {
   socket.on("game:restart", safeHandler("game:restart", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const result = requestRestart(data.roomCode, data.playerId);
     if (!result.ok) {
-      ack?.({ ok: false, error: result.error });
+      failAck(ack, result);
       return;
     }
     publishRoom(result.room.code, result.states);
@@ -497,12 +510,12 @@ io.on("connection", (socket) => {
   socket.on("push:subscribe", safeHandler("push:subscribe", (...args: unknown[]) => {
     const { payload, ack } = splitAck<{ subscription?: unknown }>(args);
     if (!data.roomCode || !data.playerId) {
-      ack?.({ ok: false, error: "Not in a room." });
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
     const room = getRoom(data.roomCode);
     if (!room) {
-      ack?.({ ok: false, error: "Room not found." });
+      failAck(ack, deny("Room not found.", "ROOM_NOT_FOUND"));
       return;
     }
     ack?.(saveSubscription(room, data.playerId, payload?.subscription));

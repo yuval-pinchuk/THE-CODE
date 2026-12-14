@@ -551,8 +551,10 @@ test("results colors and tap sizes meet the spec", () => {
   const game = readFileSync(path.join(import.meta.dirname, "../client/src/screens/Game.tsx"), "utf8");
   assert.match(app, /RoundResults/);
   assert.match(app, /handlePlayAgain/);
-  assert.match(game, /Spectating/);
-  assert.match(game, /Back to results/);
+  assert.match(game, /t\("spectating"\)/);
+  assert.match(game, /t\("backToResults"\)/);
+  assert.match(readFileSync(path.join(import.meta.dirname, "../client/src/copy.ts"), "utf8"), /Spectating/);
+  assert.match(readFileSync(path.join(import.meta.dirname, "../client/src/copy.ts"), "utf8"), /Back to results/);
   assert.match(game, /!state\.results/);
   assert.ok(contrast("#ffffff", "#0b3d4a") >= 4.5);
   assert.ok(contrast("#0b3d4a", "#ffffff") >= 4.5);

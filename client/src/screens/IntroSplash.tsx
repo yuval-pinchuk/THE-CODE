@@ -1,6 +1,6 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
-import { copy } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 import { INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
 
 type Props = {
@@ -13,6 +13,7 @@ type Props = {
  * so it cannot hold launch after the app is ready.
  */
 export default function IntroSplash({ onDone }: Props) {
+  const { t } = useI18n();
   const [videoOk, setVideoOk] = useState(false);
   const finished = useRef(false);
 
@@ -60,7 +61,7 @@ export default function IntroSplash({ onDone }: Props) {
           finish();
         }}
       >
-        {copy.skip}
+        {t("skip")}
       </button>
     </div>
   );

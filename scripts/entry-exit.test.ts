@@ -241,7 +241,7 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
   assert.match(intro, /splashHoldAfterReady/);
-  assert.match(intro, /copy\.skip/);
+  assert.match(intro, /t\("skip"\)/);
   assert.doesNotMatch(intro, /INTRO_PLACEHOLDER_MS \+ 4000/);
 
   const native = readFileSync(
@@ -507,12 +507,12 @@ test("client source has no window confirm or alert, and Android Back closes the 
   const back = app.slice(app.indexOf("const handleBackButton"), app.indexOf("useBackButton(handleBackButton)"));
   const confirmAt = back.indexOf("if (confirmRef.current)");
   assert.ok(confirmAt >= 0);
-  assert.ok(confirmAt < back.indexOf("leave the app"));
+  assert.ok(confirmAt < back.indexOf("leaveAppAsk"));
   assert.ok(confirmAt < back.indexOf("handleLeave"));
-  assert.match(app, /askConfirm\(`Remove [^`]+`, copy\.remove\)/);
-  assert.match(app, /askConfirm\("Restart this game\?[^"]*", copy\.restart\)/);
-  assert.match(app, /askConfirm\("Leave this game\?", copy\.leave\)/);
-  assert.match(app, /leave the app\?", copy\.leave\)/);
+  assert.match(app, /askConfirm\(t\("removeAsk"/);
+  assert.match(app, /askConfirm\(t\("restartAsk"\)/);
+  assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
+  assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
   assert.match(skip, /shouldSkipSplash/);
   assert.match(skip, /readRoomFromUrl\(\)/);
@@ -526,16 +526,17 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.match(app, /intent: "create" \| "join" = "join"/);
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
-  const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf("Leave room"));
-  assert.match(restart, /copy\.restartNote/);
+  const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf('t("leaveRoom")'));
+  assert.match(restart, /t\("restartNote"\)/);
   const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
   assert.match(strings, /Everyone needs to agree\./);
   assert.match(strings, /Leave the code empty to create a new room/);
   const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
-  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf("Leave room"));
+  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf('t("leaveRoom")'));
   assert.match(celebrationRestart, /btn-ghost/);
   assert.doesNotMatch(celebrationRestart, /btn-coral/);
-  assert.match(celebration, /Continue/);
+  assert.match(celebration, /t\("continue"\)/);
+  assert.match(strings, /continue: "Continue"/);
   assert.match(restart, /btn-ghost restart-btn/);
   assert.doesNotMatch(restart, /btn-coral/);
 

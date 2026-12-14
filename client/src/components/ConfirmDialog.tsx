@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, type KeyboardEvent } from "react";
-import { copy, type ConfirmLabel } from "../copy";
+import type { ConfirmLabel } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
   message: string;
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfirm }: Props) {
+  const { t } = useI18n();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -58,7 +60,7 @@ export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfi
             className="btn btn-ghost"
             onClick={onCancel}
           >
-            {copy.cancel}
+            {t("cancel")}
           </button>
           <button
             ref={confirmRef}

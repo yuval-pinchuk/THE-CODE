@@ -1,0 +1,54 @@
+import React, { Fragment } from "react";
+import type { MessageKey } from "../copy";
+import { useI18n } from "./I18nProvider";
+import { translate } from "./translate";
+import type { Locale } from "./locale";
+
+const LTR = new Set([
+  "n",
+  "w",
+  "count",
+  "max",
+  "min",
+  "seconds",
+  "gold",
+  "silver",
+  "code",
+  "connected",
+  "needed",
+  "place",
+  "digit",
+  "digits",
+  "label",
+  "step",
+  "total",
+  "clock",
+]);
+
+type Vars = Record<string, string | number | null | undefined>;
+
+/** Names go in <bdi>. Digits, codes, and line labels stay LTR. */
+export function RichText({ id, values }: { id: MessageKey; values?: Vars }) {
+  const { locale } = useI18n();
+  return <>{renderParts(locale, id, values)}</>;
+}
+
+export function renderParts(locale: Locale, id: MessageKey, values?: Vars) {
+  const template = translate(locale, id);
+  const parts = template.split(/(\{[a-zA-Z]+\})/g);
+  return parts.map((part, index) => {
+    const match = /^\{([a-zA-Z]+)\}$/.exec(part);
+    if (!match) return <Fragment key={index}>{part}</Fragment>;
+    const key = match[1];
+    const raw = values?.[key];
+    const text = raw == null ? "" : String(raw);
+    if (LTR.has(key) || /^\d[\d:./]*$/.test(text)) {
+      return (
+        <bdi key={index} dir="ltr">
+          {text}
+        </bdi>
+      );
+    }
+    return <bdi key={index}>{text}</bdi>;
+  });
+}

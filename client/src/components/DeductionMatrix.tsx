@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { safeLocalStorage } from "../safeStorage";
+import { useI18n } from "../i18n/I18nProvider";
 
 export type SolvedLine = {
   id: string;
@@ -309,6 +310,7 @@ export default function DeductionMatrix({
   busy = false,
   onSolveBoard,
 }: Props) {
+  const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
   const [holding, setHolding] = useState<{ r: number; c: number; digitIndex: number } | null>(
@@ -540,7 +542,7 @@ export default function DeductionMatrix({
 
   return (
     <div>
-      <div className="deduction">
+      <div className="deduction" dir="ltr">
         <div />
         {COL_LABELS.map((label) => (
           <div key={label} className="grid-col-label">
@@ -561,7 +563,7 @@ export default function DeductionMatrix({
                     type="button"
                     className={`deduction-cell deduction-cell-big ${pending ? "pending" : "locked"}`}
                     onClick={() => openBigCell(r, c)}
-                    aria-label={`Cell ${rowLabel}${colLabel} is ${digit}. Tap to edit.`}
+                    aria-label={t("cellIs", { cell: `${rowLabel}${colLabel}`, digit })}
                   >
                     <span className="deduction-big-digit">{digit}</span>
                   </button>
@@ -598,7 +600,7 @@ export default function DeductionMatrix({
                           }
                           toggle(r, c, i);
                         }}
-                        aria-label={`Toggle ${i + 1} in ${rowLabel}${colLabel}. Hold to lock.`}
+                        aria-label={t("toggleDigit", { digit: i + 1, cell: `${rowLabel}${colLabel}` })}
                       >
                         {i + 1}
                       </button>
@@ -612,7 +614,7 @@ export default function DeductionMatrix({
       </div>
       <div className="btn-row" style={{ marginTop: "0.75rem" }}>
         <button type="button" className="btn btn-ghost" onClick={reset}>
-          Reset notes
+          {t("resetNotes")}
         </button>
         {canOfferSolve && completeGrid && onSolveBoard ? (
           <button
@@ -622,7 +624,7 @@ export default function DeductionMatrix({
             disabled={busy}
             onClick={() => onSolveBoard(completeGrid)}
           >
-            Solve
+            {t("solve")}
           </button>
         ) : null}
       </div>

@@ -3,9 +3,9 @@ import type { Axis, Grid, LineValues, PublicRoomState } from "@shared/types";
 import { lineLabel } from "@shared/types";
 import {
   GUIDE_BOT_ID,
-  GUIDE_HISTORY_BODY,
   GUIDE_PLAYER_ID,
   GUIDE_ROOM,
+  GUIDE_SECRET,
   GUIDE_STEPS,
   GUIDE_YOUR_CODE,
   cellName,
@@ -29,6 +29,8 @@ import { notesStorageKey } from "../notesStorage";
 import Game from "./Game";
 import Setup from "./Setup";
 import Coach from "./Coach";
+import { useI18n } from "../i18n/I18nProvider";
+import type { Translate } from "../i18n/I18nProvider";
 
 type Step = GuideStep;
 const STEPS = GUIDE_STEPS;
@@ -97,6 +99,7 @@ function baseState(roundId: string, phase: PublicRoomState["phase"]): PublicRoom
 }
 
 export default function GuidePlay({ onFinish }: Props) {
+  const { t, locale } = useI18n();
   const roundId = useMemo(() => `guide-${Date.now()}`, []);
   const [step, setStep] = useState<Step>("setup-intro");
   const [state, setState] = useState<PublicRoomState>(() => baseState(roundId, "setup"));
@@ -173,7 +176,7 @@ export default function GuidePlay({ onFinish }: Props) {
 
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
     if (step !== "guess") return false;
-    const fb = guideFeedback(axis, index, values);
+    const fb = guideFeedback(axis, index, values, GUIDE_SECRET, locale);
     const entry = {
       kind: "guess" as const,
       id: `guide-guess-${Date.now()}`,
@@ -202,7 +205,7 @@ export default function GuidePlay({ onFinish }: Props) {
   const lastGuess = [...state.history].reverse().find((e) => e.kind === "guess");
   const feedback =
     lastGuess && lastGuess.kind === "guess"
-      ? guideFeedback(lastGuess.axis, lastGuess.index, lastGuess.values)
+      ? guideFeedback(lastGuess.axis, lastGuess.index, lastGuess.values, GUIDE_SECRET, locale)
       : null;
   const firstCross = feedback?.tap ?? null;
 
@@ -309,7 +312,7 @@ export default function GuidePlay({ onFinish }: Props) {
     : null;
   const elimCell = firstCross ? cellName(firstCross.row, firstCross.col) : null;
 
-  const coach = coachFor(step, {
+  const coach = coachFor(t, step, {
     title: feedback?.title ?? null,
     body: feedback?.body ?? null,
     elimDigit: firstCross?.digit ?? null,
@@ -374,13 +377,14 @@ export default function GuidePlay({ onFinish }: Props) {
         onSkip={skip}
         onBack={guideShowsBack(step) ? back : undefined}
         onNext={showNext ? forward : undefined}
-        nextLabel={step === "done" ? "Play" : step === "solve" ? "Finish" : "Next"}
+        nextLabel={step === "done" ? t("play") : step === "solve" ? t("finish") : t("next")}
       />
     </>
   );
 }
 
 function coachFor(
+  t: Translate,
   step: Step,
   bits: {
     title: string | null;
@@ -392,50 +396,50 @@ function coachFor(
   switch (step) {
     case "setup-intro":
       return {
-        title: "Hide your 3×3 lock",
-        body: "Put 1–9 once each. Nobody else sees this grid.",
+        title: t("guideSetupTitle"),
+        body: t("guideSetupBody"),
         target: "setup-grid",
       };
     case "setup-random":
       return {
-        title: "Fill the grid",
-        body: "Tap Generate random code, or tap cells and digits. Lock turns on when the grid is full.",
+        title: t("guideFillTitle"),
+        body: t("guideFillBody"),
         target: "setup-random",
       };
     case "setup-lock":
       return {
-        title: "Lock it in",
-        body: "Tap Lock code. In a real match you’d wait for the others.",
+        title: t("guideLockTitle"),
+        body: t("guideLockBody"),
         target: "setup-lock",
       };
     case "guess":
       return {
-        title: "Guess a line",
-        body: "Tap a row (X Y Z) or column (A B C), three digits, then Guess.",
+        title: t("guideGuessTitle"),
+        body: t("guideGuessBody"),
         target: "guess-panel",
       };
     case "elim":
       return {
-        title: bits.title ?? "Mark the board",
-        body: bits.body ?? "Cross the digits that cannot sit in those cells.",
+        title: bits.title ?? t("guideMarkTitle"),
+        body: bits.body ?? t("guideMarkBody"),
         target: "deduction-board",
       };
     case "history":
       return {
-        title: "History",
-        body: GUIDE_HISTORY_BODY,
+        title: t("guideHistoryTitle"),
+        body: t("guideHistoryBody"),
         target: "history-panel",
       };
     case "solve":
       return {
-        title: "Solve",
-        body: "When you know the full 3×3, tap Solve 3×3. A wrong solve ends your turn.",
+        title: t("guideSolveTitle"),
+        body: t("guideSolveBody"),
         target: "guess-solve",
       };
     case "done":
       return {
-        title: "You’re ready",
-        body: "Same screens in a real match. Open How to play anytime from home.",
+        title: t("guideDoneTitle"),
+        body: t("guideDoneBody"),
         target: null,
       };
   }

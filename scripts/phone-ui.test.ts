@@ -87,7 +87,8 @@ test("assetlinks is served before the SPA fallback, which never returns HTML for
   assert.doesNotMatch(sessionAck, /forceReconnect/);
   const back = readFileSync(path.join(repoRoot, "client/src/useBackButton.ts"), "utf8");
   assert.doesNotMatch(back, /window\.confirm\s*\(/);
-  assert.match(app, /askConfirm\("You're in an active game/);
+  assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
+  assert.match(readFileSync(path.join(import.meta.dirname, "../client/src/copy.ts"), "utf8"), /You're in an active game/);
   const heartbeatAt = app.indexOf("const heartbeat = window.setInterval");
   const heartbeat = app.slice(heartbeatAt, app.indexOf("}, 12000);", heartbeatAt));
   assert.ok(heartbeatAt > 0);

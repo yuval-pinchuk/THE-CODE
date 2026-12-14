@@ -1,6 +1,14 @@
 import { FormEvent, useState } from "react";
 import type { Difficulty } from "@shared/types";
+import type { MessageKey } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 import { safeLocalStorage } from "../safeStorage";
+
+const DIFF_KEY: Record<Difficulty, MessageKey> = {
+  easy: "difficultyEasy",
+  medium: "difficultyMedium",
+  hard: "difficultyHard",
+};
 import TurnTimeControl from "../components/TurnTimeControl";
 
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
@@ -28,8 +36,9 @@ export default function VsSetup({
   startLabel,
   onStart,
   onBack,
-  backLabel = "Back",
+  backLabel,
 }: Props) {
+  const { t } = useI18n();
   const [name, setName] = useState(initialName);
   const [difficulty, setDifficulty] = useState<Difficulty>(initialDifficulty);
   const [turnSeconds, setTurnSeconds] = useState(initialTurnSeconds);
@@ -43,15 +52,12 @@ export default function VsSetup({
 
   return (
     <div className="panel">
-      <h2>VS Computer</h2>
-      <p className="lobby-lead">
-        Pick a difficulty and how long each turn lasts. The computer guesses on its
-        own, and the game scores those guesses for you.
-      </p>
+      <h2>{t("vsTitle")}</h2>
+      <p className="lobby-lead">{t("vsLead")}</p>
       {error ? <div className="error">{error}</div> : null}
       <form onSubmit={handleSubmit}>
         <label className="label" htmlFor="vs-name">
-          Display name
+          {t("displayName")}
         </label>
         <input
           id="vs-name"
@@ -59,15 +65,15 @@ export default function VsSetup({
           value={name}
           maxLength={20}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
+          placeholder={t("yourName")}
           autoComplete="nickname"
           required
           readOnly={lockName}
           autoFocus={!lockName}
         />
 
-        <span className="label">Difficulty</span>
-        <div className="line-picker" role="radiogroup" aria-label="Difficulty">
+        <span className="label">{t("difficulty")}</span>
+        <div className="line-picker" role="radiogroup" aria-label={t("difficulty")}>
           {DIFFICULTIES.map((level) => (
             <button
               key={level}
@@ -75,7 +81,7 @@ export default function VsSetup({
               className={`chip ${difficulty === level ? "selected" : ""}`}
               onClick={() => setDifficulty(level)}
             >
-              {level[0].toUpperCase() + level.slice(1)}
+              {t(DIFF_KEY[level])}
             </button>
           ))}
         </div>
@@ -95,7 +101,7 @@ export default function VsSetup({
           <div style={{ height: "0.65rem" }} />
           <div style={{ display: "flex", justifyContent: "center" }}>
             <button type="button" className="btn btn-ghost" onClick={onBack} disabled={busy}>
-              {backLabel}
+              {backLabel ?? t("back")}
             </button>
           </div>
         </>

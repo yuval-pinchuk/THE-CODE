@@ -1,7 +1,24 @@
 import { FormEvent, useState } from "react";
 import type { PlayerChoice, TimeChoice } from "@shared/types";
 import { MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS, TIME_CHOICES } from "@shared/types";
+import type { MessageKey } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 import { safeLocalStorage } from "../safeStorage";
+
+const TIME_LABEL: Record<TimeChoice, MessageKey> = {
+  none: "timeNone",
+  quick: "timeQuick",
+  normal: "timeNormal",
+  relaxed: "timeRelaxed",
+  any: "timeAny",
+};
+const TIME_SUB: Record<TimeChoice, MessageKey> = {
+  none: "timeNoneSub",
+  quick: "timeQuickSub",
+  normal: "timeNormalSub",
+  relaxed: "timeRelaxedSub",
+  any: "timeAnySub",
+};
 
 const PLAYER_OPTIONS: PlayerChoice[] = [
   "any",
@@ -20,6 +37,7 @@ type Props = {
 };
 
 export default function FindGame({ initialName, busy, error, onStart, onBack }: Props) {
+  const { t } = useI18n();
   const [name, setName] = useState(initialName);
   const [players, setPlayers] = useState<PlayerChoice>("any");
   const [timeChoice, setTimeChoice] = useState<TimeChoice>("any");
@@ -33,15 +51,12 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
 
   return (
     <div className="panel">
-      <h2>Join random game</h2>
-      <p className="lobby-lead">
-        Tell us what you’d like and we’ll put you in a room with players who want the same.
-        “Any” means you don’t mind.
-      </p>
+      <h2>{t("findTitle")}</h2>
+      <p className="lobby-lead">{t("findLead")}</p>
       {error ? <div className="error">{error}</div> : null}
       <form onSubmit={handleSubmit}>
         <label className="label" htmlFor="find-name">
-          Display name
+          {t("displayName")}
         </label>
         <input
           id="find-name"
@@ -49,14 +64,14 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
           value={name}
           maxLength={20}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
+          placeholder={t("yourName")}
           autoComplete="nickname"
           required
           autoFocus
         />
 
-        <span className="label">Players</span>
-        <div className="line-picker" role="radiogroup" aria-label="Number of players">
+        <span className="label">{t("players")}</span>
+        <div className="line-picker" role="radiogroup" aria-label={t("playerCount")}>
           {PLAYER_OPTIONS.map((option) => (
             <button
               key={option}
@@ -66,13 +81,13 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
               className={`chip ${players === option ? "selected" : ""}`}
               onClick={() => setPlayers(option)}
             >
-              {option === "any" ? "Any" : option}
+              {option === "any" ? t("any") : option}
             </button>
           ))}
         </div>
 
-        <span className="label">Turn time</span>
-        <div className="line-picker" role="radiogroup" aria-label="Turn time">
+        <span className="label">{t("turnTime")}</span>
+        <div className="line-picker" role="radiogroup" aria-label={t("turnTime")}>
           {TIME_CHOICES.map((choice) => (
             <button
               key={choice.id}
@@ -82,20 +97,20 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
               className={`chip chip-stacked ${timeChoice === choice.id ? "selected" : ""}`}
               onClick={() => setTimeChoice(choice.id)}
             >
-              <span>{choice.label}</span>
-              <small>{choice.sublabel}</small>
+              <span>{t(TIME_LABEL[choice.id])}</span>
+              <small>{t(TIME_SUB[choice.id])}</small>
             </button>
           ))}
         </div>
 
         <button className="btn btn-coral" type="submit" disabled={busy}>
-          {busy ? "Looking…" : "Start looking for rooms"}
+          {busy ? t("looking") : t("startLooking")}
         </button>
       </form>
       <div style={{ height: "0.65rem" }} />
       <div style={{ display: "flex", justifyContent: "center" }}>
         <button type="button" className="btn btn-ghost" onClick={onBack} disabled={busy}>
-          Back
+          {t("back")}
         </button>
       </div>
     </div>

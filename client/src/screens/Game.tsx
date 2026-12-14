@@ -26,6 +26,7 @@ import {
   saveCoinMarks,
   type CoinMarksMap,
 } from "../notesStorage";
+import { reconnectWaitLabel } from "../roundResultsCopy";
 import { updateLockedBoard } from "../socket";
 import { copy } from "../copy";
 import { useDialogA11y } from "../useDialogA11y";
@@ -43,6 +44,9 @@ type Props = {
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
   onLeave: () => void;
+  /** Results screen opened the board. Show Spectating and Back to results. */
+  boardFromResults?: boolean;
+  onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
   /** Pins the deduction editor on this cell during how-to-play. */
@@ -64,6 +68,19 @@ function nextEmptyCell(
   return from;
 }
 
+function ResultsReconnectWait({ name, deadline }: { name: string; deadline: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  return (
+    <div className="banner warn" role="status">
+      {reconnectWaitLabel(name, deadline - now)}
+    </div>
+  );
+}
+
 export default function Game({
   state,
   playerId,
@@ -78,6 +95,8 @@ export default function Game({
   onTourEvent,
   onCrossedChange,
   tourEditorCell = null,
+  boardFromResults = false,
+  onBackToResults,
 }: Props) {
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   useEffect(() => {
@@ -291,6 +310,14 @@ export default function Game({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+      {boardFromResults ? (
+        <div className="results-spectate-bar">
+          <p className="results-spectate-label">Spectating</p>
+          <button type="button" className="btn btn-primary" onClick={onBackToResults}>
+            Back to results
+          </button>
+        </div>
+      ) : null}
       <div className="panel">
         {state.yourTargetName ? (
           <button
@@ -310,27 +337,31 @@ export default function Game({
           </span>
         </div>
         <div style={{ height: "0.65rem" }} />
-        <div
-          className={
-            state.paused
-              ? "banner warn"
+        {state.resultsWait ? (
+          <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
+        ) : (
+          <div
+            className={
+              state.paused
+                ? "banner warn"
+                : hasSolved
+                  ? "banner win"
+                  : myTurn
+                    ? "banner"
+                    : "banner warn"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {state.paused
+              ? state.message
               : hasSolved
-                ? "banner win"
+                ? (state.message ?? "You solved your target — waiting for others…")
                 : myTurn
-                  ? "banner"
-                  : "banner warn"
-          }
-          role="status"
-          aria-live="polite"
-        >
-          {state.paused
-            ? state.message
-            : hasSolved
-              ? (state.message ?? "You solved your target — waiting for others…")
-              : myTurn
-                ? "Your turn — guess a line or try to solve"
-                : `Waiting for ${turnPlayer?.name ?? "next player"}…`}
-        </div>
+                  ? "Your turn — guess a line or try to solve"
+                  : `Waiting for ${turnPlayer?.name ?? "next player"}…`}
+          </div>
+        )}
         {error ? (
           <>
             <div style={{ height: "0.55rem" }} />
@@ -529,7 +560,7 @@ export default function Game({
         />
       ) : null}
 
-      {tour ? null : (
+      {tour || boardFromResults ? null : (
         <div className="restart-actions">
           <p className="restart-note">{copy.restartNote}</p>
           <button
@@ -740,7 +771,7 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}

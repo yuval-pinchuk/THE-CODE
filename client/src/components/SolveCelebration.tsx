@@ -64,6 +64,19 @@ function burstConfetti(canvas: HTMLCanvasElement) {
   return () => cancelAnimationFrame(raf);
 }
 
+export function ConfettiBurst({ burstKey }: { burstKey: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    return burstConfetti(canvas);
+  }, [burstKey]);
+
+  return <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />;
+}
+
 export default function SolveCelebration({
   celebration,
   viewerId,
@@ -73,16 +86,8 @@ export default function SolveCelebration({
   onRestart,
   onLeave,
 }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const isSolver = celebration.solverId === viewerId;
   const dialogRef = useDialogA11y(true, onContinue, celebration.id);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    return burstConfetti(canvas);
-  }, [celebration.id]);
 
   return (
     <div
@@ -92,7 +97,7 @@ export default function SolveCelebration({
       aria-modal="true"
       aria-labelledby="celebration-title"
     >
-      <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />
+      <ConfettiBurst burstKey={celebration.id} />
       <div className="modal celebration-modal">
         <p className="guess-result-kicker">Code cracked!</p>
         <h2 id="celebration-title" className="celebration-title">

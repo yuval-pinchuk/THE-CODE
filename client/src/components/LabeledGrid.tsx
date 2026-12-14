@@ -8,6 +8,8 @@ type Props = {
   /** Highlight a whole guessed line (demo / tutorial). */
   highlight?: (row: number, col: number) => boolean;
   readOnly?: boolean;
+  /** Results screen passes this. Every cell is named either way ("Cell A-X: 5" or "Cell A-X, empty"). */
+  announceCells?: boolean;
 };
 
 export default function LabeledGrid({
@@ -18,7 +20,7 @@ export default function LabeledGrid({
   readOnly,
 }: Props) {
   return (
-    <div className="grid-wrap" aria-label="3 by 3 code grid">
+    <div className="grid-wrap" dir="ltr" aria-label="3 by 3 code grid">
       <div className="grid-corner" />
       {COL_LABELS.map((label) => (
         <div key={label} className="grid-col-label">

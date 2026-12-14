@@ -2,7 +2,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
-import type { Difficulty, PlayerChoice, PublicRoomState, TimeChoice } from "@shared/types";
+import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
+import { entryErrorField, validateHomeEntry } from "../homeEntry";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
@@ -17,7 +18,7 @@ type Props = {
   busy: boolean;
   error: string | null;
   initialRoomCode: string | null;
-  onJoin: (name: string, roomCode: string) => void;
+  onJoin: (name: string, roomCode: string, intent: RoomEntryIntent) => void;
   onStart: () => void;
   onKick: (playerId: string, name: string) => void;
   onLeave: () => void;
@@ -48,6 +49,8 @@ export default function Lobby({
 }: Props) {
   const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialRoomCode) setRoomCode(initialRoomCode);
@@ -62,10 +65,21 @@ export default function Lobby({
     [state],
   );
 
+  function submit(intent: RoomEntryIntent) {
+    const code = fromInviteLink ? (initialRoomCode ?? roomCode) : roomCode;
+    const next = validateHomeEntry(name, code, intent);
+    setNameError(next.nameError);
+    setCodeError(next.codeError);
+    if (next.nameError || next.codeError) return;
+    const trimmedName = name.trim();
+    safeLocalStorage.setItem("ofiny_name", trimmedName);
+    onJoin(trimmedName, code.trim(), intent);
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    safeLocalStorage.setItem("ofiny_name", name.trim());
-    onJoin(name.trim(), roomCode.trim());
+    if (fromInviteLink || roomCode.trim()) submit("join");
+    else submit("create");
   }
 
   async function copyInvite() {
@@ -164,14 +178,20 @@ export default function Lobby({
   }
 
   if (!state) {
+    const serverField = error ? entryErrorField(error) : null;
+    const shownName = nameError ?? (serverField === "name" ? error : null);
+    const shownCode = codeError ?? (serverField === "code" ? error : null);
+    const shownForm = serverField === "form" ? error : null;
     return (
       <div className="panel">
         <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Enter a room"}</h2>
         {fromInviteLink ? (
           <p className="lobby-lead">Enter your name to join this room.</p>
         ) : null}
-        {error ? <div className="error">{error}</div> : null}
-        <form onSubmit={handleSubmit}>
+        {shownForm ? (
+          <div className="error" role="alert">{shownForm}</div>
+        ) : null}
+        <form onSubmit={handleSubmit} noValidate>
           <label className="label" htmlFor="name">
             Display name
           </label>
@@ -180,11 +200,18 @@ export default function Lobby({
             className="field"
             value={name}
             maxLength={20}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(null);
+            }}
             placeholder="Your name"
             autoComplete="nickname"
-            required
+            aria-invalid={shownName ? true : undefined}
+            aria-describedby={shownName ? "name-error" : undefined}
           />
+          {shownName ? (
+            <p id="name-error" className="field-error" role="alert">{shownName}</p>
+          ) : null}
           {fromInviteLink ? (
             <input type="hidden" name="room" value={roomCode} />
           ) : (
@@ -192,22 +219,59 @@ export default function Lobby({
               <label className="label" htmlFor="code">
                 Room code
               </label>
+              <p id="code-hint" className="field-hint">
+                Leave blank to create a room, or enter a 4-digit code to join.
+              </p>
               <input
                 id="code"
                 className="field field-code"
                 value={roomCode}
                 inputMode="numeric"
-                pattern="\d{4}"
                 maxLength={4}
-                onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                onChange={(e) => {
+                  setRoomCode(e.target.value.slice(0, 4));
+                  setCodeError(null);
+                }}
                 placeholder="1234"
-                required
+                autoComplete="off"
+                aria-invalid={shownCode ? true : undefined}
+                aria-describedby={shownCode ? "code-hint code-error" : "code-hint"}
               />
             </>
           )}
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            {fromInviteLink ? "Join room" : "Create / join room"}
-          </button>
+          {shownCode ? (
+            <p id="code-error" className="field-error" role="alert">{shownCode}</p>
+          ) : null}
+          {fromInviteLink ? (
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={busy}
+              aria-describedby={shownCode ? "code-error" : undefined}
+            >
+              Join room
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={busy}
+                onClick={() => submit("create")}
+              >
+                Create room
+              </button>
+              <div style={{ height: "0.65rem" }} />
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={busy}
+                onClick={() => submit("join")}
+              >
+                Join with code
+              </button>
+            </>
+          )}
         </form>
         {!fromInviteLink ? (
           <>

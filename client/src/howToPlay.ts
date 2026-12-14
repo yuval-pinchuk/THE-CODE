@@ -47,6 +47,12 @@ export const LAUNCH_FADE_MS = 600;
 export const HOW_TO_PROMPT_DELAY_MS = 1000;
 /** Session-only: intro already played in this tab. */
 export const INTRO_SESSION_KEY = "ninelock_intro_shown";
+/** Survives new sessions. Cleared only when site or app data is cleared. */
+export const INTRO_INSTALL_KEY = "ninelock_intro_seen";
+/** The launch overlay, including its skip control, never holds home longer than this. */
+export const SPLASH_MAX_MS = 1500;
+/** Visible skip control on every splash. */
+export const SKIP_TARGET_PX = 44;
 export const GUIDE_PLAYER_ID = "guide-you";
 export const GUIDE_BOT_ID = "guide-cpu";
 export const GUIDE_ROOM = "0000";
@@ -140,6 +146,46 @@ export function guideHoleTarget(step: GuideStep): string | null {
 }
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** True when this install, or this tab, has already shown the launch splash. */
+export function hasSeenIntro(install: StorageLike, session?: StorageLike | null): boolean {
+  try {
+    if (install.getItem(INTRO_INSTALL_KEY) === "1") return true;
+  } catch {
+    /* blocked install storage still consults the session flag */
+  }
+  if (!session) return false;
+  try {
+    return session.getItem(INTRO_SESSION_KEY) === "1";
+  } catch {
+    // Unreadable session storage must not trap the player on the splash.
+    return true;
+  }
+}
+
+export function markIntroSeen(install: StorageLike, session?: StorageLike | null): void {
+  try {
+    install.setItem(INTRO_INSTALL_KEY, "1");
+  } catch {
+    /* quota or blocked */
+  }
+  if (!session) return;
+  try {
+    session.setItem(INTRO_SESSION_KEY, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Invite links, a saved seat, the guide, and a splash already seen skip the overlay. */
+export function shouldSkipSplash(opts: {
+  roomCode: string | null;
+  savedSession: boolean;
+  guide: boolean;
+  seenIntro: boolean;
+}): boolean {
+  return opts.savedSession || opts.guide || Boolean(opts.roomCode) || opts.seenIntro;
+}
 
 export function hasFinishedHowTo(storage: StorageLike): boolean {
   let seen: string | null;

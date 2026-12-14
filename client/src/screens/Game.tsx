@@ -510,19 +510,20 @@ export default function Game({
       ) : null}
 
       {tour ? null : (
-        <>
-      <button
-        type="button"
-        className="btn btn-coral"
-        disabled={busy || me?.wantsRestart}
-        onClick={onRestart}
-      >
-        Restart
-      </button>
-      <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
-        Leave room
-      </button>
-        </>
+        <div className="restart-actions">
+          <p className="restart-note">Everyone needs to agree.</p>
+          <button
+            type="button"
+            className="btn btn-ghost restart-btn"
+            disabled={busy || me?.wantsRestart}
+            onClick={onRestart}
+          >
+            Restart
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
+            Leave room
+          </button>
+        </div>
       )}
 
       {solveOpen ? (

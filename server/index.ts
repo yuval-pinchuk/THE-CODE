@@ -157,12 +157,15 @@ io.on("connection", (socket) => {
 
   socket.on("room:join", safeHandler("room:join", (...args: unknown[]) => {
     const { payload, ack } = splitAck<JoinPayload>(args);
+    const intent =
+      payload?.intent === "create" || payload?.intent === "join" ? payload.intent : undefined;
     const result = joinRoom(
       payload?.roomCode ?? "",
       payload?.name ?? "",
       socket.id,
       payload?.sessionToken,
       payload?.playerId,
+      intent,
     );
 
     if (!result.ok) {

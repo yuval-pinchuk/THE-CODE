@@ -495,7 +495,7 @@ async function run() {
 
   await setInput("#name", "Smoke");
   await setInput("#code", ROOM);
-  await clickButton("Create / join room");
+  await clickButton("Create room");
   await waitForText(`Room ${ROOM}`);
   await shot("02-lobby");
 

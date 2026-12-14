@@ -24,11 +24,14 @@ import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
   HOW_TO_PROMPT_DELAY_MS,
-  INTRO_SESSION_KEY,
+  hasSeenIntro,
   markHowToFinished,
+  markIntroSeen,
   readGuideHash,
   shouldOfferHowTo,
+  shouldSkipSplash,
 } from "./howToPlay";
+import { releaseNativeSplash } from "./nativeSplash";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
@@ -78,13 +81,18 @@ function hasSavedSession(): boolean {
 }
 
 function shouldSkipLaunch(): boolean {
-  if (hasSavedSession()) return true;
-  if (readGuideHash(window.location.hash)) return true;
+  let session: Storage | null = null;
   try {
-    return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+    session = window.sessionStorage;
   } catch {
     return true;
   }
+  return shouldSkipSplash({
+    roomCode: readRoomFromUrl(),
+    savedSession: hasSavedSession(),
+    guide: Boolean(readGuideHash(window.location.hash)),
+    seenIntro: hasSeenIntro(safeLocalStorage, session),
+  });
 }
 
 export default function App() {
@@ -405,13 +413,18 @@ export default function App() {
     setLinkRoomCode(null);
   }
 
-  async function handleJoin(name: string, roomCode: string) {
+  async function handleJoin(
+    name: string,
+    roomCode: string,
+    intent: "create" | "join" = "join",
+  ) {
     replacedRef.current = false;
     setBusy(true);
     setError(null);
     const res = await joinRoom({
       name,
       roomCode,
+      intent,
       sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
         ? localStorage.getItem(SESSION_KEY) ?? undefined
         : undefined,
@@ -612,18 +625,33 @@ export default function App() {
   }
 
   function finishLaunch() {
+    let session: Storage | null = null;
     try {
-      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      session = window.sessionStorage;
     } catch {
-      /* private mode */
+      session = null;
     }
+    markIntroSeen(localStorage, session);
     markAppReady();
     setLaunchDone(true);
   }
 
   useEffect(() => {
+    releaseNativeSplash();
+  }, []);
+
+  useEffect(() => {
     if (launchDone) markAppReady();
   }, [launchDone]);
+
+  // A room link can arrive after the splash has started (native app link).
+  // Dismiss the overlay without counting it as the once-per-install showing.
+  useEffect(() => {
+    if (!linkRoomCode || launchDone) return;
+    markAppReady();
+    setHomeUnder(true);
+    setLaunchDone(true);
+  }, [linkRoomCode, launchDone]);
 
   useEffect(() => {
     if (!launchDone || guide || state || reconnecting) {

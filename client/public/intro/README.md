@@ -6,7 +6,7 @@ At launch the app plays a short (~4s) intro, then the home screen.
 
 | File | Format |
 |---|---|
-| `client/public/intro/botimon-intro.mp4` | **Required name.** H.264 (silent OK) MP4, ~4 seconds, **1080×1920 portrait (9:16)**. Keep it small (a few MB). Shown full-screen with `object-fit: cover` and `object-position: center bottom` (may crop a sliver of cream background; BOTIMON and the cartoon stay on screen). |
+| `client/public/intro/botimon-intro.mp4` | **Required name.** H.264 (silent OK) MP4, ~4 seconds, **1080×1920 portrait (9:16)**. Keep it small (a few MB). The splash shows at most 1.5s of it. At viewport widths of 390px and below the video uses `object-fit: contain` so the BOTIMON wordmark is not cropped; wider viewports use `object-fit: cover` and `object-position: center bottom`. |
 
 Optional fallback the player will also try:
 

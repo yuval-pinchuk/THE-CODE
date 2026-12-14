@@ -7,6 +7,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
 import { roomCodeFromDeepLink } from "./deepLink";
+import { noticesForTransition } from "@shared/leaveNotice";
 import type {
   Axis,
   Difficulty,
@@ -14,6 +15,7 @@ import type {
   LineValues,
   PlayerChoice,
   PublicRoomState,
+  RoomNotice,
   TimeChoice,
 } from "@shared/types";
 import ConnectionStatus from "./components/ConnectionStatus";
@@ -120,11 +122,27 @@ export default function App() {
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
   const lastRoomStateAt = useRef(Date.now());
+  const prevRoomRef = useRef<PublicRoomState | null>(null);
+  const [leaveNotices, setLeaveNotices] = useState<RoomNotice[]>([]);
 
   useEffect(() => onRoomState((next) => {
     lastRoomStateAt.current = Date.now();
     setState(next);
   }), []);
+  useEffect(() => {
+    if (prevRoomRef.current === state) return;
+    const notices = noticesForTransition(prevRoomRef.current, state);
+    prevRoomRef.current = state;
+    setLeaveNotices((current) => {
+      if (
+        current.length === notices.length &&
+        current.every((notice, index) => notice.id === notices[index]?.id && notice.text === notices[index]?.text)
+      ) {
+        return current;
+      }
+      return notices;
+    });
+  }, [state]);
   hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
     // Another connection took the seat. Do not open a new socket here:
@@ -703,7 +721,7 @@ export default function App() {
   return (
     <>
       <div className="safe-area-bar" aria-hidden="true" />
-      <LeaveBanner notices={state?.notices ?? []} />
+      <LeaveBanner notices={leaveNotices} />
       {confirmRequest ? (
         <ConfirmDialog
           message={confirmRequest.message}

@@ -15,6 +15,7 @@ import type {
   TimeChoice,
 } from "../shared/types.js";
 import {
+  leaveBannerText,
   lineLabel,
   MATCH_MAX_PLAYERS,
   MATCH_MIN_PLAYERS,
@@ -105,11 +106,6 @@ interface TargetRef {
 export interface Room {
   code: string;
   managerId: string;
-  /**
-   * Manager whose socket dropped. They get the room back if they reconnect
-   * before grace removes them. A stand-in can run the room until then.
-   */
-  awayManagerId: string | null;
   players: Player[];
   phase: Phase;
   roundId: string | null;
@@ -174,13 +170,6 @@ function claimSocket(player: Player, socketId: string): string | null {
   player.socketId = socketId;
   player.connected = true;
   return previous;
-}
-
-function leaveBannerText(name: string, returnedToRoom: boolean): string {
-  if (returnedToRoom) {
-    return `${name} left the room. You’re back in the room because there aren’t enough players left.`;
-  }
-  return `${name} left the room`;
 }
 
 function pushNotice(room: Room, text: string): void {
@@ -338,29 +327,27 @@ function returnToLobby(room: Room): void {
   }
 }
 
+/**
+ * Pass the room on when the current host is disconnected or already gone.
+ * The next connected player in join order gets it. A host who already
+ * handed off is not moved back ahead of that line.
+ */
 function promoteManager(room: Room): void {
   const connected = room.players.filter((p) => p.connected);
   if (connected.length === 0) return;
-  if (!connected.some((p) => p.id === room.managerId)) {
+  if (connected.some((p) => p.id === room.managerId)) return;
+  const index = room.players.findIndex((p) => p.id === room.managerId);
+  if (index === -1) {
     room.managerId = connected[0].id;
+    return;
   }
-}
-
-function noteManagerAway(room: Room, playerId: string): void {
-  if (room.managerId !== playerId) return;
-  // Keep the original host's claim if a stand-in drops too.
-  if (room.awayManagerId && room.awayManagerId !== playerId) return;
-  room.awayManagerId = playerId;
-}
-
-function restoreManager(room: Room, playerId: string): void {
-  if (room.awayManagerId !== playerId) return;
-  room.managerId = playerId;
-  room.awayManagerId = null;
-}
-
-function clearAwayManager(room: Room, playerId: string): void {
-  if (room.awayManagerId === playerId) room.awayManagerId = null;
+  for (let step = 1; step <= room.players.length; step++) {
+    const candidate = room.players[(index + step) % room.players.length];
+    if (candidate?.connected) {
+      room.managerId = candidate.id;
+      return;
+    }
+  }
 }
 
 function isPaused(room: Room): boolean {
@@ -611,7 +598,6 @@ export function joinRoom(
       return { ok: false, error: "Leave your current seat before rejoining another." };
     }
     const previousSocketId = claimSocket(player, socketId);
-    restoreManager(room, player.id);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
       previousSocketId, room, state: toPublicState(room, player.id) };
@@ -631,7 +617,6 @@ export function joinRoom(
     room = {
       code: roomCode,
       managerId: playerId,
-      awayManagerId: null,
       players: [player],
       phase: "lobby",
       roundId: null,
@@ -824,7 +809,6 @@ export function findMatch(
   const room: Room = {
     code,
     managerId: playerId,
-    awayManagerId: null,
     players: [player],
     phase: "lobby",
     roundId: null,
@@ -958,7 +942,6 @@ export function startVsComputer(
   const room: Room = {
     code,
     managerId: humanId,
-    awayManagerId: null,
     players: [human, bot],
     phase: "lobby",
     roundId: null,
@@ -1246,9 +1229,7 @@ function noteDisconnect(
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
   onRoomDeleted: (code: string) => void,
 ): void {
-  // Hand the room to someone who is still here, but remember this manager
-  // so a return inside the grace period gives the room back (H3).
-  noteManagerAway(room, player.id);
+  // Handoff sticks. Reconnecting does not take the room back.
   player.connected = false;
   player.socketId = null;
 
@@ -1268,7 +1249,7 @@ function noteDisconnect(
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
     captureOrphanTarget(current, still);
-    clearAwayManager(current, removedId);
+    promoteManager(current);
     current.players = current.players.filter((p) => p.id !== removedId);
 
     if (current.players.length === 0) {
@@ -1332,7 +1313,10 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   const phaseBefore = room.phase;
   const leavingName = player.name;
   captureOrphanTarget(room, player);
-  clearAwayManager(room, playerId);
+  if (room.managerId === playerId) {
+    player.connected = false;
+    promoteManager(room);
+  }
   room.players = room.players.filter((p) => p.id !== playerId);
 
   if (room.players.length === 0) {

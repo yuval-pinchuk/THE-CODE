@@ -1602,14 +1602,16 @@ button {
   border-radius: 999px;
   padding: 0.7rem 1rem;
   box-shadow: var(--shadow);
+  /* Visible even when a WebView never starts the slide animation. */
+  opacity: 1;
 }
 
 .leave-banner.in .leave-banner-card {
-  animation: leave-banner-in 0.35s ease both;
+  animation: leave-banner-in 0.35s ease;
 }
 
 .leave-banner.out .leave-banner-card {
-  animation: leave-banner-out 0.35s ease both;
+  animation: leave-banner-out 0.35s ease forwards;
 }
 
 @keyframes leave-banner-in {

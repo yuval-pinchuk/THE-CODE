@@ -75,6 +75,14 @@ export interface RoomNotice {
   text: string;
 }
 
+/** Banner copy for a full leave. Temporary disconnects do not use this. */
+export function leaveBannerText(name: string, returnedToRoom: boolean): string {
+  if (returnedToRoom) {
+    return `${name} left the room. You’re back in the room because there aren’t enough players left.`;
+  }
+  return `${name} left the room`;
+}
+
 export interface PublicRoomState {
   code: string;
   phase: Phase;

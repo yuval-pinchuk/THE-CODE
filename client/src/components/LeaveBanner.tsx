@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomNotice } from "@shared/types";
 
 const VISIBLE_MS = 3000;

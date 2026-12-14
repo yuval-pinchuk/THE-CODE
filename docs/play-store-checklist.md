@@ -113,14 +113,14 @@ This checklist covers all requirements for submitting Nine Lock to the Google Pl
 
 ### 6. Backend and Infrastructure
 - [ ] **Production Server:** Set up a reliable, always-on production server
-  - Current dev server: Render.com free tier (sleeps after inactivity)
-  - ⚠️ **Free tier is NOT suitable for production** (causes poor UX when sleeping)
-  - Recommended: Upgrade to paid hosting or use a persistent VM
+  - Current server: Fly app `nine-lock` at `https://nine-lock.fly.dev` (always on; rooms stay in memory on one machine)
+  - Render `https://the-code-fs7y.onrender.com` stays allowed for CORS while that service is up
 - [ ] **Domain and TLS:** Use a custom domain with valid HTTPS certificate
-  - Current: `the-code-fs7y.onrender.com` (Render-provided subdomain)
+  - Current: `nine-lock.fly.dev`
   - Recommended: Purchase and configure a custom domain (e.g., `api.pincode-game.com`)
 - [ ] **Environment Variables:** Confirm production backend URL in build config
-  - Set `VITE_GAME_SERVER_URL` and `VITE_PUBLIC_GAME_URL` in CI or `.env.mobile`
+  - Android CI defaults `VITE_GAME_SERVER_URL` and `VITE_PUBLIC_GAME_URL` to `https://nine-lock.fly.dev`
+  - Override with repository variables `GAME_SERVER_URL` and `PUBLIC_GAME_URL`, or set both in `.env.mobile` for a local build
 - [ ] **Firebase Cloud Messaging (FCM):** Set up FCM for Android push notifications
   - Create a Firebase project
   - Download `google-services.json` and add to `android/app/`

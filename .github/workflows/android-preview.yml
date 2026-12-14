@@ -17,10 +17,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      # Public build inputs; override via repository variables for staging.
+      # Public build inputs. Defaults are the live Fly app. A repository
+      # variable overrides the baked origin without a code change.
       # This does not deploy or send test traffic to the endpoint.
-      VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
-      VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
+      VITE_GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL || 'https://nine-lock.fly.dev' }}
+      VITE_PUBLIC_GAME_URL: ${{ vars.PUBLIC_GAME_URL || 'https://nine-lock.fly.dev' }}
       # Not a Play upload. versionCode stays 1 so it cannot collide with or
       # decrease the release workflow's versionCode.
       ANDROID_VERSION_CODE: "1"
@@ -48,7 +49,21 @@ jobs:
           npm run build
           npm run test:qa
       - name: Bundle and sync Android
-        run: npm run mobile:sync:android
+        run: |
+          set -euo pipefail
+          npm run mobile:sync:android
+          if grep -RFq "10.0.2.2" dist/client-mobile; then
+            echo "::error::Preview web bundle points at the emulator host"
+            exit 1
+          fi
+          if ! grep -RFq "$VITE_GAME_SERVER_URL" dist/client-mobile/assets; then
+            echo "::error::Preview web bundle is missing ${VITE_GAME_SERVER_URL}"
+            exit 1
+          fi
+          if ! grep -RFq "$VITE_PUBLIC_GAME_URL" dist/client-mobile/assets; then
+            echo "::error::Preview web bundle is missing ${VITE_PUBLIC_GAME_URL}"
+            exit 1
+          fi
       - name: Build and test Android
         working-directory: android
         run: |

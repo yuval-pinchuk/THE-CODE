@@ -75,7 +75,9 @@ When you tap copy, the app writes the invite (the game name, room code, and link
 
 ### Third parties
 
-**Render.** The current server is the Render service `the-code` in `render.yaml` (free plan). Its public origin is `https://the-code-fs7y.onrender.com`. The Android release build uses that origin unless the repository variables `ANDROID_PREVIEW_SERVER_URL` and `ANDROID_PREVIEW_PUBLIC_URL` override it. Render can see traffic to that service and its own platform logs, under Render's privacy policy.
+**Fly.** Android preview and release builds default to the Fly app `nine-lock` at `https://nine-lock.fly.dev`. Repository variables `GAME_SERVER_URL` and `PUBLIC_GAME_URL` override that origin. Set both to `https://the-code-fs7y.onrender.com` to point those builds at Render again. Fly can see traffic to that app and its platform logs, under Fly's privacy policy.
+
+**Render.** The Render service `the-code` in `render.yaml` (free plan) remains configured. Its public origin is `https://the-code-fs7y.onrender.com`. CORS still allows that origin. A browser session opened on that host, or an Android build overridden to it, talks to Render. Render can see traffic to that service and its own platform logs, under Render's privacy policy.
 
 **Google.** The Android app does not ship Firebase or Google Analytics. Publishing on Google Play would mean Google receives the store listing and the binary you choose to upload. This repository does not upload to Play. Web push, only in the browser, may deliver through Firebase Cloud Messaging when that is the browser's push service. Google then processes that delivery under Google's privacy policy. The native Android app does not use FCM today.
 
@@ -179,7 +181,9 @@ Nine Lock הוא משחק רב־משתתפים של ניחוש קוד. אפלי�
 
 ### צדדים שלישיים
 
-**Render.** השרת הנוכחי הוא שירות Render בשם `the-code` בקובץ `render.yaml` (מסלול חינמי). הכתובת הציבורית שלו היא `https://the-code-fs7y.onrender.com`. בניית השחרור לאנדרואיד משתמשת בכתובת הזאת אלא אם משתני המאגר `ANDROID_PREVIEW_SERVER_URL` ו־`ANDROID_PREVIEW_PUBLIC_URL` דורסים אותה. Render יכול לראות תעבורה אל השירות הזה ואת יומני הפלטפורמה שלו, לפי מדיניות הפרטיות של Render.
+**Fly.** בניית התצוגה והשחרור לאנדרואיד מצביעות כברירת מחדל אל אפליקציית Fly בשם `nine-lock` בכתובת `https://nine-lock.fly.dev`. משתני המאגר `GAME_SERVER_URL` ו־`PUBLIC_GAME_URL` דורסים את הכתובת הזאת. כדי להחזיר את הבניות האלה אל Render, יש להגדיר את שניהם ל־`https://the-code-fs7y.onrender.com`. Fly יכול לראות תעבורה אל האפליקציה הזאת ואת יומני הפלטפורמה שלו, לפי מדיניות הפרטיות של Fly.
+
+**Render.** שירות Render בשם `the-code` בקובץ `render.yaml` (מסלול חינמי) נשאר מוגדר. הכתובת הציבורית שלו היא `https://the-code-fs7y.onrender.com`. CORS עדיין מתיר את הכתובת הזאת. סשן דפדפן שנפתח על המארח הזה, או בניית אנדרואיד שנדרסה אליו, מדברים עם Render. Render יכול לראות תעבורה אל השירות הזה ואת יומני הפלטפורמה שלו, לפי מדיניות הפרטיות של Render.
 
 **Google.** אפליקציית האנדרואיד לא כוללת Firebase או Google Analytics. פרסום ב־Google Play אומר ש־Google מקבלת את דף החנות ואת הקובץ שבוחרים להעלות. המאגר הזה לא מעלה ל־Play. דחיפה מהדפדפן, רק בדפדפן, עשויה לעבור דרך Firebase Cloud Messaging כשזה שירות הדחיפה של הדפדפן. Google מעבדת את המסירה הזאת לפי מדיניות הפרטיות של Google. אפליקציית האנדרואיד הנייטיב לא משתמשת ב־FCM היום.
 

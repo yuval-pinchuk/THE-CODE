@@ -1,0 +1,64 @@
+# Nine Lock. App name is confirmed: nine-lock. Public host is nine-lock.fly.dev.
+#
+# Single machine only. Rooms and push subscriptions are in memory.
+# Do not scale count above 1 without sticky sessions and a shared store (Redis).
+# A second machine splits rooms and matchmaking.
+#
+# Graceful shutdown: Fly sends kill_signal, waits kill_timeout, then SIGTERM.
+# This process does not trap those signals or drain sockets. A deploy or
+# restart drops every in-memory room. flyctl may boot the replacement before
+# the old machine exits; that overlap is not a second live copy to scale into.
+
+app = "nine-lock"
+primary_region = "fra" # alternative: ams
+
+kill_signal = "SIGTERM"
+kill_timeout = 5
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "runtime"
+
+[deploy]
+  # One machine: replace it and wait for /health. bluegreen and canary boot
+  # a second machine and would split in-memory rooms.
+  strategy = "rolling"
+  max_unavailable = 1
+
+[env]
+  PORT = "3000"
+  NODE_ENV = "production"
+  # Single public host. The server sets WEB_ORIGIN to https://PUBLIC_HOST
+  # when WEB_ORIGIN is unset. Do not also set WEB_ORIGIN here.
+  # Hostname only, no scheme.
+  PUBLIC_HOST = "nine-lock.fly.dev"
+  APPLE_BUNDLE_ID = "com.yuvalpinchuk.ninelock"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Always on. In-memory rooms must not scale to zero.
+  # min_machines_running applies when autostop is stop or suspend; "off" is
+  # what keeps the process up. auto_start brings a stopped machine back.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # WebSockets hold a TCP connection for the session. Caps are for this one
+  # 512MB machine. Raise the numbers here; do not add machines when they fill.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

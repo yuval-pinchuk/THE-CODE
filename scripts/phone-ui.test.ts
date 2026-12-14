@@ -57,11 +57,14 @@ test("assetlinks keeps the upload key and appends a Play signing fingerprint", (
 test("assetlinks is served before the SPA fallback, which never returns HTML for /.well-known", () => {
   const server = readFileSync(path.join(repoRoot, "server/index.ts"), "utf8");
   const asset = server.indexOf('app.get("/.well-known/assetlinks.json"');
+  const aasa = server.indexOf('app.get("/.well-known/apple-app-site-association"');
   const fallback = server.indexOf('app.get("*");');
   // The registration uses a function, so search the call that follows static.
   const star = server.indexOf('app.get("*",');
   assert.ok(asset > 0);
+  assert.ok(aasa > 0);
   assert.ok(star > asset);
+  assert.ok(star > aasa);
   assert.equal(fallback, -1);
   assert.match(server, /isWellKnownPath\(req\.path\)/);
   assert.match(server, /application\/json/);
@@ -101,7 +104,11 @@ test("assetlinks is served before the SPA fallback, which never returns HTML for
 test("android app links and system-bar insets are declared", () => {
   const manifest = readFileSync(path.join(repoRoot, "android/app/src/main/AndroidManifest.xml"), "utf8");
   assert.match(manifest, /android:autoVerify="true"/);
-  assert.match(manifest, /android:host="the-code-fs7y\.onrender\.com"/);
+  assert.match(manifest, /android:host="\$\{appLinkHost\}"/);
+  assert.match(manifest, /android:host="\$\{legacyAppLinkHost\}"/);
+  const gradleProps = readFileSync(path.join(repoRoot, "android/gradle.properties"), "utf8");
+  assert.match(gradleProps, /appLinkHost=nine-lock\.fly\.dev/);
+  assert.match(gradleProps, /legacyAppLinkHost=the-code-fs7y\.onrender\.com/);
   assert.match(manifest, /android:scheme="ninelock"/);
   const activity = readFileSync(
     path.join(repoRoot, "android/app/src/main/java/com/yuvalpinchuk/ninelock/MainActivity.java"),

@@ -25,15 +25,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- https://the-code-fs7y.onrender.com/?room=1234 opens the app once assetlinks is deployed. -->
+            <!-- https://<host>/?room=1234. Hosts come from android/gradle.properties. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="the-code-fs7y.onrender.com"
-                    android:pathPrefix="/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/" />
+                <data android:scheme="https" android:host="${legacyAppLinkHost}" android:path="/" />
             </intent-filter>
 
             <!-- Custom-scheme fallback that does not need Digital Asset Links. -->

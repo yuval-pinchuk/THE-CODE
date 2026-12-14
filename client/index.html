@@ -82,9 +82,10 @@
         var button = document.getElementById("boot-skip");
         if (!button) return;
         button.onclick = function () {
+          // Keep #boot-splash up until home can take a tap. Removing it here,
+          // before the bundle runs, leaves a black page. This only cancels
+          // the post-ready hold (LaunchSequence / finishLaunch).
           window.__NINELOCK_SKIP_SPLASH = true;
-          var splash = document.getElementById("boot-splash");
-          if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
           try {
             window.dispatchEvent(new Event("ninelock-skip-splash"));
           } catch (e) {}

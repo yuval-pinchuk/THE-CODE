@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { safeLocalStorage } from "./safeStorage";
 import { getPushKey, removePushSubscription, savePushSubscription } from "./socket";
 
 const FLAG_KEY = "ofiny_turn_alerts";
@@ -32,7 +33,7 @@ export function alertsStatus(): AlertsStatus {
     return isIos() && !isStandalone() ? "ios-needs-home-screen" : "unsupported";
   }
   if (Notification.permission === "denied") return "blocked";
-  const wanted = localStorage.getItem(FLAG_KEY) === "1";
+  const wanted = safeLocalStorage.getItem(FLAG_KEY) === "1";
   return wanted && Notification.permission === "granted" ? "on" : "off";
 }
 
@@ -100,7 +101,7 @@ export async function enableAlerts(): Promise<string | null> {
 }
 
 export async function disableAlerts(): Promise<void> {
-  localStorage.removeItem(FLAG_KEY);
+  safeLocalStorage.removeItem(FLAG_KEY);
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
@@ -114,7 +115,7 @@ export async function disableAlerts(): Promise<void> {
 /** Re-send the subscription after joining or reconnecting. Silent if alerts are off. */
 export async function syncAlerts(): Promise<void> {
   if (!alertsSupported()) return;
-  if (localStorage.getItem(FLAG_KEY) !== "1") return;
+  if (safeLocalStorage.getItem(FLAG_KEY) !== "1") return;
   if (Notification.permission !== "granted") return;
   try {
     await ensureSubscription();

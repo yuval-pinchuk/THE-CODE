@@ -458,7 +458,21 @@ export default function App() {
       setError(res.error);
       return;
     }
-    rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
+    const roomCode = res.state?.code ?? "";
+    try {
+      rememberSession(res.playerId, res.sessionToken, roomCode, name, res.state);
+    } catch {
+      // The match already exists. Blocked or full storage must not leave the
+      // player on the VS Computer form.
+      if (res.playerId) setPlayerId(res.playerId);
+      try {
+        setRoomInUrl(roomCode);
+      } catch {
+        /* history can throw in some webviews */
+      }
+      setLinkRoomCode(roomCode);
+      if (res.state) setState(res.state);
+    }
   }
 
   async function handleFindMatch(name: string, players: PlayerChoice, timeChoice: TimeChoice) {

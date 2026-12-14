@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import type { PlayerChoice, TimeChoice } from "@shared/types";
 import { MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS, TIME_CHOICES } from "@shared/types";
+import { safeLocalStorage } from "../safeStorage";
 
 const PLAYER_OPTIONS: PlayerChoice[] = [
   "any",
@@ -25,8 +26,9 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    localStorage.setItem("ofiny_name", name.trim());
-    onStart(name.trim(), players, timeChoice);
+    const trimmed = name.trim();
+    safeLocalStorage.setItem("ofiny_name", trimmed);
+    onStart(trimmed, players, timeChoice);
   }
 
   return (

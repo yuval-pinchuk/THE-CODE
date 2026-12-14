@@ -3,6 +3,7 @@ import type { Axis, Grid, LineValues, PublicRoomState } from "@shared/types";
 import { lineLabel } from "@shared/types";
 import {
   GUIDE_BOT_ID,
+  GUIDE_HISTORY_BODY,
   GUIDE_PLAYER_ID,
   GUIDE_ROOM,
   GUIDE_STEPS,
@@ -11,8 +12,17 @@ import {
   elimTapShouldBlockToggle,
   guideFeedback,
   guidePlayingTab,
+  guideForwardFinishes,
+  guideSetupScreenGone,
+  guideShowsBack,
+  guideShowsNext,
+  nextGuideStep,
   noteGuideId,
+  previousGuideStep,
   shouldAdvanceElimTap,
+  shouldAutoAdvanceElim,
+  shouldAutoAdvanceSetupRandom,
+  shouldBounceSetupLock,
   type GuideStep,
 } from "../howToPlay";
 import { notesStorageKey } from "../notesStorage";
@@ -92,9 +102,24 @@ export default function GuidePlay({ onFinish }: Props) {
   const [state, setState] = useState<PublicRoomState>(() => baseState(roundId, "setup"));
   const [hint, setHint] = useState<string | null>(null);
   const [targetMissing, setTargetMissing] = useState(false);
+  /** Back landed on a step whose auto-advance would already be satisfied. */
+  const [holdAuto, setHoldAuto] = useState(false);
+  const stepRef = useRef<Step>("setup-intro");
+  stepRef.current = step;
   const crossedRef = useRef<boolean[][][]>([]);
+  const elimArrivedCrossed = useRef(false);
+  const [elimAlreadyCrossed, setElimAlreadyCrossed] = useState(false);
+  const elimVisitKey = useRef("");
+  const elimTimer = useRef<number | null>(null);
 
   const index = STEPS.indexOf(step);
+
+  function clearElimTimer() {
+    if (elimTimer.current !== null) {
+      window.clearTimeout(elimTimer.current);
+      elimTimer.current = null;
+    }
+  }
 
   function skip() {
     try {
@@ -106,8 +131,39 @@ export default function GuidePlay({ onFinish }: Props) {
   }
 
   function go(next: Step) {
+    clearElimTimer();
     setHint(null);
+    setHoldAuto(false);
     setStep(next);
+  }
+
+  function back() {
+    const prev = previousGuideStep(step);
+    if (!prev) return;
+    clearElimTimer();
+    setHint(null);
+    setHoldAuto(true);
+    setStep(prev);
+  }
+
+  function forward() {
+    if (
+      guideForwardFinishes({
+        step,
+        targetMissing,
+        holdAuto,
+        phaseIsSetup: state.phase === "setup",
+      })
+    ) {
+      skip();
+      return;
+    }
+    const next = nextGuideStep(step);
+    if (!next) {
+      skip();
+      return;
+    }
+    go(next);
   }
 
   function handleSetCode(_grid: Grid) {
@@ -152,28 +208,82 @@ export default function GuidePlay({ onFinish }: Props) {
 
   useEffect(() => {
     if (step !== "setup-random") return;
+    let seenUnready = !lockButtonReady();
     const t = window.setInterval(() => {
-      if (lockButtonReady()) go("setup-lock");
+      const ready = lockButtonReady();
+      if (!ready) seenUnready = true;
+      if (
+        shouldAutoAdvanceSetupRandom({
+          step: "setup-random",
+          lockReady: ready,
+          holdAuto,
+          seenUnready,
+        })
+      ) {
+        go("setup-lock");
+      }
     }, 200);
     return () => window.clearInterval(t);
-  }, [step]);
+  }, [step, holdAuto]);
 
   useEffect(() => {
-    if (step !== "setup-lock") return;
-    if (!lockButtonReady()) go("setup-random");
-  }, [step]);
+    if (
+      shouldBounceSetupLock({
+        step,
+        phaseIsSetup: state.phase === "setup",
+        lockReady: lockButtonReady(),
+        holdAuto,
+      })
+    ) {
+      go("setup-random");
+    }
+  }, [step, state.phase, holdAuto]);
 
   function handleCrossed(crossed: boolean[][][]) {
     crossedRef.current = crossed;
-    if (!shouldAdvanceElimTap(step, firstCross, crossed)) return;
-    window.setTimeout(() => go("history"), 0);
+    const current = stepRef.current;
+    if (
+      !shouldAutoAdvanceElim({
+        step: current,
+        alreadyCrossedOnArrival: elimArrivedCrossed.current,
+        crossedNow: shouldAdvanceElimTap(current, firstCross, crossed),
+      })
+    ) {
+      return;
+    }
+    if (elimTimer.current !== null) return;
+    elimTimer.current = window.setTimeout(() => {
+      elimTimer.current = null;
+      if (stepRef.current !== "elim") return;
+      go("history");
+    }, 0);
   }
 
+  const elimRow = firstCross?.row ?? -1;
+  const elimCol = firstCross?.col ?? -1;
+  const elimDigit = firstCross?.digit ?? 0;
+
   useEffect(() => {
-    if (step !== "elim" || !firstCross) return;
-    const sel = `[data-guide="${noteGuideId(firstCross.row, firstCross.col, firstCross.digit)}"]`;
+    if (step !== "elim" || elimDigit < 1) {
+      elimVisitKey.current = "";
+      elimArrivedCrossed.current = false;
+      setElimAlreadyCrossed(false);
+      return;
+    }
+    const key = `${elimRow}:${elimCol}:${elimDigit}`;
+    if (elimVisitKey.current === key) return;
+    elimVisitKey.current = key;
+    const already = crossedRef.current?.[elimRow]?.[elimCol]?.[elimDigit - 1] === true;
+    elimArrivedCrossed.current = already;
+    setElimAlreadyCrossed(already);
+  }, [step, elimRow, elimCol, elimDigit]);
+
+  useEffect(() => {
+    if (step !== "elim" || elimDigit < 1) return;
+    const sel = `[data-guide="${noteGuideId(elimRow, elimCol, elimDigit)}"]`;
+    const target = { row: elimRow, col: elimCol, digit: elimDigit };
     const onCapture = (e: Event) => {
-      if (!elimTapShouldBlockToggle("elim", firstCross, crossedRef.current)) return;
+      if (!elimTapShouldBlockToggle("elim", target, crossedRef.current)) return;
       e.preventDefault();
       e.stopPropagation();
       go("history");
@@ -192,7 +302,7 @@ export default function GuidePlay({ onFinish }: Props) {
       window.clearInterval(t);
       attached?.removeEventListener("click", onCapture, true);
     };
-  }, [step, firstCross]);
+  }, [step, elimRow, elimCol, elimDigit]);
 
   const elimTarget = firstCross
     ? noteGuideId(firstCross.row, firstCross.col, firstCross.digit)
@@ -219,7 +329,15 @@ export default function GuidePlay({ onFinish }: Props) {
     return () => window.clearTimeout(t);
   }, [holeTarget, step]);
 
-  const needTap = step === "elim" && Boolean(firstCross);
+  const setupScreenGone = guideSetupScreenGone(step, state.phase === "setup");
+  const showNext = guideShowsNext({
+    step,
+    hasElimTap: elimDigit > 0,
+    targetMissing,
+    holdAuto,
+    elimAlreadyCrossed,
+    setupScreenGone,
+  });
 
   return (
     <>
@@ -254,21 +372,8 @@ export default function GuidePlay({ onFinish }: Props) {
         body={coach.body}
         target={holeTarget}
         onSkip={skip}
-        onNext={
-          (!targetMissing &&
-            (step === "setup-random" ||
-              step === "setup-lock" ||
-              step === "guess" ||
-              needTap))
-            ? undefined
-            : () => {
-                if (step === "setup-intro") go("setup-random");
-                else if (step === "elim") go("history");
-                else if (step === "history") go("solve");
-                else if (step === "solve") go("done");
-                else skip();
-              }
-        }
+        onBack={guideShowsBack(step) ? back : undefined}
+        onNext={showNext ? forward : undefined}
         nextLabel={step === "done" ? "Play" : step === "solve" ? "Finish" : "Next"}
       />
     </>
@@ -318,7 +423,7 @@ function coachFor(
     case "history":
       return {
         title: "History",
-        body: "Every guess and its coins live here. Tap a guess to see which digits got gold or silver.",
+        body: GUIDE_HISTORY_BODY,
         target: "history-panel",
       };
     case "solve":

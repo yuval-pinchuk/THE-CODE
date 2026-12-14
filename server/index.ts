@@ -38,7 +38,9 @@ import {
   updateLockedBoard,
   broadcastStates,
 } from "./rooms.js";
+import { appleAppSiteAssociation } from "./appleAppSiteAssociation.js";
 import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
+import { RENDER_WEB_ORIGIN, resolveWebOrigin } from "./publicOrigin.js";
 import {
   dropRoomSubscriptions,
   getVapidPublicKey,
@@ -61,9 +63,13 @@ function localhostOriginsAllowed(): boolean {
   return process.env.ALLOW_LOCALHOST_ORIGINS === "1" || process.env.ANDROID_EMULATOR_SMOKE === "1";
 }
 
+const webOrigin = resolveWebOrigin();
+
 const allowedOrigins = new Set([
-  process.env.WEB_ORIGIN,
+  webOrigin,
   process.env.RENDER_EXTERNAL_URL,
+  // Old Render host stays allowed after WEB_ORIGIN moves to Fly.
+  RENDER_WEB_ORIGIN,
   "capacitor://localhost",
   "https://localhost",
   ...(localhostOriginsAllowed()
@@ -71,8 +77,10 @@ const allowedOrigins = new Set([
     : []),
 ].filter(Boolean));
 
-if (process.env.NODE_ENV === "production" && !process.env.WEB_ORIGIN && !process.env.RENDER_EXTERNAL_URL) {
-  console.warn("Production web origin missing: set WEB_ORIGIN or RENDER_EXTERNAL_URL.");
+if (process.env.NODE_ENV === "production" && !webOrigin && !process.env.RENDER_EXTERNAL_URL) {
+  console.warn(
+    "Production web origin missing: set PUBLIC_HOST or WEB_ORIGIN. RENDER_EXTERNAL_URL still counts on Render.",
+  );
 }
 
 function isAllowedOrigin(origin: string | undefined): boolean {
@@ -518,12 +526,18 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-// Android App Links. Takes effect only after this server is deployed.
-// PLAY_APP_SIGNING_SHA256 adds the Play App Signing cert (see assetlinks.ts).
+// Before the SPA catch-all. Android App Links. Takes effect only after this
+// server is deployed. PLAY_APP_SIGNING_SHA256 adds the Play App Signing cert.
 app.get("/.well-known/assetlinks.json", (_req, res) => {
   res.set("Cache-Control", "public, max-age=300");
   res.type("application/json");
   res.json(assetLinksJson());
+});
+
+// Before the SPA catch-all. No file extension and no redirect: Apple fetches
+// this exact path.
+app.get("/.well-known/apple-app-site-association", (_req, res) => {
+  res.status(200).json(appleAppSiteAssociation());
 });
 
 if (existsSync(clientIndex)) {

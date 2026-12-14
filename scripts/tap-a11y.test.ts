@@ -148,6 +148,23 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
     await page.goto(`http://127.0.0.1:${port}/?screen=${screen}`, { waitUntil: "networkidle0" });
     await page.waitForSelector(".app-shell");
+    await page.evaluate(() => {
+      (window as unknown as { editorInView: (cellId: string) => boolean }).editorInView = (cellId: string) => {
+        const editor = document.getElementById("deduction-editor");
+        const label = document.querySelector(".deduction-editor-label");
+        if (!editor || !label?.textContent?.includes(cellId)) return false;
+        const viewport = window.visualViewport;
+        const top = viewport ? viewport.offsetTop : 0;
+        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        const labelRect = label.getBoundingClientRect();
+        const digits = [...editor.querySelectorAll(".deduction-digit")].map((node) => node.getBoundingClientRect());
+        return labelRect.height > 0
+          && labelRect.top >= top - 1
+          && labelRect.bottom <= bottom + 1
+          && digits.length === 9
+          && digits.every((digit) => digit.top >= top - 1 && digit.bottom <= bottom + 1 && digit.height >= 44);
+      };
+    });
     return page;
   }
 
@@ -237,8 +254,9 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         const page = await open(screen, viewport, "reduce");
         try {
           if (screen === "game") {
-            await page.click("[aria-label='Cell A-X. Tap to edit notes.']");
+            await page.click("[aria-label='Cell A-X: all digits. Tap to edit notes.']");
             await page.waitForSelector(".deduction-editor-grid .deduction-digit");
+            await page.waitForFunction(() => editorInView("A-X"));
           }
           const found = await sizes(page);
           assert.ok(found.length > 0, `${screen} rendered no controls`);
@@ -278,6 +296,10 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
             );
             assert.deepEqual(minis.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
             assert.ok(minis.every((digit) => digit.width > 2));
+            for (const id of ["B-X", "C-X", "A-Y", "B-Y", "C-Y", "A-Z", "B-Z", "C-Z"]) {
+              await page.click(`[aria-label^='Cell ${id}:']`);
+              await page.waitForFunction((cellId) => editorInView(cellId), {}, id);
+            }
           }
           if (viewport.width === 390) {
             const violations = await axe(page);
@@ -326,7 +348,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       assert.doesNotMatch(shapes.silverImage, /radial-gradient/);
       assert.equal(shapes.silverFill, "rgba(0, 0, 0, 0)");
 
-      await page.click("[aria-label='Cell A-X. Tap to edit notes.']");
+      await page.click("[aria-label='Cell A-X: all digits. Tap to edit notes.']");
       await page.waitForSelector("[aria-label='Toggle 1 in A-X. Hold to lock.']");
       await page.click("[aria-label='Toggle 1 in A-X. Hold to lock.']");
       assert.equal(

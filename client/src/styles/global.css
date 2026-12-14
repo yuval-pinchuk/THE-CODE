@@ -8,7 +8,8 @@
   --silver: #c5d0d8;
   --cream: #fff8ef;
   --ink: #12323c;
-  --muted: #4a6a74;
+  /* At least 4.7:1 on the lightest pixel behind the tagline and inactive tabs. */
+  --muted: #3a5862;
   --panel: rgba(255, 248, 239, 0.92);
   --shadow: 0 12px 32px rgba(11, 61, 74, 0.18);
   --radius: 18px;
@@ -1843,6 +1844,8 @@ button {
 
 .deduction-editor {
   margin-top: 0.75rem;
+  scroll-margin-top: 12px;
+  scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
 .deduction-editor-label {

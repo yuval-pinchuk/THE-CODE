@@ -25,6 +25,7 @@ describe("accessibility markup", () => {
   let LabeledGrid: ComponentType<{ values: (number | null)[][] }>;
   let SolveCelebration: ComponentType<Record<string, unknown>>;
   let LearnPrompt: ComponentType<{ onYes: () => void; onNo: () => void }>;
+  let bundledUseDialogA11y: typeof useDialogA11y;
   let Coach: ComponentType<{
     step: number;
     total: number;
@@ -57,6 +58,7 @@ describe("accessibility markup", () => {
           export { default as SolveCelebration } from "./client/src/components/SolveCelebration.tsx";
           export { default as LearnPrompt } from "./client/src/screens/LearnPrompt.tsx";
           export { default as Coach } from "./client/src/screens/Coach.tsx";
+          export { useDialogA11y } from "./client/src/useDialogA11y.ts";
           export { COL_LABELS, ROW_LABELS } from "./shared/types.ts";
         `,
         resolveDir: path.join(import.meta.dirname, ".."),
@@ -83,6 +85,7 @@ describe("accessibility markup", () => {
     SolveCelebration = mod.SolveCelebration;
     LearnPrompt = mod.LearnPrompt;
     Coach = mod.Coach;
+    bundledUseDialogA11y = mod.useDialogA11y;
     win = new Window({ url: "http://localhost/" });
     globalThis.window = win as unknown as Window & typeof globalThis.window;
     globalThis.document = win.document as unknown as Document;
@@ -158,7 +161,7 @@ describe("accessibility markup", () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-mark" }));
     const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A-X. Tap to edit notes.",
+      button.getAttribute("aria-label") === "Cell A-X: all digits. Tap to edit notes.",
     );
     assert.ok(cell);
     const minis = cell.querySelectorAll(".deduction-mini-digit");
@@ -174,12 +177,16 @@ describe("accessibility markup", () => {
     });
     const crossed = host.querySelector(".deduction-editor-grid .deduction-digit");
     assert.ok(crossed?.classList.contains("out"));
+    const marked = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A-X: 2, 3, 4, 5, 6, 7, 8, 9 remaining. Tap to edit notes.",
+    );
+    assert.ok(marked);
   });
 
   test("a second tap on the selected cell closes the editor", async () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-toggle" }));
-    const cellLabel = "Cell A-X. Tap to edit notes.";
+    const cellLabel = "Cell A-X: all digits. Tap to edit notes.";
     const cell = () =>
       [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
     assert.ok(cell());
@@ -195,6 +202,85 @@ describe("accessibility markup", () => {
     assert.ok(closed);
     assert.equal(closed.getAttribute("aria-expanded"), "false");
     assert.equal(closed.querySelectorAll(".deduction-mini-digit.out").length, 0);
+  });
+
+  test("opening the digit editor scrolls the minimum and leaves focus on the cell", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    const proto = win.HTMLElement.prototype;
+    const previousScroll = proto.scrollIntoView;
+    const previousRect = proto.getBoundingClientRect;
+    const previousViewport = win.visualViewport;
+    const previousMatch = win.matchMedia;
+    let seen: ScrollIntoViewOptions | undefined;
+    let calls = 0;
+    const queries = { reduce: true };
+    proto.scrollIntoView = function (arg?: boolean | ScrollIntoViewOptions) {
+      if (this.id !== "deduction-editor" || !arg || typeof arg !== "object") return;
+      calls += 1;
+      seen = arg;
+    };
+    proto.getBoundingClientRect = function () {
+      if (this.id === "deduction-editor") return new win.DOMRect(0, 900, 320, 180);
+      return previousRect.call(this);
+    };
+    win.matchMedia = ((query: string) => ({
+      matches: query.includes("reduce") ? queries.reduce : false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() { return false; },
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+    })) as typeof win.matchMedia;
+    Object.defineProperty(win, "visualViewport", {
+      configurable: true,
+      value: { offsetTop: 0, height: 400, addEventListener() {}, removeEventListener() {} },
+    });
+    const cellLabel = "Cell A-X: all digits. Tap to edit notes.";
+    try {
+      await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-scroll" }));
+      const cell = () =>
+        [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
+      assert.ok(cell());
+      cell()?.focus();
+      await act(async () => {
+        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+      assert.equal(seen?.block, "nearest");
+      assert.equal(seen?.behavior, "auto");
+      assert.equal(document.activeElement, cell());
+
+      queries.reduce = false;
+      calls = 0;
+      seen = undefined;
+      await act(async () => {
+        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {
+        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+      assert.equal(seen?.behavior, "smooth");
+      assert.equal(document.activeElement, cell());
+
+      proto.getBoundingClientRect = function () {
+        if (this.id === "deduction-editor") return new win.DOMRect(0, 40, 320, 180);
+        return previousRect.call(this);
+      };
+      calls = 0;
+      await act(async () => {
+        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {
+        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+      assert.equal(calls, 0);
+    } finally {
+      proto.scrollIntoView = previousScroll;
+      proto.getBoundingClientRect = previousRect;
+      win.matchMedia = previousMatch;
+      Object.defineProperty(win, "visualViewport", { configurable: true, value: previousViewport });
+    }
   });
 
   test("pinned editor cell exposes the guide target", async () => {
@@ -229,6 +315,37 @@ describe("accessibility markup", () => {
     await render(createElement("div"));
     assert.equal(document.activeElement, opener);
     opener.remove();
+  });
+
+  test("Escape closes Leave-confirm and leaves the Solve dialog open", async () => {
+    let solveClosed = 0;
+    let confirmClosed = 0;
+    function SolveDialog() {
+      const ref = bundledUseDialogA11y(true, () => {
+        solveClosed += 1;
+      });
+      return createElement(
+        "div",
+        { ref, className: "modal-backdrop", role: "dialog", "aria-label": "Solve" },
+        createElement("button", { type: "button" }, "Close"),
+      );
+    }
+    await render(createElement(
+      "div",
+      null,
+      createElement(SolveDialog),
+      createElement(ConfirmDialog, {
+        message: "Leave this game?",
+        onCancel: () => {
+          confirmClosed += 1;
+        },
+        onConfirm: () => {},
+      }),
+    ));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(confirmClosed, 1);
+    assert.equal(solveClosed, 0);
+    assert.ok(host.querySelector("[aria-label='Solve']"));
   });
 
   test("hardware Back does not close the dialog the way Escape does", async () => {

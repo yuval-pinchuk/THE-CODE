@@ -51,6 +51,13 @@ function defaultLocked(): (number | null)[][] {
   );
 }
 
+/** Names the digits still open in the cell. All nine stay "all digits". */
+export function deductionCellLabel(col: string, row: string, crossed: boolean[]): string {
+  const remaining = crossed.flatMap((on, i) => (on ? [] : [String(i + 1)]));
+  const digits = remaining.length === 9 ? "all digits" : `${remaining.join(", ")} remaining`;
+  return `Cell ${col}-${row}: ${digits}. Tap to edit notes.`;
+}
+
 function soleSurvivor(cell: boolean[]): number | null {
   const open: number[] = [];
   for (let i = 0; i < 9; i++) {
@@ -327,6 +334,7 @@ export default function DeductionMatrix({
   const pendingRef = useRef<{ r: number; c: number } | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressDone = useRef(false);
+  const editorRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const onLockedChangeRef = useRef(onLockedChange);
@@ -545,6 +553,43 @@ export default function DeductionMatrix({
 
   const completeGrid = useMemo(() => completeBoardGrid(notes), [notes]);
   const active = editorCell ? { r: editorCell.row, c: editorCell.col } : editing;
+  const activeKey = active ? `${active.r}:${active.c}` : "";
+
+  useEffect(() => {
+    if (!activeKey) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    const reduce =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
+    const reveal = () => {
+      const viewport = window.visualViewport;
+      const top = viewport ? viewport.offsetTop : 0;
+      let bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const safe = document.querySelector(".safe-area-bar");
+      if (safe) {
+        const safeRect = safe.getBoundingClientRect();
+        if (safeRect.height > 0) bottom = Math.min(bottom, safeRect.top);
+      }
+      const sticky = document.querySelector(".coach-card");
+      if (sticky) {
+        const stickyRect = sticky.getBoundingClientRect();
+        if (stickyRect.height > 0) bottom = Math.min(bottom, stickyRect.top);
+      }
+      const margin = 12;
+      editor.style.scrollMarginTop = `${margin}px`;
+      editor.style.scrollMarginBottom = `${Math.max(margin, window.innerHeight - bottom)}px`;
+      const rect = editor.getBoundingClientRect();
+      const inView = rect.height > 0 && rect.top >= top && rect.bottom <= bottom;
+      if (inView) return;
+      editor.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    };
+    reveal();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", reveal);
+    return () => viewport?.removeEventListener("resize", reveal);
+  }, [activeKey]);
 
   function renderEditorDigit(r: number, c: number, i: number, rowLabel: string, colLabel: string) {
     const isHolding = holding?.r === r && holding?.c === c && holding.digitIndex === i;
@@ -625,7 +670,7 @@ export default function DeductionMatrix({
                   className={`deduction-cell ${isActive ? "is-selected" : ""}`}
                   aria-expanded={isActive}
                   aria-controls={isActive ? "deduction-editor" : undefined}
-                  aria-label={`Cell ${colLabel}-${rowLabel}. Tap to edit notes.`}
+                  aria-label={deductionCellLabel(colLabel, rowLabel, notes.crossed[r][c])}
                   onClick={() => {
                     if (!editorCell && editing?.r === r && editing?.c === c) {
                       setEditing(null);
@@ -652,7 +697,7 @@ export default function DeductionMatrix({
         ))}
       </div>
       {active ? (
-        <div className="deduction-editor" id="deduction-editor">
+        <div className="deduction-editor" id="deduction-editor" ref={editorRef}>
           <p className="deduction-editor-label" id="deduction-editor-label">
             Cell {COL_LABELS[active.c]}-{ROW_LABELS[active.r]}
           </p>

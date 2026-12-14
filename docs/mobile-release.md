@@ -14,11 +14,13 @@ The Android preview workflow builds on a standard Ubuntu GitHub-hosted runner
 on PRs to main. It checks shared code, assembles a debug APK, runs Android unit
 tests and builds an **unsigned** release AAB for validation. Neither artifact
 is a production release. Download the APK from the successful Actions run
-for private device testing. The preview targets the existing public game
-origin by default; update repository variables ANDROID_PREVIEW_SERVER_URL
-and ANDROID_PREVIEW_PUBLIC_URL to use a separate staging origin. The CI build
-itself does not connect to that backend or deploy anything. No signing secrets
-are required. Do not publish artifacts to Google Play automatically.
+for private device testing. Preview and release AAB builds default to
+https://nine-lock.fly.dev. Repository variables GAME_SERVER_URL and
+PUBLIC_GAME_URL override that origin without a code change. Set both to
+https://the-code-fs7y.onrender.com to roll the client back to Render. The
+emulator smoke job still uses the local server at http://10.0.2.2:3000.
+The CI build itself does not connect to that backend or deploy anything. No
+signing secrets are required. Do not publish artifacts to Google Play automatically.
 
 Android local builds (Windows, Android Studio): copy .env.example to
 .env.mobile and set the public HTTPS origins, then run npm ci and

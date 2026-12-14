@@ -9,6 +9,7 @@
  *
  * Requires a mobile bundle built with ANDROID_EMULATOR_SMOKE=1 and
  * VITE_GAME_SERVER_URL=http://10.0.2.2:3000, plus dist/server/index.js.
+ * VITE_PUBLIC_GAME_URL is the invite host only. This script talks to the local server.
  */
 import { spawn, execFile } from "node:child_process";
 import { mkdirSync, createWriteStream, writeFileSync, readFileSync, statSync, rmSync } from "node:fs";

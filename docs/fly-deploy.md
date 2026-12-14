@@ -1,8 +1,6 @@
 # Fly.io
 
-Config only. Nothing in this repo creates a Fly app, sets secrets, or deploys. See issue #55.
-
-The app name is **nine-lock**. The public host is **nine-lock.fly.dev**.
+The app **nine-lock** is live at **https://nine-lock.fly.dev**. Android preview and release builds point at it. This file does not create the Fly app or set secrets. A deploy still needs the Fly deploy workflow or `flyctl`. See issue #55.
 
 ## One host value
 
@@ -31,7 +29,7 @@ manifestPlaceholders = [
 
 Invite links are `https://<host>/?room=1234` (`client/src/roomUrl.ts`), so the filter matches path `/`.
 
-Do **not** change `VITE_GAME_SERVER_URL` or `VITE_PUBLIC_GAME_URL` in `.github/workflows/android-preview.yml` and `android-release.yml` until Fly is actually live. Testers still use Render. When you switch, change both defaults from `https://the-code-fs7y.onrender.com` to `https://nine-lock.fly.dev`.
+Android preview and the release AAB are **switched** to Fly. `VITE_GAME_SERVER_URL` and `VITE_PUBLIC_GAME_URL` in `.github/workflows/android-preview.yml` and the release job of `android-release.yml` default to `https://nine-lock.fly.dev`. Repository variables `GAME_SERVER_URL` and `PUBLIC_GAME_URL` override those defaults without a code change. The emulator smoke job still sets `VITE_GAME_SERVER_URL` to `http://10.0.2.2:3000` and starts a local server. It does not use Fly as its game server. Invite links in that smoke build use `https://nine-lock.fly.dev`.
 
 ## Create the app and set secrets
 
@@ -85,6 +83,8 @@ curl -fsSI https://nine-lock.fly.dev/.well-known/apple-app-site-association
 ## Rollback
 
 `fly releases`, then `fly releases rollback <version>`. A rollback restarts the machine and drops in-memory rooms.
+
+Android APK and AAB builds: set the repository variables `GAME_SERVER_URL` and `PUBLIC_GAME_URL` to `https://the-code-fs7y.onrender.com`. The next Android workflow run bakes that origin in. Clearing both variables returns the default `https://nine-lock.fly.dev`. The old names `ANDROID_PREVIEW_SERVER_URL` and `ANDROID_PREVIEW_PUBLIC_URL` are not read.
 
 ## Cost
 

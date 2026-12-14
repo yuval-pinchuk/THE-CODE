@@ -66,7 +66,9 @@ Studio / Android SDK 36. The iOS scaffold is retained but out of scope for the f
 1. Run `npm ci`.
 2. Copy `.env.example` to `.env.mobile`, and set both public HTTPS origins:
    `VITE_GAME_SERVER_URL` (Socket.IO backend) and `VITE_PUBLIC_GAME_URL`
-   (public game entry/invitation link). For a dev/test build they must point
+   (public game entry/invitation link). Android preview and release CI default
+   both to `https://nine-lock.fly.dev`. Repository variables `GAME_SERVER_URL`
+   and `PUBLIC_GAME_URL` override that. For a dev/test build they must point
    to a reachable test environment. Never put credentials in a VITE variable.
 3. Run `npm run mobile:sync:android` to compile and sync Android only, then
    `npx cap open android` to open Android Studio.

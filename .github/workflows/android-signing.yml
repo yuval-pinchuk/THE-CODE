@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/mobile/store-foundation'
+    if: github.ref == 'refs/heads/mobile/store-foundation' || github.ref == 'refs/heads/main'
     uses: ./.github/workflows/android-release.yml
     with:
       version_name: ${{ inputs.version_name }}
@@ -25,7 +25,7 @@ jobs:
       skip_emulator: true
 
   sign:
-    if: github.ref == 'refs/heads/mobile/store-foundation'
+    if: github.ref == 'refs/heads/mobile/store-foundation' || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

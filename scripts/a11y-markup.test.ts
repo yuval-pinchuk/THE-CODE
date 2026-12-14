@@ -19,7 +19,12 @@ describe("accessibility markup", () => {
   let COL_LABELS: readonly string[];
   let ROW_LABELS: readonly string[];
   let HOLD_LOCK_HINT_KEY: string;
-  let ConfirmDialog: ComponentType<{ message: string; onCancel: () => void; onConfirm: () => void }>;
+  let ConfirmDialog: ComponentType<{
+    message: string;
+    confirmLabel: "Leave" | "Restart" | "Remove";
+    onCancel: () => void;
+    onConfirm: () => void;
+  }>;
   let DeductionMatrix: ComponentType<{ storageKey: string; editorCell?: { row: number; col: number } | null }>;
   let HistoryCoinMarksModal: ComponentType<Record<string, unknown>>;
   let LabeledGrid: ComponentType<{ values: (number | null)[][] }>;
@@ -302,6 +307,7 @@ describe("accessibility markup", () => {
     let closed = false;
     await render(createElement(ConfirmDialog, {
       message: "Restart this game?",
+      confirmLabel: "Restart",
       onCancel: () => {
         closed = true;
       },
@@ -336,6 +342,7 @@ describe("accessibility markup", () => {
       createElement(SolveDialog),
       createElement(ConfirmDialog, {
         message: "Leave this game?",
+        confirmLabel: "Leave",
         onCancel: () => {
           confirmClosed += 1;
         },

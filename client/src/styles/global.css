@@ -1425,9 +1425,24 @@ button {
   opacity: 1;
 }
 
+/* Tall phones crop a 9:16 frame at the sides with cover, which clips BOTIMON. */
+@media (max-width: 390px) {
+  .intro-video {
+    object-fit: contain;
+    object-position: center center;
+  }
+}
+
 .intro-placeholder {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
   text-align: center;
   padding: 1.5rem;
 }
@@ -1439,6 +1454,12 @@ button {
   font-weight: 800;
   font-size: 0.8rem;
   color: rgba(255, 248, 239, 0.72);
+}
+
+@media (max-width: 390px) {
+  .intro-kicker {
+    letter-spacing: 0.06em;
+  }
 }
 
 .intro-brand {
@@ -1889,4 +1910,63 @@ button {
 input[type="range"] {
   min-height: 44px;
   height: 44px;
+}
+
+.field-hint {
+  margin: -0.15rem 0 0.45rem;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.field-error {
+  margin: -0.35rem 0 0.85rem;
+  color: #b3322e;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.launch-skip {
+  position: absolute;
+  z-index: 3;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  background: rgba(255, 248, 239, 0.94);
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+.home-entry-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.restart-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.restart-note {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.restart-btn {
+  width: 100%;
+  min-height: 44px;
 }

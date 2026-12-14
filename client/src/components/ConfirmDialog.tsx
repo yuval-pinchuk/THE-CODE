@@ -1,13 +1,15 @@
 import React from "react";
+import { copy, type ConfirmLabel } from "../copy";
 import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   message: string;
+  confirmLabel: ConfirmLabel;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-export default function ConfirmDialog({ message, onCancel, onConfirm }: Props) {
+export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfirm }: Props) {
   const dialogRef = useDialogA11y(true, onCancel);
 
   return (
@@ -28,10 +30,15 @@ export default function ConfirmDialog({ message, onCancel, onConfirm }: Props) {
         <h2 id="confirm-dialog-title">{message}</h2>
         <div className="confirm-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            Cancel
+            {copy.cancel}
           </button>
-          <button type="button" className="btn btn-coral" onClick={onConfirm}>
-            Confirm
+          <button
+            type="button"
+            className="btn btn-coral"
+            data-testid="confirm-yes"
+            onClick={onConfirm}
+          >
+            {confirmLabel}
           </button>
         </div>
       </div>

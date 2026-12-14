@@ -34,8 +34,10 @@ import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
 import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
+import RoundResults from "./screens/RoundResults";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
+import { PLAY_AGAIN_ERROR } from "./roundResultsCopy";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
@@ -121,6 +123,10 @@ export default function App() {
   const confirmRef = useRef<typeof confirmRequest>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
+  const resultsBackRef = useRef<(() => boolean) | null>(null);
+  const playAgainLock = useRef(false);
+  const [viewingBoard, setViewingBoard] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
   const lastRoomStateAt = useRef(Date.now());
   const prevRoomRef = useRef<PublicRoomState | null>(null);
   const [leaveNotices, setLeaveNotices] = useState<RoomNotice[]>([]);
@@ -560,6 +566,30 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
+  const resultsRoundId = state?.results?.roundId ?? null;
+  useEffect(() => {
+    setViewingBoard(false);
+    playAgainLock.current = false;
+    setPlayAgainError(null);
+  }, [resultsRoundId]);
+
+  const bindResultsBack = useCallback((handler: (() => boolean) | null) => {
+    resultsBackRef.current = handler;
+  }, []);
+
+  async function handlePlayAgain() {
+    if (playAgainLock.current) return;
+    playAgainLock.current = true;
+    setPlayAgainError(null);
+    setBusy(true);
+    const res = await requestRestart();
+    setBusy(false);
+    if (!res.ok) {
+      playAgainLock.current = false;
+      setPlayAgainError(PLAY_AGAIN_ERROR);
+    }
+  }
+
   async function handleRestart() {
     if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves."))) {
       return;
@@ -699,6 +729,18 @@ export default function App() {
       return true;
     }
 
+    if (viewingBoard) {
+      setViewingBoard(false);
+      return true;
+    }
+
+    if (resultsBackRef.current?.()) return true;
+
+    if (state?.results && phase === "playing" && !me?.wantsRestart) {
+      void handleLeave();
+      return true;
+    }
+
     if (state && phase === "playing" && !me?.wantsRestart) {
       void askConfirm("You're in an active game. Are you sure you want to leave the app?").then((ok) => {
         if (ok) void NativeApp.exitApp();
@@ -712,7 +754,7 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
+  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, viewingBoard]);
 
   useBackButton(handleBackButton);
 
@@ -741,7 +783,7 @@ export default function App() {
       {homeUnder || launchDone ? (
     <>
       {launchDone ? <ConnectionStatus /> : null}
-      <div className="app-shell">
+      <div className={`app-shell${state?.results && phase === "playing" && !viewingBoard && !me?.wantsRestart ? " results-open" : ""}`}>
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>
@@ -816,7 +858,24 @@ export default function App() {
         <WaitingRoom state={state} busy={busy} onLeave={handleLeave} />
       ) : null}
 
-      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart ? (
+      {!guide && state?.results && phase === "playing" && playerId && !me?.wantsRestart && !viewingBoard ? (
+        <RoundResults
+          state={state}
+          playerId={playerId}
+          busy={busy}
+          playAgainError={playAgainError}
+          onPlayAgain={() => {
+            void handlePlayAgain();
+          }}
+          onViewBoard={() => setViewingBoard(true)}
+          onLeave={() => {
+            void handleLeave();
+          }}
+          onBindBack={bindResultsBack}
+        />
+      ) : null}
+
+      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart && (!state.results || viewingBoard) ? (
         <Game
           state={state}
           playerId={playerId}
@@ -826,6 +885,8 @@ export default function App() {
           onSolve={handleSolve}
           onRestart={handleRestart}
           onLeave={handleLeave}
+          boardFromResults={Boolean(state.results && viewingBoard)}
+          onBackToResults={() => setViewingBoard(false)}
         />
       ) : null}
       {learnPrompt && !guide ? (

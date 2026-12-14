@@ -41,6 +41,9 @@ type Props = {
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
   onLeave: () => void;
+  /** Results screen opened the board. Show Spectating and Back to results. */
+  boardFromResults?: boolean;
+  onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
 };
@@ -73,6 +76,8 @@ export default function Game({
   onLeave,
   onTourEvent,
   onCrossedChange,
+  boardFromResults = false,
+  onBackToResults,
 }: Props) {
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   useEffect(() => {
@@ -280,6 +285,14 @@ export default function Game({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+      {boardFromResults ? (
+        <div className="results-spectate-bar">
+          <p className="results-spectate-label">Spectating</p>
+          <button type="button" className="btn btn-primary" onClick={onBackToResults}>
+            Back to results
+          </button>
+        </div>
+      ) : null}
       <div className="panel">
         {state.yourTargetName ? (
           <button
@@ -509,7 +522,7 @@ export default function Game({
         />
       ) : null}
 
-      {tour ? null : (
+      {tour || boardFromResults ? null : (
         <>
       <button
         type="button"
@@ -708,7 +721,7 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}

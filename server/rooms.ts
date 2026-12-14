@@ -12,6 +12,7 @@ import type {
   PlayerChoice,
   PublicRoomState,
   RoomNotice,
+  RoundResults,
   TimeChoice,
 } from "../shared/types.js";
 import {
@@ -136,6 +137,12 @@ export interface Room {
   timeChoice: TimeChoice;
   /** Full leaves still worth showing to clients that resync. */
   recentNotices: { id: string; text: string; at: number; subjectName: string }[];
+  /**
+   * Secret grids of targets solved while the owner was still in the room.
+   * Stays server-side until the round is over, then copied into `results`.
+   */
+  revealedTargets: Map<string, Grid>;
+  roundEndLogged: boolean;
 }
 
 const rooms = new Map<string, Room>();
@@ -293,6 +300,8 @@ function resetRoundState(room: Room): void {
   room.roundId = randomUUID();
   room.assignments = createDerangement(room.players.map((p) => p.id));
   room.orphans = new Map();
+  room.revealedTargets = new Map();
+  room.roundEndLogged = false;
   room.history = [];
   room.celebration = null;
   room.turnPlayerId = null;
@@ -317,6 +326,8 @@ function returnToLobby(room: Room): void {
   room.celebration = null;
   room.assignments = new Map();
   room.orphans = new Map();
+  room.revealedTargets = new Map();
+  room.roundEndLogged = false;
   room.turnDeadline = null;
   room.turnClockKey = null;
   room.turnSerial = 0;
@@ -502,6 +513,82 @@ function afterPlayerRemoved(room: Room, removedId: string, hadTurn: boolean): vo
   maybeReturnToLobbyAfterRestartVotes(room);
 }
 
+function correctSolves(room: Room): Extract<HistoryEntry, { kind: "solve" }>[] {
+  const out: Extract<HistoryEntry, { kind: "solve" }>[] = [];
+  const seen = new Set<string>();
+  for (const entry of room.history) {
+    if (entry.kind !== "solve" || !entry.correct || seen.has(entry.playerId)) continue;
+    seen.add(entry.playerId);
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * Round is over when nobody is still trying (every seat has solved or voted
+ * to restart) and somebody did solve. Abandoned rounds (everyone voted or
+ * left with no correct solve) stay without a results payload.
+ */
+function roundResultsOrNull(room: Room): RoundResults | null {
+  if (room.phase !== "playing" || !room.roundId) return null;
+  if (room.players.length === 0) return null;
+  if (room.players.some((player) => !player.hasSolved && !player.wantsRestart)) return null;
+
+  const solved = correctSolves(room);
+  if (solved.length === 0) return null;
+
+  const order = new Map(solved.map((entry, index) => [entry.playerId, index + 1]));
+  const ranked = room.players
+    .map((player, index) => ({ player, index }))
+    .sort((a, b) => {
+      const ao = order.get(a.player.id) ?? Number.POSITIVE_INFINITY;
+      const bo = order.get(b.player.id) ?? Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      return a.index - b.index;
+    });
+
+  return {
+    roundId: room.roundId,
+    winnerId: solved[0].playerId,
+    entries: ranked.map(({ player }) => {
+      const solve = solved.find((entry) => entry.playerId === player.id) ?? null;
+      const targetId = solve?.targetId ?? room.assignments.get(player.id) ?? null;
+      const targetName = solve
+        ? solve.targetName
+        : targetId
+          ? room.players.find((other) => other.id === targetId)?.name ??
+            room.orphans.get(targetId)?.name ??
+            null
+          : null;
+      const revealed = solve && targetId ? room.revealedTargets.get(targetId) : undefined;
+      return {
+        playerId: player.id,
+        solveOrder: order.get(player.id) ?? null,
+        guessCount: room.history.filter(
+          (entry) => entry.kind === "guess" && entry.playerId === player.id,
+        ).length,
+        wrongSolves: room.history.filter(
+          (entry) => entry.kind === "solve" && !entry.correct && entry.playerId === player.id,
+        ).length,
+        targetId,
+        targetName,
+        targetGrid: revealed ? cloneGrid(revealed) : null,
+      };
+    }),
+  };
+}
+
+function noteRoundEnd(room: Room, results: RoundResults | null): void {
+  if (!results || room.roundEndLogged) return;
+  room.roundEndLogged = true;
+  console.log(JSON.stringify({
+    event: "round_end",
+    roomCode: room.code,
+    playerCount: room.players.length,
+    roundId: room.roundId,
+  }));
+}
+
 export function toPublicState(room: Room, viewerId: string): PublicRoomState {
   const viewer = room.players.find((p) => p.id === viewerId);
   const target = getTarget(room, viewerId);
@@ -520,6 +607,9 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
   } else if (viewer?.hasSolved && room.phase === "playing") {
     message = "You cracked your target’s code — spectating…";
   }
+
+  const results = roundResultsOrNull(room);
+  noteRoundEnd(room, results);
 
   return {
     code: room.code,
@@ -559,6 +649,7 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
     matchmade: room.matchmade,
     targetPlayers: room.targetPlayers,
     notices: currentNotices(room, viewer?.name ?? null),
+    results,
   };
 }
 
@@ -649,6 +740,8 @@ export function joinRoom(
       targetPlayers: null,
       timeChoice: "any",
       recentNotices: [],
+      revealedTargets: new Map(),
+      roundEndLogged: false,
     };
     rooms.set(roomCode, room);
     return {
@@ -841,6 +934,8 @@ export function findMatch(
     targetPlayers: players === "any" ? null : players,
     timeChoice: time,
     recentNotices: [],
+    revealedTargets: new Map(),
+    roundEndLogged: false,
   };
   rooms.set(code, room);
   return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
@@ -974,6 +1069,8 @@ export function startVsComputer(
     targetPlayers: null,
     timeChoice: "any",
     recentNotices: [],
+    revealedTargets: new Map(),
+    roundEndLogged: false,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return { ok: false, error: settingsError };
@@ -1146,6 +1243,10 @@ export function solve(
 
   if (correct) {
     self.hasSolved = true;
+    const ownerStillSeated = room.players.some((player) => player.id === target.id);
+    if (ownerStillSeated && target.secretGrid) {
+      room.revealedTargets.set(target.id, cloneGrid(target.secretGrid));
+    }
     room.celebration = {
       id: randomUUID(),
       solverId: self.id,
@@ -1189,11 +1290,19 @@ export function requestRestart(roomCode: string, playerId: string): ActionResult
     return { ok: false, error: "Cannot restart from lobby." };
   }
 
+  if (player.wantsRestart) {
+    return { ok: true, room, states: broadcastStates(room) };
+  }
+
+  const playAgain = roundResultsOrNull(room) !== null;
   player.wantsRestart = true;
   if (room.vsComputer) {
     for (const other of room.players) {
       if (other.isBot) other.wantsRestart = true;
     }
+  }
+  if (playAgain && room.roundId) {
+    console.log(JSON.stringify({ event: "play_again", roundId: room.roundId }));
   }
 
   if (room.turnPlayerId === playerId) {

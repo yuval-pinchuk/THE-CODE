@@ -83,6 +83,28 @@ export function leaveBannerText(name: string, returnedToRoom: boolean): string {
   return `${name} left the room`;
 }
 
+/**
+ * End-of-round payload. Present only after every seated player has solved or
+ * voted to restart, and at least one correct solve is in history.
+ * `targetGrid` is set only for a target solved while its owner was still seated.
+ */
+export interface RoundResultEntry {
+  playerId: string;
+  /** 1-based correct-solve order. Null when this player did not solve. */
+  solveOrder: number | null;
+  guessCount: number;
+  wrongSolves: number;
+  targetId: string | null;
+  targetName: string | null;
+  targetGrid: Grid | null;
+}
+
+export interface RoundResults {
+  roundId: string;
+  winnerId: string;
+  entries: RoundResultEntry[];
+}
+
 export interface PublicRoomState {
   code: string;
   phase: Phase;
@@ -116,6 +138,11 @@ export interface PublicRoomState {
   targetPlayers: number | null;
   /** Recent full leaves (not temporary disconnects). Omitted by older snapshots. */
   notices?: RoomNotice[];
+  /**
+   * Null or omitted while any code is still active.
+   * Set only when the round is over (see RoundResults).
+   */
+  results?: RoundResults | null;
 }
 
 export interface JoinPayload {

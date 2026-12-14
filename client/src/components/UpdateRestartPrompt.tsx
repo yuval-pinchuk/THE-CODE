@@ -1,0 +1,44 @@
+import { useState } from "react";
+
+type Props = {
+  onRestart: () => Promise<void>;
+  onDismiss: () => void;
+};
+
+/**
+ * In-app prompt after a flexible Play download. Not window.confirm / alert.
+ * Not now leaves the player in the current screen.
+ */
+export default function UpdateRestartPrompt({ onRestart, onDismiss }: Props) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="update-restart-title"
+    >
+      <div className="modal guess-result-modal">
+        <h2 id="update-restart-title">New version available</h2>
+        <p className="lobby-lead">The update has downloaded. Restart to install it?</p>
+        <div className="btn-row">
+          <button type="button" className="btn btn-ghost btn-half" onClick={onDismiss}>
+            Not now
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-half"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onRestart().finally(() => setBusy(false));
+            }}
+          >
+            Restart
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

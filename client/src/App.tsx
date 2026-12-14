@@ -26,8 +26,10 @@ import {
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
+import UpdateRestartPrompt from "./components/UpdateRestartPrompt";
 import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
+import { usePlayUpdate, type UpdateSurface } from "./usePlayUpdate";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
 import { clearRoomNotes } from "./notesStorage";
@@ -515,8 +517,16 @@ export default function App() {
   const me = state?.players.find((p) => p.id === playerId);
   const inWaitingRoom =
     Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
+  const updateSurface: UpdateSurface =
+    launchDone && !guide && !reconnecting && (!state || phase === "lobby") ? "home" : "away";
+  const playUpdate = usePlayUpdate(updateSurface);
 
   const handleBackButton = useCallback(() => {
+    if (playUpdate.restartVisible) {
+      playUpdate.dismissRestart();
+      return true;
+    }
+
     if (guide) {
       closeGuide(true);
       return true;
@@ -540,7 +550,7 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom]);
+  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, playUpdate.restartVisible, playUpdate.dismissRestart]);
 
   useBackButton(handleBackButton);
 
@@ -658,6 +668,12 @@ export default function App() {
             }
             setLearnPrompt(false);
           }}
+        />
+      ) : null}
+      {updateSurface === "home" && playUpdate.restartVisible ? (
+        <UpdateRestartPrompt
+          onRestart={playUpdate.restartAndInstall}
+          onDismiss={playUpdate.dismissRestart}
         />
       ) : null}
       </div>

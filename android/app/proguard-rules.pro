@@ -29,3 +29,10 @@
 -dontwarn android.webkit.**
 -keep class androidx.** { *; }
 -keep interface androidx.** { *; }
+
+# Play in-app updates. com.google.android.play:app-update ships no consumer
+# rules. Keep the API the Capacitor plugin calls so release minify cannot
+# drop it. Debug builds are not minified.
+-keep class com.google.android.play.core.appupdate.** { *; }
+-keep class com.google.android.play.core.install.** { *; }
+-keep class io.capawesome.capacitorjs.plugins.appupdate.** { *; }

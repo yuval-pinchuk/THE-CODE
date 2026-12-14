@@ -317,9 +317,11 @@ describe("tap targets, overflow, and axe", () => {
       assert.ok(box);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await new Promise((resolve) => setTimeout(resolve, 1100));
+      // Release only after the lock. A fixed 1100ms wait loses the race when the
+      // browser timer runs late, and pointerup cancels the press.
+      await page.waitForSelector("[aria-label='Toggle 5 in A-X. Hold to lock.'].holding", { timeout: 2000 });
+      await page.waitForSelector("[aria-label='Cell A-X is 5. Tap to edit.']", { timeout: 4000 });
       await page.mouse.up();
-      await page.waitForSelector("[aria-label='Cell A-X is 5. Tap to edit.']");
 
       assert.equal(await page.$eval(".banner", (node) => getComputedStyle(node).animationName), "none");
       await page.evaluate(() => {

@@ -1,4 +1,5 @@
 import type { PublicRoomState } from "@shared/types";
+import { pendingPlayAgain, waitingForPlayers } from "../roundResultsCopy";
 
 type Props = {
   state: PublicRoomState;
@@ -9,10 +10,16 @@ type Props = {
 export default function WaitingRoom({ state, busy, onLeave }: Props) {
   const waiting = state.players.filter((p) => p.wantsRestart);
   const stillPlaying = state.players.filter((p) => !p.wantsRestart);
+  const pending = pendingPlayAgain(state);
 
   return (
     <div className="panel">
       <h2>Waiting to restart</h2>
+      {pending > 0 ? (
+        <p className="results-waiting" role="status">
+          {waitingForPlayers(pending)}
+        </p>
+      ) : null}
       <p className="lobby-lead">
         When everyone restarts or leaves, you’ll return to the lobby. There you can
         share the link and the manager starts the next game.
@@ -49,7 +56,7 @@ export default function WaitingRoom({ state, busy, onLeave }: Props) {
 
       <div style={{ height: "0.85rem" }} />
       <div style={{ display: "flex", justifyContent: "center" }}>
-        <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
+        <button type="button" className="btn btn-ghost results-tap" onClick={onLeave} disabled={busy}>
           Leave room
         </button>
       </div>

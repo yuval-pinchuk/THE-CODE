@@ -83,6 +83,33 @@ export function leaveBannerText(name: string, returnedToRoom: boolean): string {
   return `${name} left the room`;
 }
 
+/**
+ * End-of-round payload. Present only after every seated player has solved or
+ * voted to restart, and at least one correct solve is in history.
+ * `targetGrid` is present only for a target solved while its owner was still seated.
+ * Omitted entirely when that code stays hidden.
+ */
+export interface RoundResultEntry {
+  playerId: string;
+  /** 1-based correct-solve order among players still seated. Null when this player did not solve. */
+  solveOrder: number | null;
+  guessCount: number;
+  wrongSolves: number;
+  targetId: string | null;
+  targetName: string | null;
+  targetGrid?: Grid;
+  /** Name captured when results were first shown, so a later leave still has a label. */
+  playerName?: string;
+  /** True when this player left after the results snapshot was frozen. */
+  left?: boolean;
+}
+
+export interface RoundResults {
+  roundId: string;
+  winnerId: string;
+  entries: RoundResultEntry[];
+}
+
 export interface PublicRoomState {
   code: string;
   phase: Phase;
@@ -116,6 +143,16 @@ export interface PublicRoomState {
   targetPlayers: number | null;
   /** Recent full leaves (not temporary disconnects). Omitted by older snapshots. */
   notices?: RoomNotice[];
+  /**
+   * Null or omitted while any code is still active.
+   * Set only when the round is over (see RoundResults).
+   */
+  results?: RoundResults | null;
+  /**
+   * Set while a disconnected player is blocking results.
+   * `deadline` is epoch ms so the client can count down without a broadcast each second.
+   */
+  resultsWait?: { name: string; deadline: number } | null;
 }
 
 /** Home screen. Omitted by older clients, which still create a room for an unused code. */

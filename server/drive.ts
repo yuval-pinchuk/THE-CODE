@@ -7,6 +7,7 @@ import {
   getRoom,
   guessLine,
   isRoomPaused,
+  armResultsWait,
   skipExpiredTurn,
   solve,
   syncTurnDeadline,
@@ -47,6 +48,8 @@ export function driveRoom(roomCode: string, onUpdate: OnUpdate): void {
       driveRoom(roomCode, onUpdate);
     }, wait);
   }
+
+  armResultsWait(room, onUpdate);
 
   if (!room.vsComputer) return;
   const bot = room.players.find((p) => p.isBot);

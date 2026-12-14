@@ -45,6 +45,11 @@ export default function VsSetup({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Drop the name field before the next screen mounts. Otherwise Android
+    // keeps the soft keyboard through the transition and the next Back press
+    // only dismisses the keyboard.
+    const field = document.getElementById("vs-name");
+    if (field instanceof HTMLElement) field.blur();
     const trimmed = name.trim();
     safeLocalStorage.setItem("ofiny_name", trimmed);
     onStart(trimmed, difficulty, turnSeconds);

@@ -824,14 +824,6 @@ export default function App() {
     <>
       <div className="safe-area-bar" aria-hidden="true" />
       <LeaveBanner notices={leaveNotices} />
-      {confirmRequest ? (
-        <ConfirmDialog
-          message={confirmRequest.message}
-          confirmLabel={confirmRequest.confirmLabel}
-          onCancel={() => settleConfirm(false)}
-          onConfirm={() => settleConfirm(true)}
-        />
-      ) : null}
       {!launchDone ? (
         <LaunchSequence
           onRevealHome={() => {
@@ -970,6 +962,14 @@ export default function App() {
       ) : null}
       </div>
     </>
+      ) : null}
+      {confirmRequest ? (
+        <ConfirmDialog
+          message={confirmRequest.message}
+          confirmLabel={confirmRequest.confirmLabel}
+          onCancel={() => settleConfirm(false)}
+          onConfirm={() => settleConfirm(true)}
+        />
       ) : null}
     </>
   );

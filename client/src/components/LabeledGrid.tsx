@@ -9,7 +9,7 @@ type Props = {
   /** Highlight a whole guessed line (demo / tutorial). */
   highlight?: (row: number, col: number) => boolean;
   readOnly?: boolean;
-  /** Results screen: name each cell for assistive tech ("Cell A-X: 5"). */
+  /** Results screen passes this. Every cell is named either way ("Cell A-X: 5" or "Cell A-X, empty"). */
   announceCells?: boolean;
 };
 
@@ -19,7 +19,6 @@ export default function LabeledGrid({
   selected,
   highlight,
   readOnly,
-  announceCells,
 }: Props) {
   const { t } = useI18n();
   return (
@@ -44,13 +43,13 @@ export default function LabeledGrid({
                 className={`cell ${value ? "filled" : ""} ${isSelected || isHighlight ? "active" : ""} ${
                   !readOnly ? "selectable" : ""
                 }`}
+                aria-label={
+                  value === null
+                    ? t("cellEmpty", { cell: `${colLabel}-${rowLabel}` })
+                    : t("cellFilled", { cell: `${colLabel}-${rowLabel}`, digit: value })
+                }
                 onClick={() => onCellClick?.(r, c)}
                 disabled={readOnly}
-                aria-label={
-                  announceCells && value != null
-                    ? t("cellValue", { cell: `${colLabel}-${rowLabel}`, digit: value })
-                    : undefined
-                }
               >
                 {value ?? ""}
               </button>

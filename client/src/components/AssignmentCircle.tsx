@@ -3,6 +3,7 @@ import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   players: PublicPlayer[];
@@ -29,6 +30,7 @@ export default function AssignmentCircle({
 }: Props) {
   const { t } = useI18n();
   const [peekId, setPeekId] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(true, onClose, peekId);
   const size = 300;
   const cx = size / 2;
   const cy = size / 2;
@@ -54,10 +56,11 @@ export default function AssignmentCircle({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={t("whoSolves")}
+      aria-labelledby={peekPlayer ? "assignment-peek-title" : "assignment-title"}
       onClick={onClose}
     >
       <div className="modal assignment-modal" onClick={(e) => e.stopPropagation()}>
@@ -71,7 +74,7 @@ export default function AssignmentCircle({
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+            <h2 id="assignment-peek-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
               <RichText id="namedBoard" values={{ name: peekPlayer.name }} />
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>
@@ -106,7 +109,7 @@ export default function AssignmentCircle({
           </div>
         ) : (
           <>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+            <h2 id="assignment-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
               {t("whoSolvesTitle")}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>

@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n/I18nProvider";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   onYes: () => void;
@@ -7,8 +8,15 @@ type Props = {
 
 export default function LearnPrompt({ onYes, onNo }: Props) {
   const { t } = useI18n();
+  const dialogRef = useDialogA11y(true, onNo);
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="learn-title">
+    <div
+      ref={dialogRef}
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="learn-title"
+    >
       <div className="modal guess-result-modal">
         <h2 id="learn-title">{t("learnTitle")}</h2>
         <p className="lobby-lead">{t("learnBody")}</p>

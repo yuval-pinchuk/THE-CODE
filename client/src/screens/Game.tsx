@@ -31,6 +31,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
 import PlayerName from "../components/PlayerName";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   state: PublicRoomState;
@@ -50,6 +51,8 @@ type Props = {
   onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
+  /** Pins the deduction editor on this cell during how-to-play. */
+  tourEditorCell?: { row: number; col: number } | null;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -95,6 +98,7 @@ export default function Game({
   onLeave,
   onTourEvent,
   onCrossedChange,
+  tourEditorCell = null,
   boardFromResults = false,
   onBackToResults,
 }: Props) {
@@ -155,6 +159,12 @@ export default function Game({
     !me?.wantsRestart &&
     !showCelebration;
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
+  const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
+  const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
+  const guessDialogRef = useDialogA11y(Boolean(guessPopup) && !showCelebration, () => {
+    dismissGuessPopup();
+    onTourEvent?.("guess-result-dismissed");
+  }, guessPopup?.id ?? null);
 
   const solvedLines = useMemo<SolvedLine[]>(
     () =>
@@ -334,20 +344,32 @@ export default function Game({
         <div style={{ height: "0.65rem" }} />
         {state.resultsWait ? (
           <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
-        ) : state.paused ? (
-          <div className="banner warn"><StatusText state={state} /></div>
-        ) : hasSolved ? (
-          <div className="banner win">
-            {state.messageCode ? <StatusText state={state} /> : state.message ?? t("solvedWaiting")}
-          </div>
-        ) : myTurn ? (
-          <div className="banner">{t("yourTurn")}</div>
         ) : (
-          <div className="banner warn">
-            <RichText
-              id="waitingForNamed"
-              values={{ name: turnPlayer?.name ?? t("nextPlayer") }}
-            />
+          <div
+            className={
+              state.paused
+                ? "banner warn"
+                : hasSolved
+                  ? "banner win"
+                  : myTurn
+                    ? "banner"
+                    : "banner warn"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {state.paused ? (
+              <StatusText state={state} />
+            ) : hasSolved ? (
+              state.messageCode ? <StatusText state={state} /> : state.message ?? t("solvedWaiting")
+            ) : myTurn ? (
+              t("yourTurn")
+            ) : (
+              <RichText
+                id="waitingForNamed"
+                values={{ name: turnPlayer?.name ?? t("nextPlayer") }}
+              />
+            )}
           </div>
         )}
         {error ? (
@@ -520,6 +542,7 @@ export default function Game({
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
+              editorCell={tourEditorCell}
             />
             </div>
           </>
@@ -574,7 +597,13 @@ export default function Game({
       )}
 
       {solveOpen ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          ref={solveDialogRef}
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="solve-dialog-title"
+        >
           <div className="modal solve-modal">
             <button
               type="button"
@@ -584,7 +613,10 @@ export default function Game({
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingInlineEnd: "2.5rem" }}>
+            <h2
+              id="solve-dialog-title"
+              style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingInlineEnd: "2.5rem" }}
+            >
               <RichText id="solveTitle" values={{ name: state.yourTargetName ?? t("target") }} />
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700 }}>
@@ -622,6 +654,7 @@ export default function Game({
 
       {wrongSolveFlash ? (
         <div
+          ref={wrongSolveRef}
           className="modal-backdrop wrong-solve-backdrop"
           role="status"
           aria-live="assertive"
@@ -664,10 +697,11 @@ export default function Game({
       {guessPopup && !showCelebration ? (
         <div
           key={guessPopup.id}
+          ref={guessDialogRef}
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={t("guessResult")}
+          aria-labelledby="guess-result-title"
           onClick={() => {
             dismissGuessPopup();
             onTourEvent?.("guess-result-dismissed");
@@ -684,7 +718,7 @@ export default function Game({
                 <RichText id="namedGuessed" values={{ name: guessPopup.playerName }} />
               )}
             </p>
-            <h2 className="guess-result-title">
+            <h2 id="guess-result-title" className="guess-result-title">
               <span dir="ltr">{t("lineLabel", { label: guessPopup.label })}</span>
             </h2>
             <div className="guess-result-digits" dir="ltr" aria-label={t("guessDigits", { digits: guessPopup.values.join(" ") })}>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CelebrationState } from "@shared/types";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   celebration: CelebrationState;
@@ -71,6 +72,7 @@ export function ConfettiBurst({ burstKey }: { burstKey: string }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof canvas.getContext !== "function") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     return burstConfetti(canvas);
   }, [burstKey]);
 
@@ -88,13 +90,20 @@ export default function SolveCelebration({
 }: Props) {
   const { t } = useI18n();
   const isSolver = celebration.solverId === viewerId;
+  const dialogRef = useDialogA11y(true, onContinue, celebration.id);
 
   return (
-    <div className="modal-backdrop celebration-backdrop" role="dialog" aria-modal="true">
+    <div
+      ref={dialogRef}
+      className="modal-backdrop celebration-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="celebration-title"
+    >
       <ConfettiBurst burstKey={celebration.id} />
       <div className="modal celebration-modal">
         <p className="guess-result-kicker">{t("cracked")}</p>
-        <h2 className="celebration-title">
+        <h2 id="celebration-title" className="celebration-title">
           {isSolver && celebration.targetId === viewerId ? (
             t("youSolvedYour")
           ) : isSolver ? (

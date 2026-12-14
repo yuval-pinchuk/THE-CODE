@@ -8,7 +8,7 @@ The app **nine-lock** is live at **https://nine-lock.fly.dev**. Android preview 
 
 CORS still allows the Capacitor origins `https://localhost` and `capacitor://localhost`, and the Render origin `https://the-code-fs7y.onrender.com` while that service stays up.
 
-`android/gradle.properties` has the same host as `appLinkHost`, plus `legacyAppLinkHost` for the Render hostname. This branch has no `autoVerify` intent-filter (PR #54 adds one). That manifest should use the properties, not a hardcoded host:
+`android/gradle.properties` has the same host as `appLinkHost`, plus `legacyAppLinkHost` for the Render hostname. The `autoVerify` intent-filter uses those properties, not a hardcoded host:
 
 ```gradle
 manifestPlaceholders = [

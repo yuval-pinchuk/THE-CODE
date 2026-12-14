@@ -63,7 +63,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
   - Add persistent storage for room state recovery (optional but recommended)
   - Implement rate limiting and abuse prevention on server endpoints
 - **Firebase Cloud Messaging (FCM)**: Set up FCM project, download `google-services.json`, configure VAPID keys for push notifications. Update Data Safety form if FCM is enabled.
-- **HTTPS app links**: Configure verified deep links on release domain with `assetlinks.json`.
+- **HTTPS app links**: The server serves `/.well-known/assetlinks.json` for `com.yuvalpinchuk.ninelock`. The upload-key SHA-256 is always included. Play App Signing uses a different certificate: set `PLAY_APP_SIGNING_SHA256` on the server to that SHA-256 (comma-separate extras). The file is read per request, but it only reaches phones after a deploy. Until then, `https://the-code-fs7y.onrender.com/?room=1234` still opens the website. The app also accepts `ninelock://room/1234` without verification. Preview debug APKs are not signed with the upload key, so they will not auto-verify https links.
 - **Device testing**: Test on real Android devices (various API levels, screen sizes, cutouts). Verify back button, offline behavior, reconnection, push notifications, haptics, sharing, clipboard.
 - **Gameplay QA**: End-to-end testing across Android and web: private rooms, 2-8 player matchmaking, bot game, guess/solve, timed turns, notification opt-in, reconnect on background/foreground, network change, server restart.
 - **Store listing content**: Write short description (≤80 chars), full description (≤4000 chars), select category, complete content rating questionnaire, finalize Data Safety form.

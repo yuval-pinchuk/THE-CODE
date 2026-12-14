@@ -18,6 +18,7 @@ import type {
 } from "../shared/types.js";
 import { driveRoom, stopRoomAutomation } from "./drive.js";
 import {
+  applyRoomPing,
   findMatch,
   getConnectedSocketIds,
   getRoom,
@@ -26,6 +27,8 @@ import {
   joinRoom,
   kickPlayer,
   leaveRoom,
+  markSocketPresent,
+  reconcileRoomPresence,
   requestRestart,
   setCode,
   startGame,
@@ -34,8 +37,11 @@ import {
   solve,
   toPublicState,
   updateLockedBoard,
+  broadcastStates,
+  setReconnectGraceForTests,
 } from "./rooms.js";
 import { appleAppSiteAssociation } from "./appleAppSiteAssociation.js";
+import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
 import { RENDER_WEB_ORIGIN, resolveWebOrigin } from "./publicOrigin.js";
 import {
   dropRoomSubscriptions,
@@ -319,11 +325,31 @@ io.on("connection", (socket) => {
     );
   }));
 
+  socket.on("room:ping", safeHandler("room:ping", (...args: unknown[]) => {
+    const { ack } = splitAck(args);
+    applyRoomPing(socket.id, (room) => {
+      publishRoom(room.code, broadcastStates(room));
+    });
+    ack?.({ ok: true });
+  }));
+
   socket.on("game:start", safeHandler("game:start", (...args: unknown[]) => {
     const { payload, ack } = splitAck<StartGamePayload>(args);
     if (!data.roomCode || !data.playerId) {
       ack?.({ ok: false, error: "Not in a room." });
       return;
+    }
+    const roomBefore = getRoom(data.roomCode);
+    let presenceChanged = markSocketPresent(socket.id).changed;
+    if (roomBefore) {
+      presenceChanged = reconcileRoomPresence(
+        roomBefore,
+        (socketId) => io.sockets.sockets.has(socketId),
+        (room, states) => publishRoom(room.code, states),
+        (code) => {
+          dropRoomSubscriptions(code);
+        },
+      ) || presenceChanged;
     }
     const result = startGame(
       data.roomCode,
@@ -331,6 +357,9 @@ io.on("connection", (socket) => {
       payload?.difficulty,
       payload?.turnSeconds,
     );
+    if (!result.ok && presenceChanged && roomBefore) {
+      publishRoom(roomBefore.code, broadcastStates(roomBefore));
+    }
     if (!result.ok) {
       ack?.({ ok: false, error: result.error });
       return;
@@ -500,20 +529,45 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+// Before the SPA catch-all. Android App Links. Takes effect only after this
+// server is deployed. PLAY_APP_SIGNING_SHA256 adds the Play App Signing cert.
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300");
+  res.type("application/json");
+  res.json(assetLinksJson());
+});
+
 // Before the SPA catch-all. No file extension and no redirect: Apple fetches
-// this exact path. /.well-known/assetlinks.json is not served on this branch.
+// this exact path.
 app.get("/.well-known/apple-app-site-association", (_req, res) => {
   res.status(200).json(appleAppSiteAssociation());
 });
 
 if (existsSync(clientIndex)) {
   app.use(express.static(clientDist));
-  app.get("*", (_req, res) => {
+  app.get("*", (req, res) => {
+    // The assetlinks route above is the real response. This guard is what
+    // stops the SPA shell from answering any other /.well-known URL with HTML.
+    if (isWellKnownPath(req.path)) {
+      res.status(404).type("application/json").json({ error: "Not found" });
+      return;
+    }
     res.sendFile(clientIndex);
   });
 }
 
 const PORT = Number(process.env.PORT) || 3000;
+// Socket tests shorten reconnect grace. Only NODE_ENV=test may do that, so a
+// stray env var cannot drop players early when production leaves NODE_ENV unset.
+const graceOverride = Number(process.env.RECONNECT_GRACE_MS);
+if (
+  process.env.NODE_ENV === "test" &&
+  process.env.RECONNECT_GRACE_MS &&
+  Number.isFinite(graceOverride) &&
+  graceOverride >= 0
+) {
+  setReconnectGraceForTests(graceOverride);
+}
 
 httpServer.listen(PORT, () => {
   console.log(`Nine Lock server listening on :${PORT}`);

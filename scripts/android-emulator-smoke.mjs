@@ -521,7 +521,7 @@ async function run() {
   await pressBack();
   const lobbyLeave = await waitForDialog("Leave this game?");
   await shot("03-lobby-back-dialog");
-  await tapLabeled(lobbyLeave, "OK");
+  await tapLabeled(lobbyLeave, "Confirm");
   await waitDialogGone();
   await connectCdp();
   await waitForText("Enter a room");
@@ -562,7 +562,7 @@ async function run() {
   await pressBack();
   const confirmDialog = await waitForDialog("leave the app");
   await shot("08-in-game-back-confirm-dialog");
-  await tapLabeled(confirmDialog, "OK");
+  await tapLabeled(confirmDialog, "Confirm");
   await waitUntilBackground("In-game Back confirm");
   await shot("08-in-game-back-confirm");
 
@@ -571,7 +571,7 @@ async function run() {
   await shot("09-restored");
   await clickButtonExpectingDialog("Leave room");
   const leaveRestored = await waitForDialog("Leave this game?");
-  await tapLabeled(leaveRestored, "OK");
+  await tapLabeled(leaveRestored, "Confirm");
   await waitDialogGone();
   await connectCdp();
   await waitForText("Enter a room");

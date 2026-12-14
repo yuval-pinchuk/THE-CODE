@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
-import { confirmExitApp, useBackButton } from "./useBackButton";
+import { useBackButton } from "./useBackButton";
+import ConfirmDialog from "./components/ConfirmDialog";
+import LeaveBanner from "./components/LeaveBanner";
+import RoomRoster from "./components/RoomRoster";
+import { roomCodeFromDeepLink } from "./deepLink";
+import { noticesForTransition } from "@shared/leaveNotice";
 import type {
   Axis,
   Difficulty,
@@ -10,6 +15,7 @@ import type {
   LineValues,
   PlayerChoice,
   PublicRoomState,
+  RoomNotice,
   TimeChoice,
 } from "@shared/types";
 import ConnectionStatus from "./components/ConnectionStatus";
@@ -36,6 +42,7 @@ import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
   findMatch,
+  forceReconnect,
   guessLine,
   joinRoom,
   kickPlayer,
@@ -44,6 +51,7 @@ import {
   onKicked,
   onRoomState,
   onSessionReplaced,
+  pingServer,
   requestRestart,
   setCode,
   solveCode,
@@ -56,6 +64,8 @@ const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
 const ROOM_KEY = "ofiny_room_code";
 const NAME_KEY = "ofiny_name";
+/** Pull room state on a live socket only after this long with no update. */
+const ROOM_STATE_STALE_MS = 60_000;
 
 /** True when this device remembers a room it should be rejoining. */
 function hasSavedSession(): boolean {
@@ -92,6 +102,7 @@ export default function App() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsResync, setNeedsResync] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
   const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
@@ -100,16 +111,50 @@ export default function App() {
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
+  const hasStateRef = useRef(false);
+  const linkRoomRef = useRef<string | null>(null);
+  const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
+  const [confirmRequest, setConfirmRequest] = useState<{
+    message: string;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  const confirmRef = useRef<typeof confirmRequest>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
+  const lastRoomStateAt = useRef(Date.now());
+  const prevRoomRef = useRef<PublicRoomState | null>(null);
+  const [leaveNotices, setLeaveNotices] = useState<RoomNotice[]>([]);
 
-  useEffect(() => onRoomState(setState), []);
+  useEffect(() => onRoomState((next) => {
+    lastRoomStateAt.current = Date.now();
+    setState(next);
+  }), []);
+  useEffect(() => {
+    if (prevRoomRef.current === state) return;
+    const notices = noticesForTransition(prevRoomRef.current, state);
+    prevRoomRef.current = state;
+    setLeaveNotices((current) => {
+      if (
+        current.length === notices.length &&
+        current.every((notice, index) => notice.id === notices[index]?.id && notice.text === notices[index]?.text)
+      ) {
+        return current;
+      }
+      return notices;
+    });
+  }, [state]);
+  hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
-    // Do not clear shared localStorage: another tab may now own this session.
+    // Another connection took the seat. Do not open a new socket here:
+    // a visible client that reclaims immediately will retire the other
+    // window, which then does the same, forever. Foreground (resume /
+    // visibility) is what takes the seat back. Leave storage alone so
+    // that other window can keep the session.
     replacedRef.current = true;
-    setState(null);
+    setNeedsResync(false);
     setReconnecting(false);
     setReconnectError(null);
+    setState(null);
     setError("This game is open in another window. Reopen the room to resume.");
   }), []);
 
@@ -159,6 +204,11 @@ export default function App() {
       const savedRoom = localStorage.getItem(ROOM_KEY);
       const savedName = localStorage.getItem(NAME_KEY);
       const savedToken = localStorage.getItem(SESSION_KEY);
+      const linked = linkRoomRef.current;
+      if (linked && savedRoom && linked !== savedRoom) {
+        setReconnecting(false);
+        return;
+      }
 
       if (urlRoom && savedRoom && urlRoom !== savedRoom) {
         setReconnecting(false);
@@ -166,10 +216,11 @@ export default function App() {
       }
       if (!savedRoom || !savedName || !savedToken) {
         setReconnecting(false);
+        setNeedsResync(false);
         return;
       }
 
-      setReconnecting(true);
+      if (!hasStateRef.current) setReconnecting(true);
       ensureConnected();
       rejoinInFlight.current = true;
       try {
@@ -178,19 +229,33 @@ export default function App() {
           roomCode: savedRoom,
           sessionToken: savedToken,
         });
-        if (leavingRef.current || replacedRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (replacedRef.current) return;
         if (!res.ok) {
+          if (res.errorCode === "SESSION_REPLACED") {
+            // This socket already lost the seat. Stop, same as room:sessionReplaced.
+            // A new socket here would take the seat back and bounce forever.
+            replacedRef.current = true;
+            setNeedsResync(false);
+            setReconnecting(false);
+            setReconnectError(null);
+            setState(null);
+            setError("This game is open in another window. Reopen the room to resume.");
+            return;
+          }
           if (res.errorCode === "INVALID_SESSION") {
             // The seat is really gone: forget it and tell the player why.
             localStorage.removeItem(ROOM_KEY);
             localStorage.removeItem(SESSION_KEY);
             setState(null);
             setReconnecting(false);
+            setNeedsResync(false);
             setReconnectError(null);
             setError(`Couldn’t rejoin room ${savedRoom}: ${res.error}`);
           } else {
-            // Timeouts / offline: keep trying (see the retry loop below).
+            // Timeouts / offline: keep trying, including when a stale room is on screen.
             setReconnectError(res.error);
+            if (hasStateRef.current) setNeedsResync(true);
           }
           return;
         }
@@ -199,8 +264,12 @@ export default function App() {
           setPlayerId(res.playerId);
         }
         setRoomInUrl(savedRoom);
-        if (res.state) setState(res.state);
+        if (res.state) {
+          lastRoomStateAt.current = Date.now();
+          setState(res.state);
+        }
         setReconnecting(false);
+        setNeedsResync(false);
         setReconnectError(null);
         void syncAlerts();
       } finally {
@@ -209,10 +278,29 @@ export default function App() {
     }
     rejoinRef.current = rejoinFromStorage;
 
+    let lastHeal = 0;
+    const pageHidden = () => document.visibilityState === "hidden";
+    async function healAndResync() {
+      if (pageHidden() || leavingRef.current) return;
+      const now = Date.now();
+      if (now - lastHeal < 800) return;
+      lastHeal = now;
+      // Foreground means this device should be present, even after another window took the seat.
+      replacedRef.current = false;
+      const alive = await pingServer(2000);
+      if (pageHidden() || leavingRef.current) return;
+      if (!alive) {
+        // State can still be on screen from before the socket died. Mark a
+        // resync so the retry loop below does not wait for an empty room.
+        if (hasSavedSession()) setNeedsResync(true);
+        forceReconnect();
+      }
+      await rejoinFromStorage();
+    }
+
     function resumeSession() {
       if (document.visibilityState && document.visibilityState !== "visible") return;
-      ensureConnected();
-      void rejoinFromStorage();
+      void healAndResync();
     }
 
     void rejoinFromStorage();
@@ -226,20 +314,67 @@ export default function App() {
 
     const nativeListener = Capacitor.isNativePlatform()
       ? NativeApp.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) {
-            ensureConnected();
-            void rejoinFromStorage();
-          }
+          if (isActive) void healAndResync();
+        })
+      : null;
+    const resumeListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("resume", () => {
+          void healAndResync();
         })
       : null;
 
+    const heartbeat = window.setInterval(() => {
+      // A replaced window must not open a new socket here. Foreground takes the seat back.
+      if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
+      if (!hasSavedSession()) return;
+      void (async () => {
+        const alive = await pingServer(2000);
+        if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
+        if (!alive) {
+          // Dead socket: the room on screen may be stale. Rejoin until it lands.
+          setNeedsResync(true);
+          forceReconnect();
+          await rejoinFromStorage();
+          return;
+        }
+        // A visible page that stopped hearing room updates (a frozen WebView
+        // that never fired resume) pulls state once a minute, not every tick.
+        if (hasStateRef.current && Date.now() - lastRoomStateAt.current > ROOM_STATE_STALE_MS) {
+          await rejoinFromStorage();
+        }
+      })();
+    }, 12000);
+
     return () => {
+      window.clearInterval(heartbeat);
       void nativeListener?.then((listener) => listener.remove()).catch(() => {});
+      void resumeListener?.then((listener) => listener.remove()).catch(() => {});
 
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
       window.removeEventListener("pageshow", resumeSession);
       window.removeEventListener("focus", resumeSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    const open = (url: string | undefined) => {
+      if (cancelled || !url) return;
+      const code = roomCodeFromDeepLink(url);
+      if (!code) return;
+      linkRoomRef.current = code;
+      setLinkRoomCode(code);
+      setRoomInUrl(code);
+      const name = localStorage.getItem(NAME_KEY);
+      if (name) void joinRef.current(name, code);
+    };
+    void NativeApp.getLaunchUrl().then((launch) => open(launch?.url));
+    const listener = NativeApp.addListener("appUrlOpen", (event) => open(event.url));
+    return () => {
+      cancelled = true;
+      void listener.then((handle) => handle.remove()).catch(() => {});
     };
   }, []);
 
@@ -249,19 +384,22 @@ export default function App() {
   }, [state]);
 
   // While reconnecting, keep retrying so a missed connect event can't strand the player.
+  // needsResync covers a room that is still on screen after the socket died:
+  // that used to return early (`if (state)`) and never rejoin.
   useEffect(() => {
-    if (state || !reconnecting) return;
+    if (!reconnecting && !needsResync) return;
     const t = window.setInterval(() => {
       ensureConnected();
       void rejoinRef.current?.();
     }, 3000);
     return () => window.clearInterval(t);
-  }, [state, reconnecting]);
+  }, [reconnecting, needsResync]);
 
   function cancelReconnect() {
     localStorage.removeItem(ROOM_KEY);
     localStorage.removeItem(SESSION_KEY);
     setReconnecting(false);
+    setNeedsResync(false);
     setReconnectError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);
@@ -290,6 +428,8 @@ export default function App() {
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
   }
 
+  joinRef.current = handleJoin;
+
   function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
     replacedRef.current = false;
     if (playerIdValue) {
@@ -302,7 +442,10 @@ export default function App() {
     localStorage.setItem(NAME_KEY, name);
     setRoomInUrl(roomCode);
     setLinkRoomCode(roomCode);
-    if (next) setState(next);
+    if (next) {
+      lastRoomStateAt.current = Date.now();
+      setState(next);
+    }
     void syncAlerts();
   }
 
@@ -311,8 +454,25 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
+  function askConfirm(message: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (confirmRef.current) confirmRef.current.resolve(false);
+      const request = { message, resolve };
+      confirmRef.current = request;
+      setConfirmRequest(request);
+    });
+  }
+
+  function settleConfirm(ok: boolean) {
+    const current = confirmRef.current;
+    if (!current) return;
+    confirmRef.current = null;
+    setConfirmRequest(null);
+    current.resolve(ok);
+  }
+
   async function handleKick(targetId: string, targetName: string) {
-    if (!window.confirm(`Remove ${targetName} from the room?`)) return;
+    if (!(await askConfirm(`Remove ${targetName} from the room?`))) return;
     setError(null);
     const res = await kickPlayer(targetId);
     if (!res.ok) setError(res.error);
@@ -401,7 +561,7 @@ export default function App() {
   }
 
   async function handleRestart() {
-    if (!window.confirm("Restart this game? You’ll wait until everyone restarts or leaves.")) {
+    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves."))) {
       return;
     }
     setBusy(true);
@@ -412,7 +572,7 @@ export default function App() {
   }
 
   async function handleLeave() {
-    if (!window.confirm("Leave this game?")) {
+    if (!(await askConfirm("Leave this game?"))) {
       return;
     }
     leavingRef.current = true;
@@ -477,7 +637,14 @@ export default function App() {
       offerHowTo = true;
     }
     if (!offerHowTo) return;
-    const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
+    const t = window.setTimeout(() => {
+      // The name field is autofocused. On Android 15 the keyboard eats the
+      // first Back, so Home Back never reaches the app and the smoke test
+      // stays in the foreground. Drop focus before the prompt covers it.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+      setLearnPrompt(true);
+    }, HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [launchDone, guide, state, reconnecting]);
 
@@ -527,11 +694,16 @@ export default function App() {
       return true;
     }
 
+    if (confirmRef.current) {
+      settleConfirm(false);
+      return true;
+    }
+
     if (state && phase === "playing" && !me?.wantsRestart) {
-      const shouldExit = confirmExitApp(
-        "You're in an active game. Are you sure you want to leave the app?",
-      );
-      return !shouldExit;
+      void askConfirm("You're in an active game. Are you sure you want to leave the app?").then((ok) => {
+        if (ok) void NativeApp.exitApp();
+      });
+      return true;
     }
 
     if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
@@ -544,8 +716,19 @@ export default function App() {
 
   useBackButton(handleBackButton);
 
+  const inGame = Boolean(state && (phase === "setup" || phase === "playing"));
+
   return (
     <>
+      <div className="safe-area-bar" aria-hidden="true" />
+      <LeaveBanner notices={leaveNotices} />
+      {confirmRequest ? (
+        <ConfirmDialog
+          message={confirmRequest.message}
+          onCancel={() => settleConfirm(false)}
+          onConfirm={() => settleConfirm(true)}
+        />
+      ) : null}
       {!launchDone ? (
         <LaunchSequence
           onRevealHome={() => {
@@ -564,6 +747,7 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">Crack the 3×3 code</p>
+        {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}

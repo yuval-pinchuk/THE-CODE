@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
@@ -48,6 +48,10 @@ export default function Lobby({
 }: Props) {
   const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
+
+  useEffect(() => {
+    if (initialRoomCode) setRoomCode(initialRoomCode);
+  }, [initialRoomCode]);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [vsOpen, setVsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -180,7 +184,6 @@ export default function Lobby({
             placeholder="Your name"
             autoComplete="nickname"
             required
-            autoFocus
           />
           {fromInviteLink ? (
             <input type="hidden" name="room" value={roomCode} />

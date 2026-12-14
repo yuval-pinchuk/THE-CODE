@@ -6,4 +6,6 @@
     <color name="splash_background">#000000</color>
     <!-- First decoded frame of botimon-intro.mp4 (black, then fades up). -->
     <color name="intro_frame">#000000</color>
+    <!-- Solid system bar. Matches the in-game theme-color. -->
+    <color name="nav_bar">#0B3D4A</color>
 </resources>

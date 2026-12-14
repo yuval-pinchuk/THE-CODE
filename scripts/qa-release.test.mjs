@@ -157,6 +157,19 @@ test("same socket cannot create duplicate seats and switching removes old seat",
   assert.notEqual(duplicate.state.code, match.state.code);
 });
 
+test("assetlinks.json advertises the Android package and upload key", async () => {
+  const res = await fetch(url + "/.well-known/assetlinks.json");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /json/);
+  const body = await res.json();
+  assert.equal(body[0].target.package_name, "com.yuvalpinchuk.ninelock");
+  assert.equal(body[0].target.namespace, "android_app");
+  assert.ok(body[0].target.sha256_cert_fingerprints.includes(
+    "AB:BD:A4:30:28:FA:86:E8:2D:7F:78:DC:34:ED:26:12:35:02:0B:A7:1C:F7:57:77:62:A1:CD:62:CF:54:CC:06",
+  ));
+  assert.deepEqual(body[0].relation, ["delegate_permission/common.handle_all_urls"]);
+});
+
 test("malformed join and game payloads do not stop the server", async () => {
   const client = await connect();
   for (const payload of [null, 1234, "bad", [], {}, { roomCode: 1234, name: "X" }, { roomCode: "7110", name: 1234 }]) {

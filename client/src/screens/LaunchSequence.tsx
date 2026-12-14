@@ -1,7 +1,7 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
 import { copy } from "../copy";
-import { INTRO_PLAYBACK_RATE, INTRO_VIDEO_PATH, SPLASH_MAX_MS } from "../howToPlay";
+import { INTRO_PLAYBACK_RATE, INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
 import { releaseNativeSplash } from "../nativeSplash";
 
 type Props = {
@@ -11,7 +11,8 @@ type Props = {
 
 /**
  * One short splash per cold start. The clip may play, but home is interactive
- * by SPLASH_MAX_MS or as soon as Skip is used. Invite links never mount this.
+ * by SPLASH_MAX_MS from navigation start, and the overlay never stays more
+ * than half a second after the app is ready. Invite links never mount this.
  */
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -44,8 +45,23 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   }, []);
 
   useEffect(() => {
-    const t = window.setTimeout(endLaunch, SPLASH_MAX_MS);
-    return () => window.clearTimeout(t);
+    const onSkip = () => endLaunch();
+    window.addEventListener("ninelock-skip-splash", onSkip);
+    const elapsed = launchElapsedMs();
+    document.documentElement.dataset.splashReadyAt = String(Math.round(elapsed));
+    const skippedEarly = Boolean(
+      (window as Window & { __NINELOCK_SKIP_SPLASH?: boolean }).__NINELOCK_SKIP_SPLASH,
+    );
+    const hold = skippedEarly ? 0 : splashHoldAfterReady(elapsed);
+    if (hold <= 0) {
+      endLaunch();
+      return () => window.removeEventListener("ninelock-skip-splash", onSkip);
+    }
+    const t = window.setTimeout(endLaunch, hold);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("ninelock-skip-splash", onSkip);
+    };
   }, []);
 
   return (

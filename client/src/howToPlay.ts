@@ -49,8 +49,32 @@ export const HOW_TO_PROMPT_DELAY_MS = 1000;
 export const INTRO_SESSION_KEY = "ninelock_intro_shown";
 /** Survives new sessions. Cleared only when site or app data is cleared. */
 export const INTRO_INSTALL_KEY = "ninelock_intro_seen";
-/** The launch overlay, including its skip control, never holds home longer than this. */
+/** Ceiling for the launch overlay, measured from navigation start (`performance.now()`). */
 export const SPLASH_MAX_MS = 1500;
+/**
+ * How long the splash may remain after home can take a tap.
+ * A slow download already spent the ceiling, so this hold is 0 then.
+ */
+export const SPLASH_HOLD_AFTER_READY_MS = 500;
+
+/** Time since navigation start. Non-document realms (unit tests) report 0. */
+export function launchElapsedMs(): number {
+  try {
+    const entries = performance.getEntriesByType("navigation");
+    if (!entries || entries.length === 0) return 0;
+  } catch {
+    return 0;
+  }
+  const now = performance.now();
+  return Number.isFinite(now) && now > 0 ? now : 0;
+}
+
+/** Splash time still allowed once the app is ready. Never past the ceiling, never over half a second. */
+export function splashHoldAfterReady(elapsedMs: number): number {
+  const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  const untilCap = Math.max(0, SPLASH_MAX_MS - elapsed);
+  return Math.min(SPLASH_HOLD_AFTER_READY_MS, untilCap);
+}
 /** Visible skip control on every splash. */
 export const SKIP_TARGET_PX = 44;
 export const GUIDE_PLAYER_ID = "guide-you";

@@ -12,10 +12,13 @@ import {
   INTRO_INSTALL_KEY,
   INTRO_SESSION_KEY,
   SKIP_TARGET_PX,
+  SPLASH_HOLD_AFTER_READY_MS,
   SPLASH_MAX_MS,
   hasSeenIntro,
+  launchElapsedMs,
   markIntroSeen,
   shouldSkipSplash,
+  splashHoldAfterReady,
   type StorageLike,
 } from "../client/src/howToPlay.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
@@ -102,6 +105,14 @@ function cssBlock(source: string, selector: string): string {
 test("splash is at most 1.5s and invite links skip it", () => {
   assert.equal(SPLASH_MAX_MS, 1500);
   assert.ok(SPLASH_MAX_MS <= 1500);
+  assert.equal(SPLASH_HOLD_AFTER_READY_MS, 500);
+  assert.equal(launchElapsedMs(), 0);
+  assert.equal(splashHoldAfterReady(0), 500);
+  assert.equal(splashHoldAfterReady(1000), 500);
+  assert.equal(splashHoldAfterReady(1200), 300);
+  assert.equal(splashHoldAfterReady(1500), 0);
+  assert.equal(splashHoldAfterReady(3922), 0);
+  assert.equal(splashHoldAfterReady(Number.NaN), 500);
   assert.equal(SKIP_TARGET_PX, 44);
   assert.equal(
     shouldSkipSplash({ roomCode: "1234", savedSession: false, guide: false, seenIntro: false }),
@@ -213,11 +224,23 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
   assert.match(narrow, /object-fit:\s*contain/);
   assert.match(narrow, /object-position:\s*center center/);
 
+  const indexHtml = readFileSync(path.join(repoRoot, "client/index.html"), "utf8");
+  assert.match(indexHtml, /id="boot-splash"/);
+  assert.match(indexHtml, /id="boot-skip"/);
+  assert.match(indexHtml, /min-width:\s*44px/);
+  assert.match(indexHtml, /min-height:\s*44px/);
+  const skipAt = indexHtml.indexOf('id="boot-skip"');
+  const moduleAt = indexHtml.indexOf('<script type="module"');
+  assert.ok(skipAt > 0 && moduleAt > skipAt);
+
   const launch = readFileSync(path.join(repoRoot, "client/src/screens/LaunchSequence.tsx"), "utf8");
   assert.match(launch, /SPLASH_MAX_MS/);
+  assert.match(launch, /splashHoldAfterReady/);
+  assert.doesNotMatch(launch, /setTimeout\(\s*endLaunch,\s*SPLASH_MAX_MS\s*\)/);
   assert.doesNotMatch(launch, /INTRO_STALL_MS|OPENING_BRAND_MS|INTRO_PLACEHOLDER_MS/);
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
+  assert.match(intro, /splashHoldAfterReady/);
   assert.match(intro, /copy\.skip/);
   assert.doesNotMatch(intro, /INTRO_PLACEHOLDER_MS \+ 4000/);
 
@@ -280,8 +303,8 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
     const minWidth = Number.parseFloat(measured.minWidth);
     assert.ok(minHeight >= SKIP_TARGET_PX, `skip min-height ${measured.minHeight}`);
     assert.ok(minWidth >= SKIP_TARGET_PX, `skip min-width ${measured.minWidth}`);
-    assert.ok(delays.some((ms) => ms === SPLASH_MAX_MS));
-    assert.ok(delays.every((ms) => ms <= SPLASH_MAX_MS));
+    assert.ok(delays.some((ms) => ms === SPLASH_HOLD_AFTER_READY_MS));
+    assert.ok(delays.every((ms) => ms <= SPLASH_HOLD_AFTER_READY_MS));
     await act(async () => {
       button.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });

@@ -1,7 +1,7 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
 import { copy } from "../copy";
-import { INTRO_VIDEO_PATH, SPLASH_MAX_MS } from "../howToPlay";
+import { INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
 
 type Props = {
   onDone: () => void;
@@ -9,7 +9,8 @@ type Props = {
 
 /**
  * Older startup slot for the Botimon intro. The live path is LaunchSequence.
- * Kept on the same short cap, with a visible Skip, so it cannot hold launch.
+ * Same SPLASH_MAX_MS ceiling from navigation start, with a visible Skip,
+ * so it cannot hold launch after the app is ready.
  */
 export default function IntroSplash({ onDone }: Props) {
   const [videoOk, setVideoOk] = useState(false);
@@ -22,7 +23,12 @@ export default function IntroSplash({ onDone }: Props) {
   }
 
   useEffect(() => {
-    const t = window.setTimeout(finish, SPLASH_MAX_MS);
+    const hold = splashHoldAfterReady(launchElapsedMs());
+    if (hold <= 0) {
+      finish();
+      return;
+    }
+    const t = window.setTimeout(finish, hold);
     return () => window.clearTimeout(t);
   }, []);
 

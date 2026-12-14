@@ -626,6 +626,10 @@ export default function App() {
     if (theme) theme.setAttribute("content", "#0b3d4a");
   }
 
+  function removeBootSplash() {
+    document.getElementById("boot-splash")?.remove();
+  }
+
   function finishLaunch() {
     let session: Storage | null = null;
     try {
@@ -634,6 +638,7 @@ export default function App() {
       session = null;
     }
     markIntroSeen(localStorage, session);
+    removeBootSplash();
     markAppReady();
     setLaunchDone(true);
   }
@@ -643,7 +648,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (launchDone) markAppReady();
+    if (!launchDone) return;
+    removeBootSplash();
+    markAppReady();
   }, [launchDone]);
 
   // A room link can arrive after the splash has started (native app link).

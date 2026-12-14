@@ -42,7 +42,7 @@ jobs:
   bundle:
     name: Release AAB
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       # Same Fly defaults as the preview APK. GAME_SERVER_URL and
       # PUBLIC_GAME_URL override them. Rollback: set both to the Render origin.
@@ -131,17 +131,18 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
-          for attempt in 1 2 3; do
+          # Maven Central answers 429 when preview, release, and smoke resolve together.
+          sleep $((RANDOM % 40))
+          for attempt in 1 2 3 4; do
             if ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease; then
               exit 0
             fi
-            if [ "$attempt" -eq 3 ]; then
+            if [ "$attempt" -eq 4 ]; then
               echo "::error::Gradle bundleRelease failed"
               exit 1
             fi
             echo "Gradle failed on attempt ${attempt}. Waiting before retry."
-            sleep $((attempt * 30))
+            sleep $((attempt * 45 + RANDOM % 30))
           done
       - name: Verify unsigned AAB
         shell: bash
@@ -175,6 +176,9 @@ jobs:
 
   emulator-smoke:
     name: Emulator smoke (${{ matrix.label }})
+    # After the release bundle, so these Gradle resolves do not join the
+    # preview and release jobs on Maven Central.
+    needs: bundle
     # The manual signing workflow builds without rerunning the emulator matrix.
     if: inputs.skip_emulator != true
     runs-on: ubuntu-24.04
@@ -245,17 +249,18 @@ jobs:
             exit 1
           fi
           cd android
-          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
-          for attempt in 1 2 3; do
+          # Maven Central answers 429 when several smoke jobs resolve at once.
+          sleep $((RANDOM % 40))
+          for attempt in 1 2 3 4; do
             if ./gradlew --no-daemon :app:assembleDebug; then
               exit 0
             fi
-            if [ "$attempt" -eq 3 ]; then
+            if [ "$attempt" -eq 4 ]; then
               echo "::error::Gradle assembleDebug failed"
               exit 1
             fi
             echo "Gradle failed on attempt ${attempt}. Waiting before retry."
-            sleep $((attempt * 30))
+            sleep $((attempt * 45 + RANDOM % 30))
           done
       - name: Smoke on ${{ matrix.label }}
         # The stock API 24 image must show the WebView update screen.

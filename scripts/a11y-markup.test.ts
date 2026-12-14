@@ -355,6 +355,13 @@ describe("accessibility markup", () => {
     assert.ok(host.querySelector("[aria-label='Solve']"));
   });
 
+  test("the confirm dialog is painted after the game so it is the top layer", () => {
+    const app = readFileSync(path.join(import.meta.dirname, "../client/src/App.tsx"), "utf8");
+    const game = app.lastIndexOf("<Game");
+    const confirm = app.lastIndexOf("<ConfirmDialog");
+    assert.ok(game > 0 && confirm > game, "ConfirmDialog must follow Game in the document");
+  });
+
   test("hardware Back does not close the dialog the way Escape does", async () => {
     let answer: string | null = null;
     await render(createElement(LearnPrompt, {

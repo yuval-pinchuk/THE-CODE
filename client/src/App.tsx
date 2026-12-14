@@ -37,7 +37,7 @@ import Lobby from "./screens/Lobby";
 import RoundResults from "./screens/RoundResults";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
-import { PLAY_AGAIN_ERROR } from "./roundResultsCopy";
+import { PLAY_AGAIN_ERROR, showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
@@ -710,8 +710,9 @@ export default function App() {
 
   const phase = state?.phase;
   const me = state?.players.find((p) => p.id === playerId);
-  const inWaitingRoom =
-    Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
+  const showResults = showsResultsScreen(state, playerId, viewingBoard);
+  const showWaiting = showsRestartWaitingRoom(state, playerId);
+  const inWaitingRoom = showWaiting;
 
   const handleBackButton = useCallback(() => {
     if (guide) {
@@ -736,7 +737,7 @@ export default function App() {
 
     if (resultsBackRef.current?.()) return true;
 
-    if (state?.results && phase === "playing" && !me?.wantsRestart) {
+    if (state?.results && phase === "playing") {
       void handleLeave();
       return true;
     }
@@ -783,7 +784,7 @@ export default function App() {
       {homeUnder || launchDone ? (
     <>
       {launchDone ? <ConnectionStatus /> : null}
-      <div className={`app-shell${state?.results && phase === "playing" && !viewingBoard && !me?.wantsRestart ? " results-open" : ""}`}>
+      <div className={`app-shell${showResults ? " results-open" : ""}`}>
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>
@@ -854,11 +855,11 @@ export default function App() {
         />
       ) : null}
 
-      {inWaitingRoom && state ? (
+      {showWaiting && state ? (
         <WaitingRoom state={state} busy={busy} onLeave={handleLeave} />
       ) : null}
 
-      {!guide && state?.results && phase === "playing" && playerId && !me?.wantsRestart && !viewingBoard ? (
+      {showResults && state && state.results && playerId ? (
         <RoundResults
           state={state}
           playerId={playerId}
@@ -875,7 +876,7 @@ export default function App() {
         />
       ) : null}
 
-      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart && (!state.results || viewingBoard) ? (
+      {!guide && state && phase === "playing" && playerId && !showResults && !showWaiting ? (
         <Game
           state={state}
           playerId={playerId}

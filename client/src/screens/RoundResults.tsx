@@ -4,6 +4,7 @@ import Coins from "../components/Coins";
 import LabeledGrid from "../components/LabeledGrid";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import {
+  HIDDEN_CODE,
   rankAriaLabel,
   roundAnnounce,
   statsLine,
@@ -25,7 +26,16 @@ type Props = {
 };
 
 function playerName(state: PublicRoomState, id: string): string {
-  return state.players.find((player) => player.id === id)?.name ?? "";
+  const seated = state.players.find((player) => player.id === id)?.name;
+  if (seated) return seated;
+  for (const entry of state.history) {
+    if (entry.playerId === id) return entry.playerName;
+  }
+  return "";
+}
+
+function viewerVoted(state: PublicRoomState, playerId: string): boolean {
+  return Boolean(state.players.find((player) => player.id === playerId)?.wantsRestart);
 }
 
 function prefersReducedMotion(): boolean {
@@ -49,8 +59,9 @@ export default function RoundResults({
   const closeHistoryRef = useRef<HTMLButtonElement>(null);
   const [announce, setAnnounce] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const waitingRef = useRef(false);
+  const alreadyWaiting = viewerVoted(state, playerId);
+  const [waiting, setWaiting] = useState(alreadyWaiting);
+  const waitingRef = useRef(alreadyWaiting);
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const [openCodeId, setOpenCodeId] = useState<string | null>(null);
   const roundId = results?.roundId ?? null;
@@ -64,10 +75,11 @@ export default function RoundResults({
     const mine = results.entries.find(
       (entry) => entry.playerId === playerId && entry.solveOrder != null,
     );
-    setOpenCodeId(mine?.playerId ?? null);
+    setOpenCodeId(mine ? `${mine.playerId}:${mine.targetId ?? ""}` : null);
     setHistoryOpen(false);
-    waitingRef.current = false;
-    setWaiting(false);
+    const voted = viewerVoted(state, playerId);
+    waitingRef.current = voted;
+    setWaiting(voted);
   }, [roundId]);
 
   useEffect(() => {
@@ -80,10 +92,10 @@ export default function RoundResults({
   }, []);
 
   useEffect(() => {
-    if (!playAgainError) return;
+    if (!playAgainError || viewerVoted(state, playerId)) return;
     waitingRef.current = false;
     setWaiting(false);
-  }, [playAgainError]);
+  }, [playAgainError, state, playerId]);
 
   useEffect(() => {
     if (!onBindBack) return;
@@ -114,7 +126,11 @@ export default function RoundResults({
   const name = winnerName(state);
   const viewerWon = results.winnerId === playerId;
   const target = winnerTarget(state);
-  const solvedCodes = results.entries.filter((entry) => entry.solveOrder != null);
+  const seatedIds = new Set(state.players.map((player) => player.id));
+  const ranking = results.entries.filter((entry) => seatedIds.has(entry.playerId));
+  const codeCards = results.entries.filter(
+    (entry) => entry.solveOrder != null || !seatedIds.has(entry.playerId),
+  );
   const history = [...state.history].reverse();
 
   function playAgain() {
@@ -151,28 +167,28 @@ export default function RoundResults({
 
         <h3 className="results-section-title">Ranking</h3>
         <ul className="player-list">
-          {results.entries.map((entry) => (
+          {ranking.map((entry) => (
             <RankRow key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
           ))}
         </ul>
 
         <h3 className="results-section-title">Revealed codes</h3>
-        {solvedCodes.map((entry) => {
-          const open = openCodeId === entry.playerId;
-          const solver = playerName(state, entry.playerId);
+        {codeCards.map((entry) => {
+          const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
+          const solver = playerName(state, entry.playerId) || entry.targetName || "";
           const targetLabel = entry.targetName ? `${entry.targetName}’s code` : "Code";
           return (
-            <div key={entry.playerId} className="results-code">
+            <div key={`${entry.playerId}:${entry.targetId ?? "code"}`} className="results-code">
               <button
                 type="button"
                 className="results-code-toggle"
                 aria-expanded={open}
-                onClick={() => setOpenCodeId(open ? null : entry.playerId)}
+                onClick={() => setOpenCodeId(open ? null : `${entry.playerId}:${entry.targetId ?? ""}`)}
               >
                 <span className="results-chevron" aria-hidden="true" />
                 <span className="results-code-copy">
                   <span>{targetLabel}</span>
-                  <span>Solved by {solver}</span>
+                  <span>{entry.targetGrid ? `Solved by ${solver}` : HIDDEN_CODE}</span>
                 </span>
               </button>
               {open ? (
@@ -182,7 +198,7 @@ export default function RoundResults({
                       <LabeledGrid values={entry.targetGrid} readOnly announceCells />
                     </div>
                   ) : (
-                    <p className="results-hidden-code">Code not revealed</p>
+                    <p className="results-hidden-code">{HIDDEN_CODE}</p>
                   )}
                 </div>
               ) : null}
@@ -238,6 +254,26 @@ export default function RoundResults({
             role="dialog"
             aria-modal="true"
             aria-label="Guess history"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeHistory();
+                return;
+              }
+              if (event.key !== "Tab") return;
+              const root = event.currentTarget;
+              const items = [...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea")];
+              const first = items[0];
+              const last = items[items.length - 1];
+              if (!first || !last) return;
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
           >
             <h2>Guess history</h2>
             {history.length === 0 ? (

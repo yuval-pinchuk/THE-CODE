@@ -1,8 +1,10 @@
 import type { PublicRoomState } from "@shared/types";
 
-/** English column of the #66 visual spec. Hebrew copy waits for i18n. */
+/** English column of the #66 spec. Hebrew and RTL stay on #67. */
 
 export const PLAY_AGAIN_ERROR = "Couldn’t send. Try again.";
+
+export const HIDDEN_CODE = "Code not revealed";
 
 export function winnerTitle(viewerIsWinner: boolean, winnerName: string): string {
   return viewerIsWinner ? "You won!" : `Winner: ${winnerName}`;
@@ -13,9 +15,28 @@ export function winnerSubtitle(targetName: string, guesses: number): string {
   return `Cracked ${targetName}’s code in ${guesses} guesses`;
 }
 
-/** Visible stats line follows the spec table, including when the count is 1. */
+/** Visible stats inflect: "1 guess", "1 wrong solve". */
 export function statsLine(guesses: number, wrongSolves: number): string {
-  return `${guesses} guesses · ${wrongSolves} wrong solves`;
+  const guessLabel = guesses === 1 ? "1 guess" : `${guesses} guesses`;
+  const wrongLabel = wrongSolves === 1 ? "1 wrong solve" : `${wrongSolves} wrong solves`;
+  return `${guessLabel} · ${wrongLabel}`;
+}
+
+/** Results stay up after an early Play again vote. Waiting room is only before results exist. */
+export function showsResultsScreen(
+  state: PublicRoomState | null,
+  playerId: string | null,
+  viewingBoard: boolean,
+): boolean {
+  return Boolean(state?.results && state.phase === "playing" && playerId && !viewingBoard);
+}
+
+export function showsRestartWaitingRoom(
+  state: PublicRoomState | null,
+  playerId: string | null,
+): boolean {
+  if (!state || state.phase !== "playing" || !playerId || state.results) return false;
+  return Boolean(state.players.find((player) => player.id === playerId)?.wantsRestart);
 }
 
 export function roundAnnounce(winnerName: string): string {

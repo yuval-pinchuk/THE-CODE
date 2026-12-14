@@ -289,7 +289,8 @@ describe("end-of-round results", { concurrency: false }, () => {
     assert.ok(winnerView.results);
     assert.equal(winnerView.results.entries.length, 2);
     const hidden = winnerView.results.entries.find((entry) => entry.playerId === other.id);
-    assert.equal(hidden?.targetGrid ?? null, null);
+    assert.ok(hidden);
+    assert.equal(Object.hasOwn(hidden, "targetGrid"), false);
     assert.equal(JSON.stringify(winnerView).includes(gridKey(grids[room.players[0].id === other.id ? 0 : 1])), true);
     const winnerSecret = room.players.find((player) => player.id === winnerId)?.secretGrid;
     assert.ok(winnerSecret);
@@ -327,19 +328,23 @@ describe("end-of-round results", { concurrency: false }, () => {
     playOut("6606");
     const state = views("6606")[0];
     assert.ok(state.results);
-    assert.equal(state.results.entries.length, 2);
-    assert.equal(
-      state.results.entries.some((entry) => entry.playerId === cam.id),
-      false,
+    const ranked = state.results.entries.filter((entry) =>
+      state.players.some((player) => player.id === entry.playerId),
     );
-    assert.equal(
-      state.results.entries.some(
-        (entry) => entry.targetGrid != null && gridKey(entry.targetGrid) === gridKey(camSecret),
-      ),
-      false,
-    );
+    assert.equal(ranked.length, 2);
+    assert.equal(ranked.some((entry) => entry.playerId === cam.id), false);
+    const hidden = state.results.entries.find((entry) => entry.targetId === cam.id || entry.playerId === cam.id);
+    assert.ok(hidden);
+    assert.equal(Object.hasOwn(hidden, "targetGrid"), false);
+    assert.equal(JSON.stringify(hidden).includes("targetGrid"), false);
     for (const seen of views("6606")) {
       assert.equal(JSON.stringify(seen).includes(gridKey(camSecret)), false);
+      assert.equal(
+        seen.results?.entries.some(
+          (entry) => entry.targetGrid != null && gridKey(entry.targetGrid) === gridKey(camSecret),
+        ) ?? false,
+        false,
+      );
     }
   });
 
@@ -424,10 +429,76 @@ describe("end-of-round results", { concurrency: false }, () => {
     assert.ok(next);
     assert.equal(next.phase, "lobby");
     assert.equal(next.players.length, 1);
+    assert.equal(next.revealedTargets.size, 0);
+    assert.equal(next.history.length, 0);
+    assert.equal(next.roundId, null);
     const state = view("6610", stayer.id);
     assert.equal(state.results ?? null, null);
+    assert.equal(state.phase, "lobby");
     assert.equal(state.yourGrid, null);
+    assert.equal(JSON.stringify(state).includes('"entries"'), false);
+    const again = view("6610", stayer.id);
+    assert.equal(again.results ?? null, null);
     assert.match(state.notices?.map((notice) => notice.text).join(" ") ?? "", /left the room/);
+  });
+
+  test("the winner is the first solver still seated, with no gap in solve order", () => {
+    openRoom("6611", ["Ada", "Bea", "Cam"]);
+    const room = getRoom("6611");
+    assert.ok(room?.turnPlayerId);
+    const firstId = room.turnPlayerId;
+    const first = room.players.find((player) => player.id === firstId);
+    assert.ok(first?.secretGrid);
+    const secret = first.secretGrid;
+    solveCurrent("6611");
+    assert.equal(leaveRoom("6611", firstId).ok, true);
+    assert.equal(getRoom("6611")?.phase, "playing");
+    playOut("6611");
+    const state = views("6611")[0];
+    assert.ok(state.results);
+    assert.notEqual(state.results.winnerId, firstId);
+    assert.equal(state.players.some((player) => player.id === state.results?.winnerId), true);
+    const ranked = state.results.entries.filter((entry) =>
+      state.players.some((player) => player.id === entry.playerId),
+    );
+    assert.equal(ranked.some((entry) => entry.playerId === firstId), false);
+    assert.deepEqual(
+      ranked.map((entry) => entry.solveOrder),
+      [1, 2],
+    );
+    assert.equal(ranked.find((entry) => entry.playerId === state.results?.winnerId)?.solveOrder, 1);
+    assert.equal(JSON.stringify(state).includes(gridKey(secret)), false);
+    const ownCode = state.results.entries.filter((entry) => entry.targetId === firstId);
+    assert.ok(ownCode.length > 0);
+    for (const entry of ownCode) {
+      assert.equal(Object.hasOwn(entry, "targetGrid"), false);
+    }
+  });
+
+  test("play again stays in the lobby until the manager starts", () => {
+    openRoom("6612", ["Ada", "Bea"]);
+    playOut("6612");
+    const room = getRoom("6612");
+    assert.ok(room);
+    const managerId = room.managerId;
+    const guest = room.players.find((player) => player.id !== managerId);
+    assert.ok(guest);
+    assert.equal(requestRestart("6612", room.players[0].id).ok, true);
+    assert.equal(requestRestart("6612", room.players[1].id).ok, true);
+    const lobby = getRoom("6612");
+    assert.ok(lobby);
+    assert.equal(lobby.phase, "lobby");
+    assert.equal(lobby.revealedTargets.size, 0);
+    assert.equal(lobby.unrevealedDepartures.length, 0);
+    assert.equal(lobby.history.length, 0);
+    assert.equal(view("6612", managerId).results ?? null, null);
+    const guestStart = startGame("6612", guest.id);
+    assert.equal(guestStart.ok, false);
+    assert.equal(getRoom("6612")?.phase, "lobby");
+    const hostStart = startGame("6612", managerId);
+    assert.equal(hostStart.ok, true, hostStart.ok ? "" : hostStart.error);
+    assert.equal(getRoom("6612")?.phase, "setup");
+    assert.equal(view("6612", managerId).results ?? null, null);
   });
 
   test("VS Computer hides the bot code until both have solved, then play again returns to that lobby", () => {

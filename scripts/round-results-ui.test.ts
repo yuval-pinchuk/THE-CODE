@@ -13,6 +13,8 @@ import type { Grid, PublicRoomState, RoundResults as RoundResultsPayload } from 
 import {
   rankAriaLabel,
   roundAnnounce,
+  showsRestartWaitingRoom,
+  showsResultsScreen,
   statsLine,
   waitingForPlayers,
   winnerSubtitle,
@@ -225,13 +227,86 @@ test("results copy matches the English spec table", () => {
   assert.equal(winnerTitle(false, "Ada"), "Winner: Ada");
   assert.equal(winnerSubtitle("Bea", 1), "Cracked Bea’s code in 1 guess");
   assert.equal(winnerSubtitle("Bea", 3), "Cracked Bea’s code in 3 guesses");
-  assert.equal(statsLine(3, 1), "3 guesses · 1 wrong solves");
+  assert.equal(statsLine(3, 1), "3 guesses · 1 wrong solve");
+  assert.equal(statsLine(1, 0), "1 guess · 0 wrong solves");
   assert.equal(roundAnnounce("Ada"), "Round over. Winner: Ada");
   assert.equal(waitingForPlayers(2), "Waiting for 2 players to confirm");
   assert.equal(
     rankAriaLabel({ place: 1, name: "Ada", solved: true, guesses: 5, wrongSolves: 1 }),
     "Place 1, Ada, Solved, 5 guesses, 1 wrong solve",
   );
+  const room = state();
+  room.players[1].wantsRestart = true;
+  assert.equal(showsResultsScreen(room, "bea", false), true);
+  assert.equal(showsRestartWaitingRoom(room, "bea"), false);
+  room.results = null;
+  assert.equal(showsResultsScreen(room, "bea", false), false);
+  assert.equal(showsRestartWaitingRoom(room, "bea"), true);
+});
+
+test("a player who already voted play again still sees the results screen", async () => {
+  const room = state();
+  room.players[0].wantsRestart = true;
+  let plays = 0;
+  const view = await render(createElement(RoundResults, {
+    state: room,
+    playerId: "ada",
+    busy: false,
+    playAgainError: null,
+    onPlayAgain: () => {
+      plays += 1;
+    },
+    onViewBoard: () => {},
+    onLeave: () => {},
+  }));
+  try {
+    const play = [...view.host.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Waiting for others"),
+    );
+    assert.ok(play);
+    assert.equal((play as HTMLButtonElement).disabled, true);
+    await act(async () => {
+      play.dispatchEvent(new view.win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(plays, 0);
+    assert.match(view.host.textContent ?? "", /You won!/);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("a player who left is not ranked and their unsolved code stays hidden", async () => {
+  const room = state();
+  const payload = results();
+  payload.entries.push({
+    playerId: "cam",
+    solveOrder: null,
+    guessCount: 1,
+    wrongSolves: 0,
+    targetId: "cam",
+    targetName: "Cam",
+  });
+  room.results = payload;
+  const view = await render(createElement(RoundResults, {
+    state: room,
+    playerId: "ada",
+    busy: false,
+    playAgainError: null,
+    onPlayAgain: () => {},
+    onViewBoard: () => {},
+    onLeave: () => {},
+  }));
+  try {
+    assert.equal(view.host.querySelectorAll(".results-rank").length, 2);
+    assert.equal([...view.host.querySelectorAll(".results-name")].some((node) => node.textContent?.includes("Cam")), false);
+    assert.match(view.host.textContent ?? "", /Cam’s code/);
+    assert.match(view.host.textContent ?? "", /Code not revealed/);
+    const hidden = payload.entries.find((entry) => entry.playerId === "cam");
+    assert.ok(hidden);
+    assert.equal(Object.hasOwn(hidden, "targetGrid"), false);
+  } finally {
+    await view.cleanup();
+  }
 });
 
 test("results screen shows the winner, ranking, solved code, and actions", async () => {
@@ -258,7 +333,7 @@ test("results screen shows the winner, ranking, solved code, and actions", async
     assert.match(text, /Round over/);
     assert.match(text, /You won!/);
     assert.match(text, /Cracked Bea’s code in 3 guesses/);
-    assert.match(text, /3 guesses · 1 wrong solves/);
+    assert.match(text, /3 guesses · 1 wrong solve/);
     assert.match(text, /Bea’s code/);
     assert.match(text, /Solved by Ada/);
     assert.equal(view.host.querySelector("h2")?.getAttribute("tabindex"), "-1");
@@ -341,7 +416,6 @@ test("long names stay on one line and a hidden code says it was not revealed", a
         wrongSolves: 0,
         targetId: "bea",
         targetName: english,
-        targetGrid: null,
       },
       {
         playerId: "bea",
@@ -350,7 +424,6 @@ test("long names stay on one line and a hidden code says it was not revealed", a
         wrongSolves: 2,
         targetId: "ada",
         targetName: hebrew,
-        targetGrid: null,
       },
     ],
   };

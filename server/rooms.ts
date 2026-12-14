@@ -12,6 +12,7 @@ import type {
   PlayerChoice,
   PublicRoomState,
   RoomNotice,
+  RoundResultEntry,
   RoundResults,
   TimeChoice,
 } from "../shared/types.js";
@@ -142,6 +143,8 @@ export interface Room {
    * Stays server-side until the round is over, then copied into `results`.
    */
   revealedTargets: Map<string, Grid>;
+  /** Players who left this round before their code was solved. Names only; grids stay server-side. */
+  unrevealedDepartures: { id: string; name: string }[];
   roundEndLogged: boolean;
 }
 
@@ -301,6 +304,7 @@ function resetRoundState(room: Room): void {
   room.assignments = createDerangement(room.players.map((p) => p.id));
   room.orphans = new Map();
   room.revealedTargets = new Map();
+  room.unrevealedDepartures = [];
   room.roundEndLogged = false;
   room.history = [];
   room.celebration = null;
@@ -327,6 +331,7 @@ function returnToLobby(room: Room): void {
   room.assignments = new Map();
   room.orphans = new Map();
   room.revealedTargets = new Map();
+  room.unrevealedDepartures = [];
   room.roundEndLogged = false;
   room.turnDeadline = null;
   room.turnClockKey = null;
@@ -513,6 +518,13 @@ function afterPlayerRemoved(room: Room, removedId: string, hadTurn: boolean): vo
   maybeReturnToLobbyAfterRestartVotes(room);
 }
 
+function noteUnrevealedDeparture(room: Room, player: Player): void {
+  if (room.phase !== "playing") return;
+  if (room.revealedTargets.has(player.id)) return;
+  if (room.unrevealedDepartures.some((item) => item.id === player.id)) return;
+  room.unrevealedDepartures.push({ id: player.id, name: player.name });
+}
+
 function correctSolves(room: Room): Extract<HistoryEntry, { kind: "solve" }>[] {
   const out: Extract<HistoryEntry, { kind: "solve" }>[] = [];
   const seen = new Set<string>();
@@ -524,17 +536,42 @@ function correctSolves(room: Room): Extract<HistoryEntry, { kind: "solve" }>[] {
   return out;
 }
 
+function resultEntry(
+  room: Room,
+  playerId: string,
+  solveOrder: number | null,
+  targetId: string | null,
+  targetName: string | null,
+  grid: Grid | null,
+): RoundResultEntry {
+  const entry: RoundResultEntry = {
+    playerId,
+    solveOrder,
+    guessCount: room.history.filter((item) => item.kind === "guess" && item.playerId === playerId).length,
+    wrongSolves: room.history.filter(
+      (item) => item.kind === "solve" && !item.correct && item.playerId === playerId,
+    ).length,
+    targetId,
+    targetName,
+  };
+  if (grid) entry.targetGrid = cloneGrid(grid);
+  return entry;
+}
+
 /**
  * Round is over when nobody is still trying (every seat has solved or voted
- * to restart) and somebody did solve. Abandoned rounds (everyone voted or
- * left with no correct solve) stay without a results payload.
+ * to restart) and somebody still seated did solve. Abandoned rounds stay
+ * without a payload. Winner and solve order count only players still in the
+ * room, so a leaver cannot win and the places start at 1.
+ * Returning to the lobby clears the fields this reads, so results are gone.
  */
 function roundResultsOrNull(room: Room): RoundResults | null {
   if (room.phase !== "playing" || !room.roundId) return null;
   if (room.players.length === 0) return null;
   if (room.players.some((player) => !player.hasSolved && !player.wantsRestart)) return null;
 
-  const solved = correctSolves(room);
+  const seated = new Set(room.players.map((player) => player.id));
+  const solved = correctSolves(room).filter((entry) => seated.has(entry.playerId));
   if (solved.length === 0) return null;
 
   const order = new Map(solved.map((entry, index) => [entry.playerId, index + 1]));
@@ -547,34 +584,41 @@ function roundResultsOrNull(room: Room): RoundResults | null {
       return a.index - b.index;
     });
 
+  const entries = ranked.map(({ player }) => {
+    const solve = solved.find((entry) => entry.playerId === player.id) ?? null;
+    const targetId = solve?.targetId ?? room.assignments.get(player.id) ?? null;
+    const targetName = solve
+      ? solve.targetName
+      : targetId
+        ? room.players.find((other) => other.id === targetId)?.name ??
+          room.orphans.get(targetId)?.name ??
+          room.unrevealedDepartures.find((item) => item.id === targetId)?.name ??
+          null
+        : null;
+    const revealed = solve && targetId ? room.revealedTargets.get(targetId) : undefined;
+    return resultEntry(room, player.id, order.get(player.id) ?? null, targetId, targetName, revealed ?? null);
+  });
+
+  const covered = new Set(
+    entries.filter((entry) => entry.solveOrder != null).map((entry) => entry.targetId),
+  );
+  for (const solve of correctSolves(room)) {
+    if (!solve.targetId || covered.has(solve.targetId)) continue;
+    const grid = room.revealedTargets.get(solve.targetId) ?? null;
+    if (!grid) continue;
+    entries.push(resultEntry(room, solve.playerId, null, solve.targetId, solve.targetName, grid));
+    covered.add(solve.targetId);
+  }
+
+  for (const left of room.unrevealedDepartures) {
+    if (seated.has(left.id) || covered.has(left.id)) continue;
+    entries.push(resultEntry(room, left.id, null, left.id, left.name, null));
+  }
+
   return {
     roundId: room.roundId,
     winnerId: solved[0].playerId,
-    entries: ranked.map(({ player }) => {
-      const solve = solved.find((entry) => entry.playerId === player.id) ?? null;
-      const targetId = solve?.targetId ?? room.assignments.get(player.id) ?? null;
-      const targetName = solve
-        ? solve.targetName
-        : targetId
-          ? room.players.find((other) => other.id === targetId)?.name ??
-            room.orphans.get(targetId)?.name ??
-            null
-          : null;
-      const revealed = solve && targetId ? room.revealedTargets.get(targetId) : undefined;
-      return {
-        playerId: player.id,
-        solveOrder: order.get(player.id) ?? null,
-        guessCount: room.history.filter(
-          (entry) => entry.kind === "guess" && entry.playerId === player.id,
-        ).length,
-        wrongSolves: room.history.filter(
-          (entry) => entry.kind === "solve" && !entry.correct && entry.playerId === player.id,
-        ).length,
-        targetId,
-        targetName,
-        targetGrid: revealed ? cloneGrid(revealed) : null,
-      };
-    }),
+    entries,
   };
 }
 
@@ -741,6 +785,7 @@ export function joinRoom(
       timeChoice: "any",
       recentNotices: [],
       revealedTargets: new Map(),
+      unrevealedDepartures: [],
       roundEndLogged: false,
     };
     rooms.set(roomCode, room);
@@ -935,6 +980,7 @@ export function findMatch(
     timeChoice: time,
     recentNotices: [],
     revealedTargets: new Map(),
+    unrevealedDepartures: [],
     roundEndLogged: false,
   };
   rooms.set(code, room);
@@ -1070,6 +1116,7 @@ export function startVsComputer(
     timeChoice: "any",
     recentNotices: [],
     revealedTargets: new Map(),
+    unrevealedDepartures: [],
     roundEndLogged: false,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
@@ -1364,6 +1411,7 @@ function noteDisconnect(
     const removedId = still.id;
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
+    noteUnrevealedDeparture(current, still);
     captureOrphanTarget(current, still);
     promoteManager(current);
     current.players = current.players.filter((p) => p.id !== removedId);
@@ -1429,6 +1477,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   const phaseBefore = room.phase;
   const leavingName = player.name;
+  noteUnrevealedDeparture(room, player);
   captureOrphanTarget(room, player);
   if (room.managerId === playerId) {
     player.connected = false;

@@ -86,17 +86,18 @@ export function leaveBannerText(name: string, returnedToRoom: boolean): string {
 /**
  * End-of-round payload. Present only after every seated player has solved or
  * voted to restart, and at least one correct solve is in history.
- * `targetGrid` is set only for a target solved while its owner was still seated.
+ * `targetGrid` is present only for a target solved while its owner was still seated.
+ * Omitted entirely when that code stays hidden.
  */
 export interface RoundResultEntry {
   playerId: string;
-  /** 1-based correct-solve order. Null when this player did not solve. */
+  /** 1-based correct-solve order among players still seated. Null when this player did not solve. */
   solveOrder: number | null;
   guessCount: number;
   wrongSolves: number;
   targetId: string | null;
   targetName: string | null;
-  targetGrid: Grid | null;
+  targetGrid?: Grid;
 }
 
 export interface RoundResults {

@@ -231,6 +231,27 @@ describe("accessibility markup", () => {
     opener.remove();
   });
 
+  test("hardware Back does not close the dialog the way Escape does", async () => {
+    let answer: string | null = null;
+    await render(createElement(LearnPrompt, {
+      onYes: () => {
+        answer = "yes";
+      },
+      onNo: () => {
+        answer = "no";
+      },
+    }));
+    document.dispatchEvent(new win.KeyboardEvent("keydown", {
+      key: "BrowserBack",
+      keyCode: 4,
+      bubbles: true,
+      cancelable: true,
+    }));
+    assert.equal(answer, null);
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    assert.equal(answer, "no");
+  });
+
   test("learn prompt traps Tab and Escape declines", async () => {
     let answer: string | null = null;
     await render(createElement(LearnPrompt, {

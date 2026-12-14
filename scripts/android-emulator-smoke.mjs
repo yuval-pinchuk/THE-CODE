@@ -15,6 +15,7 @@ import { spawn, execFile } from "node:child_process";
 import { mkdirSync, createWriteStream, writeFileSync, readFileSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { imeIsShown } from "./ime-visibility.mjs";
 
 const PKG = "com.yuvalpinchuk.ninelock";
 const APK = "android/app/build/outputs/apk/debug/app-debug.apk";
@@ -301,6 +302,35 @@ async function pressBack() {
   await delay(600);
 }
 
+/**
+ * API 35 gives Back to the IME while the VS name keyboard is still closing.
+ * That press never reaches Capacitor, so the leave-app dialog never opens.
+ * Wait until dumpsys says the keyboard is gone, twice, then a little longer
+ * so the hide animation cannot eat the next Back.
+ */
+async function waitForImeHidden() {
+  const deadline = Date.now() + 12000;
+  let last = "";
+  let hiddenStreak = 0;
+  while (Date.now() < deadline) {
+    const inputMethod = await adb(["shell", "dumpsys", "input_method"], { allowFail: true });
+    const windows = await adb(["shell", "dumpsys", "window", "windows"], { allowFail: true });
+    last = `${inputMethod}\n${windows}`;
+    if (imeIsShown(inputMethod, windows) === false) {
+      hiddenStreak += 1;
+      if (hiddenStreak >= 2) {
+        await delay(500);
+        note("IME hidden");
+        return;
+      }
+    } else {
+      hiddenStreak = 0;
+    }
+    await delay(300);
+  }
+  throw new Error(`Soft keyboard still up before in-game Back. dumpsys: ${last.slice(0, 500)}`);
+}
+
 function uiNodes(xml) {
   const nodes = [];
   for (const match of xml.matchAll(/<node\b([^>]*)\/?>/g)) {
@@ -539,6 +569,7 @@ async function run() {
   await waitForText("Gold = right spot", 40000);
   await shot("04-in-game");
   await assertNoCrash();
+  await waitForImeHidden();
 
   await pressBack();
   await waitForDialog("leave the app");

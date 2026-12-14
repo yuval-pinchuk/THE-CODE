@@ -35,10 +35,16 @@ function topDialog(): DialogLayer | undefined {
   return top;
 }
 
+/** Android hardware Back. Leave it for the Capacitor back handler. */
+function isHardwareBack(event: KeyboardEvent): boolean {
+  return event.key === "BrowserBack" || event.key === "GoBack" || event.keyCode === 4;
+}
+
 function onDialogKey(event: KeyboardEvent) {
   const layer = topDialog();
   const root = layer?.root;
   if (!layer || !root) return;
+  if (isHardwareBack(event)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopImmediatePropagation();

@@ -25,7 +25,14 @@ type ControlSize = {
   height: number;
 };
 
-function chromePath(): string {
+/** `run` when a browser exists, `skip` on a dev machine, `fail` when CI has none. */
+export function browserA11yMode(chrome: string | undefined, ci: string | undefined): "run" | "skip" | "fail" {
+  if (chrome) return "run";
+  if (ci) return "fail";
+  return "skip";
+}
+
+function findChrome(): string | undefined {
   const fromPath = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].flatMap((bin) => {
     try {
       const found = execFileSync("which", [bin], { encoding: "utf8" }).trim();
@@ -41,10 +48,12 @@ function chromePath(): string {
     "/usr/bin/google-chrome",
     "/usr/local/bin/google-chrome",
   ].filter((item): item is string => Boolean(item));
-  const found = candidates.find((item) => existsSync(item));
-  if (!found) throw new Error(`Chrome not found. Tried ${candidates.join(", ")}`);
-  return found;
+  return candidates.find((item) => existsSync(item));
 }
+
+const chrome = findChrome();
+const browserMode = browserA11yMode(chrome, process.env.CI);
+if (browserMode === "skip") console.log("SKIP: Chrome not found");
 
 function listen(server: Server): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -56,7 +65,19 @@ function listen(server: Server): Promise<number> {
   });
 }
 
-describe("tap targets, overflow, and axe", () => {
+describe("browser a11y availability", () => {
+  test("missing Chrome is skipped locally and a failure in CI", () => {
+    assert.equal(browserA11yMode("/usr/bin/google-chrome", undefined), "run");
+    assert.equal(browserA11yMode("/usr/bin/google-chrome", "true"), "run");
+    assert.equal(browserA11yMode(undefined, undefined), "skip");
+    assert.equal(browserA11yMode(undefined, "true"), "fail");
+    if (browserMode === "fail") {
+      assert.fail("Chrome not found in CI. The tap-target and axe checks must run.");
+    }
+  });
+});
+
+describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKIP: Chrome not found" : false }, () => {
   let browser: Browser;
   let port = 0;
   let server: Server;
@@ -108,8 +129,9 @@ describe("tap targets, overflow, and axe", () => {
       res.end(html);
     });
     port = await listen(server);
+    if (!chrome) throw new Error("Chrome not found in CI. The tap-target and axe checks must run.");
     browser = await puppeteer.launch({
-      executablePath: chromePath(),
+      executablePath: chrome,
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });

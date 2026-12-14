@@ -176,6 +176,27 @@ describe("accessibility markup", () => {
     assert.ok(crossed?.classList.contains("out"));
   });
 
+  test("a second tap on the selected cell closes the editor", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-toggle" }));
+    const cellLabel = "Cell A-X. Tap to edit notes.";
+    const cell = () =>
+      [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
+    assert.ok(cell());
+    await act(async () => {
+      cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(host.querySelectorAll(".deduction-editor-grid .deduction-digit").length, 9);
+    await act(async () => {
+      cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(host.querySelector(".deduction-editor"), null);
+    const closed = cell();
+    assert.ok(closed);
+    assert.equal(closed.getAttribute("aria-expanded"), "false");
+    assert.equal(closed.querySelectorAll(".deduction-mini-digit.out").length, 0);
+  });
+
   test("pinned editor cell exposes the guide target", async () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, {

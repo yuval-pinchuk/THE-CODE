@@ -627,6 +627,10 @@ export default function DeductionMatrix({
                   aria-controls={isActive ? "deduction-editor" : undefined}
                   aria-label={`Cell ${colLabel}-${rowLabel}. Tap to edit notes.`}
                   onClick={() => {
+                    if (!editorCell && editing?.r === r && editing?.c === c) {
+                      setEditing(null);
+                      return;
+                    }
                     focusCell(r, c);
                     setEditing({ r, c });
                   }}

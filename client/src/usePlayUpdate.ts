@@ -212,6 +212,10 @@ export function usePlayUpdate(surface: UpdateSurface): {
   }, [showRestart]);
 
   useEffect(() => {
+    if (surface !== "home") {
+      showRestart(false);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       if (readPlatform() !== "android") return;

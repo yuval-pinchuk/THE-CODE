@@ -522,7 +522,7 @@ export default function App() {
   const playUpdate = usePlayUpdate(updateSurface);
 
   const handleBackButton = useCallback(() => {
-    if (playUpdate.restartVisible) {
+    if (updateSurface === "home" && playUpdate.restartVisible) {
       playUpdate.dismissRestart();
       return true;
     }
@@ -550,7 +550,7 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, playUpdate.restartVisible, playUpdate.dismissRestart]);
+  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, updateSurface, playUpdate.restartVisible, playUpdate.dismissRestart]);
 
   useBackButton(handleBackButton);
 

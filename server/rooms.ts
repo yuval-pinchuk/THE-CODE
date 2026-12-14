@@ -135,7 +135,7 @@ export interface Room {
   /** Turn-time choice the room was matched on; "any" = undecided. */
   timeChoice: TimeChoice;
   /** Full leaves still worth showing to clients that resync. */
-  recentNotices: { id: string; text: string; at: number }[];
+  recentNotices: { id: string; text: string; at: number; subjectName: string }[];
 }
 
 const rooms = new Map<string, Room>();
@@ -172,16 +172,18 @@ function claimSocket(player: Player, socketId: string): string | null {
   return previous;
 }
 
-function pushNotice(room: Room, text: string): void {
+function pushNotice(room: Room, text: string, subjectName: string): void {
   const now = Date.now();
-  room.recentNotices.push({ id: randomUUID(), text, at: now });
+  room.recentNotices.push({ id: randomUUID(), text, at: now, subjectName });
   room.recentNotices = room.recentNotices.filter((notice) => now - notice.at <= NOTICE_TTL_MS).slice(-6);
 }
 
-function currentNotices(room: Room): RoomNotice[] {
+/** Other players still see the leave. The person named in it does not. */
+function currentNotices(room: Room, viewerName: string | null): RoomNotice[] {
   const now = Date.now();
   return room.recentNotices
     .filter((notice) => now - notice.at <= NOTICE_TTL_MS)
+    .filter((notice) => !viewerName || !namesMatch(notice.subjectName, viewerName))
     .map(({ id, text }) => ({ id, text }));
 }
 
@@ -556,7 +558,7 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       .map((orphan) => ({ id: orphan.id, name: orphan.name })),
     matchmade: room.matchmade,
     targetPlayers: room.targetPlayers,
-    notices: currentNotices(room),
+    notices: currentNotices(room, viewer?.name ?? null),
   };
 }
 
@@ -1267,7 +1269,7 @@ function noteDisconnect(
     pruneOrphans(current);
     const returnedToRoom =
       phaseBefore !== "lobby" && current.phase === "lobby" && current.players.length < MIN_PLAYERS;
-    pushNotice(current, leaveBannerText(removedName, returnedToRoom));
+    pushNotice(current, leaveBannerText(removedName, returnedToRoom), removedName);
     onRoomUpdate(current, broadcastStates(current));
   }, graceMs);
 
@@ -1334,7 +1336,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   pruneOrphans(room);
   const returnedToRoom =
     phaseBefore !== "lobby" && room.phase === "lobby" && room.players.length < MIN_PLAYERS;
-  pushNotice(room, leaveBannerText(leavingName, returnedToRoom));
+  pushNotice(room, leaveBannerText(leavingName, returnedToRoom), leavingName);
 
   return { ok: true, room, states: broadcastStates(room) };
 }

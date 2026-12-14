@@ -4,13 +4,20 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { createElement, useState } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Window } from "happy-dom";
 import { io, type Socket } from "socket.io-client";
 import LeaveBanner from "../client/src/components/LeaveBanner.tsx";
+import {
+  broadcastStates,
+  clearRoomsForTests,
+  getRoom,
+  joinRoom,
+  leaveRoom,
+} from "../server/rooms.ts";
 import { noticesForTransition } from "../shared/leaveNotice.ts";
 import { leaveBannerText, type Grid, type PublicRoomState, type RoomNotice } from "../shared/types.ts";
 
@@ -247,6 +254,54 @@ describe("leave banner rendering", () => {
     const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
     assert.match(app, /noticesForTransition/);
     assert.match(app, /<LeaveBanner notices=\{leaveNotices\}/);
+  });
+});
+
+describe("a returning player does not see their own leave banner", () => {
+  beforeEach(() => {
+    clearRoomsForTests();
+  });
+
+  test("rejoin within the notice window hides that player's own leave from them only", () => {
+    const dana = joinRoom("5620", "Dana", "sock-dana");
+    const eve = joinRoom("5620", "Eve", "sock-eve");
+    assert.equal(dana.ok && eve.ok, true);
+    if (!dana.ok || !eve.ok) return;
+
+    const left = leaveRoom("5620", dana.playerId);
+    assert.equal(left.ok, true);
+    if (!left.ok) return;
+    assert.equal(
+      left.states.get(eve.playerId)?.notices?.some((notice) => notice.text === short("Dana")),
+      true,
+    );
+
+    const again = joinRoom("5620", "Dana", "sock-dana-2");
+    assert.equal(again.ok, true);
+    if (!again.ok) return;
+    assert.equal(
+      again.state.notices?.some((notice) => notice.text === short("Dana")),
+      false,
+    );
+
+    const room = getRoom("5620");
+    assert.ok(room);
+    const views = broadcastStates(room);
+    assert.equal(
+      views.get(eve.playerId)?.notices?.some((notice) => notice.text === short("Dana")),
+      true,
+    );
+    assert.equal(
+      views.get(again.playerId)?.notices?.some((notice) => notice.text === short("Dana")),
+      false,
+    );
+
+    const eveLeft = leaveRoom("5620", eve.playerId);
+    assert.equal(eveLeft.ok, true);
+    if (!eveLeft.ok) return;
+    const danaView = eveLeft.states.get(again.playerId);
+    assert.equal(danaView?.notices?.some((notice) => notice.text === short("Eve")), true);
+    assert.equal(danaView?.notices?.some((notice) => notice.text === short("Dana")), false);
   });
 });
 

@@ -62,6 +62,14 @@ export const GUIDE_STEPS = [
   "done",
 ] as const;
 
+/** Step 6 coach body. The player chooses the mark; the guide does not name a medal. */
+export const GUIDE_HISTORY_BODY =
+  "Every guess and its coins live here. Tap a guess to mark or cross out what you decide from your other guesses.";
+
+/** Step 5 explanation appended whenever the guess earned silver. */
+export const SILVER_MEDAL_COPY =
+  "A silver medal means that digit is in the code but not in this position, so cross it out of that cell.";
+
 export type GuideStep = (typeof GUIDE_STEPS)[number];
 export type GuidePlayTab = "notes" | "history" | "code";
 export type ElimMark = { row: number; col: number; digit: number };
@@ -291,17 +299,23 @@ function elimCopy(
     return { title: "Miss", body: `${head} — miss. Wipe them from ${line}.${tapBit}` };
   }
   if (gold === 0 && silver === 1) {
-    return { title: "One silver", body: `${head} — 0 gold, 1 silver. Wrong cells.${tapBit}` };
+    return {
+      title: "One silver",
+      body: `${head} — 0 gold, 1 silver. ${SILVER_MEDAL_COPY}${tapBit}`,
+    };
   }
   if (gold === 0) {
     return {
       title: `${silver} silver`,
-      body: `${head} — 0 gold, ${silver} silver. Wrong cells.${tapBit}`,
+      body: `${head} — 0 gold, ${silver} silver. ${SILVER_MEDAL_COPY}${tapBit}`,
     };
   }
   return {
     title: gold === 1 && silver === 0 ? "One gold" : "Coins",
-    body: `${head} — ${gold} gold, ${silver} silver. Gold stays.${tapBit}`,
+    body:
+      silver > 0
+        ? `${head} — ${gold} gold, ${silver} silver. Gold stays. ${SILVER_MEDAL_COPY}${tapBit}`
+        : `${head} — ${gold} gold, ${silver} silver. Gold stays.${tapBit}`,
   };
 }
 
@@ -370,3 +384,121 @@ export const GUIDE_YOUR_CODE: Grid = [
   [4, 5, 6],
   [7, 8, 9],
 ];
+
+export function previousGuideStep(step: GuideStep): GuideStep | null {
+  const i = GUIDE_STEPS.indexOf(step);
+  if (i <= 0) return null;
+  return GUIDE_STEPS[i - 1];
+}
+
+export function nextGuideStep(step: GuideStep): GuideStep | null {
+  const i = GUIDE_STEPS.indexOf(step);
+  if (i < 0 || i >= GUIDE_STEPS.length - 1) return null;
+  return GUIDE_STEPS[i + 1];
+}
+
+/** Step 1 has no previous step, so Back is hidden. */
+export function guideShowsBack(step: GuideStep): boolean {
+  return previousGuideStep(step) !== null;
+}
+
+/** These steps normally wait for a highlighted control instead of Next. */
+export function guideStepWaitsForAction(step: GuideStep, hasElimTap: boolean): boolean {
+  return (
+    step === "setup-random" ||
+    step === "setup-lock" ||
+    step === "guess" ||
+    (step === "elim" && hasElimTap)
+  );
+}
+
+/** Setup coach steps whose controls are not on screen once the code is locked. */
+export function guideSetupScreenGone(step: GuideStep, phaseIsSetup: boolean): boolean {
+  return (
+    !phaseIsSetup &&
+    (step === "setup-intro" || step === "setup-random" || step === "setup-lock")
+  );
+}
+
+/**
+ * True when Next should leave the guide.
+ * A missing setup control after the code is locked must not do that:
+ * Next moves to the next coach step instead.
+ */
+export function guideForwardFinishes(opts: {
+  step: GuideStep;
+  targetMissing: boolean;
+  holdAuto: boolean;
+  phaseIsSetup: boolean;
+}): boolean {
+  if (
+    opts.targetMissing &&
+    !opts.holdAuto &&
+    opts.phaseIsSetup &&
+    (opts.step === "setup-random" || opts.step === "setup-lock" || opts.step === "guess")
+  ) {
+    return true;
+  }
+  return nextGuideStep(opts.step) === null;
+}
+
+export function guideShowsNext(opts: {
+  step: GuideStep;
+  hasElimTap: boolean;
+  targetMissing: boolean;
+  /** Arrived via Back. Next stays available so the player can move on. */
+  holdAuto: boolean;
+  /** Highlighted elim digit was already crossed when this visit started. */
+  elimAlreadyCrossed: boolean;
+  /** Setup controls are gone because the code is already locked. */
+  setupScreenGone?: boolean;
+}): boolean {
+  if (opts.setupScreenGone) return true;
+  if (!guideStepWaitsForAction(opts.step, opts.hasElimTap)) return true;
+  return opts.targetMissing || opts.holdAuto || (opts.step === "elim" && opts.elimAlreadyCrossed);
+}
+
+/**
+ * setup-random advances when Lock becomes ready during this visit.
+ * Back landing here with Lock already ready must not bounce forward
+ * until the grid goes incomplete and is filled again.
+ */
+export function shouldAutoAdvanceSetupRandom(opts: {
+  step: GuideStep;
+  lockReady: boolean;
+  holdAuto: boolean;
+  seenUnready: boolean;
+}): boolean {
+  if (opts.step !== "setup-random" || !opts.lockReady) return false;
+  if (opts.holdAuto && !opts.seenUnready) return false;
+  return true;
+}
+
+/**
+ * An incomplete setup grid bounces from the lock step back to filling.
+ * After the code is locked, or after Back, stay on this coach step.
+ */
+export function shouldBounceSetupLock(opts: {
+  step: GuideStep;
+  phaseIsSetup: boolean;
+  lockReady: boolean;
+  holdAuto: boolean;
+}): boolean {
+  if (opts.step !== "setup-lock") return false;
+  if (!opts.phaseIsSetup || opts.holdAuto) return false;
+  return !opts.lockReady;
+}
+
+/**
+ * Elim advances when the highlighted digit becomes crossed on this visit.
+ * A digit that was already crossed on arrival must not immediately advance.
+ */
+export function shouldAutoAdvanceElim(opts: {
+  step: GuideStep;
+  alreadyCrossedOnArrival: boolean;
+  crossedNow: boolean;
+}): boolean {
+  if (opts.step !== "elim") return false;
+  if (opts.alreadyCrossedOnArrival) return false;
+  return opts.crossedNow;
+}

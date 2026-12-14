@@ -181,6 +181,14 @@ test("a blank create allocates a code and a full room reports that it is full", 
   assert.equal(first.ok, true);
   if (!first.ok) return;
   assert.match(first.room.code, /^[1-9]\d{3}$/);
+  const roomsSource = readFileSync(path.join(repoRoot, "server/rooms.ts"), "utf8");
+  const allocate = roomsSource.slice(
+    roomsSource.indexOf("function allocateRoomCode"),
+    roomsSource.indexOf("function validateName"),
+  );
+  assert.match(allocate, /randomInt\(1000, 10000\)/);
+  assert.match(allocate, /for \(let n = 1000;/);
+  assert.doesNotMatch(roomsSource, /randomInt\(\s*0\s*,\s*10000\s*\)/);
   const second = joinRoom("   ", "Bea", "sock-1", undefined, undefined, "create");
   assert.equal(second.ok, true);
   if (second.ok) assert.notEqual(second.room.code, first.room.code);
@@ -210,7 +218,7 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
   assert.doesNotMatch(launch, /INTRO_STALL_MS|OPENING_BRAND_MS|INTRO_PLACEHOLDER_MS/);
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
-  assert.match(intro, />\s*Skip\s*</);
+  assert.match(intro, /copy\.skip/);
   assert.doesNotMatch(intro, /INTRO_PLACEHOLDER_MS \+ 4000/);
 
   const native = readFileSync(
@@ -418,6 +426,7 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal(code.hasAttribute("required"), false);
     assert.equal(code.hasAttribute("pattern"), false);
     assert.equal(host.querySelector("#name")?.hasAttribute("required"), false);
+    assert.equal(host.querySelector("#code-hint")?.textContent?.trim(), "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.");
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Create room"), true);
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Join with code"), true);
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Create / join room"), false);
@@ -477,9 +486,10 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.ok(confirmAt >= 0);
   assert.ok(confirmAt < back.indexOf("leave the app"));
   assert.ok(confirmAt < back.indexOf("handleLeave"));
-  assert.match(app, /askConfirm\(`Remove /);
-  assert.match(app, /askConfirm\("Restart this game\?/);
-  assert.match(app, /askConfirm\("Leave this game\?"\)/);
+  assert.match(app, /askConfirm\(`Remove [^`]+`, copy\.remove\)/);
+  assert.match(app, /askConfirm\("Restart this game\?[^"]*", copy\.restart\)/);
+  assert.match(app, /askConfirm\("Leave this game\?", copy\.leave\)/);
+  assert.match(app, /leave the app\?", copy\.leave\)/);
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
   assert.match(skip, /shouldSkipSplash/);
   assert.match(skip, /readRoomFromUrl\(\)/);
@@ -494,11 +504,24 @@ test("client source has no window confirm or alert, and Android Back closes the 
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
   const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf("Leave room"));
-  assert.match(restart, /Everyone needs to agree/);
+  assert.match(restart, /copy\.restartNote/);
+  const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
+  assert.match(strings, /Everyone needs to agree\./);
+  assert.match(strings, /Leave the code empty to create a new room/);
+  const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
+  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf("Leave room"));
+  assert.match(celebrationRestart, /btn-ghost/);
+  assert.doesNotMatch(celebrationRestart, /btn-coral/);
+  assert.match(celebration, /Continue/);
   assert.match(restart, /btn-ghost restart-btn/);
   assert.doesNotMatch(restart, /btn-coral/);
 
   const smoke = readFileSync(path.join(repoRoot, "scripts/android-emulator-smoke.mjs"), "utf8");
   assert.match(smoke, /clickButton\("Create room"\)/);
   assert.doesNotMatch(smoke, /Create \/ join room/);
+  assert.match(smoke, /data-testid="confirm-yes"/);
+  assert.doesNotMatch(smoke, /tapLabeled\([^)]*"Confirm"\)/);
+  const dialog = readFileSync(path.join(repoRoot, "client/src/components/ConfirmDialog.tsx"), "utf8");
+  assert.match(dialog, /data-testid="confirm-yes"/);
+  assert.doesNotMatch(dialog, />\s*Confirm\s*</);
 });

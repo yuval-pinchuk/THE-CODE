@@ -110,7 +110,8 @@ export default function SolveCelebration({
           ) : null}
           <button
             type="button"
-            className="btn btn-coral"
+            className="btn btn-ghost"
+            style={{ width: "100%" }}
             disabled={busy}
             onClick={onRestart}
           >

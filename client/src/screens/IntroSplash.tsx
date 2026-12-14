@@ -1,5 +1,6 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
+import { copy } from "../copy";
 import { INTRO_VIDEO_PATH, SPLASH_MAX_MS } from "../howToPlay";
 
 type Props = {
@@ -53,7 +54,7 @@ export default function IntroSplash({ onDone }: Props) {
           finish();
         }}
       >
-        Skip
+        {copy.skip}
       </button>
     </div>
   );

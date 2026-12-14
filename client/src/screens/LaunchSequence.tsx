@@ -1,5 +1,6 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
+import { copy } from "../copy";
 import { INTRO_PLAYBACK_RATE, INTRO_VIDEO_PATH, SPLASH_MAX_MS } from "../howToPlay";
 import { releaseNativeSplash } from "../nativeSplash";
 
@@ -82,7 +83,7 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
           endLaunch();
         }}
       >
-        Skip
+        {copy.skip}
       </button>
     </div>
   );

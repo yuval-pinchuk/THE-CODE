@@ -32,6 +32,7 @@ import {
   shouldSkipSplash,
 } from "./howToPlay";
 import { releaseNativeSplash } from "./nativeSplash";
+import { copy, type ConfirmLabel } from "./copy";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
@@ -124,6 +125,7 @@ export default function App() {
   const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
   const [confirmRequest, setConfirmRequest] = useState<{
     message: string;
+    confirmLabel: ConfirmLabel;
     resolve: (ok: boolean) => void;
   } | null>(null);
   const confirmRef = useRef<typeof confirmRequest>(null);
@@ -467,10 +469,10 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
-  function askConfirm(message: string): Promise<boolean> {
+  function askConfirm(message: string, confirmLabel: ConfirmLabel): Promise<boolean> {
     return new Promise((resolve) => {
       if (confirmRef.current) confirmRef.current.resolve(false);
-      const request = { message, resolve };
+      const request = { message, confirmLabel, resolve };
       confirmRef.current = request;
       setConfirmRequest(request);
     });
@@ -485,7 +487,7 @@ export default function App() {
   }
 
   async function handleKick(targetId: string, targetName: string) {
-    if (!(await askConfirm(`Remove ${targetName} from the room?`))) return;
+    if (!(await askConfirm(`Remove ${targetName} from the room?`, copy.remove))) return;
     setError(null);
     const res = await kickPlayer(targetId);
     if (!res.ok) setError(res.error);
@@ -574,7 +576,7 @@ export default function App() {
   }
 
   async function handleRestart() {
-    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves."))) {
+    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves.", copy.restart))) {
       return;
     }
     setBusy(true);
@@ -585,7 +587,7 @@ export default function App() {
   }
 
   async function handleLeave() {
-    if (!(await askConfirm("Leave this game?"))) {
+    if (!(await askConfirm("Leave this game?", copy.leave))) {
       return;
     }
     leavingRef.current = true;
@@ -728,7 +730,7 @@ export default function App() {
     }
 
     if (state && phase === "playing" && !me?.wantsRestart) {
-      void askConfirm("You're in an active game. Are you sure you want to leave the app?").then((ok) => {
+      void askConfirm("You're in an active game. Are you sure you want to leave the app?", copy.leave).then((ok) => {
         if (ok) void NativeApp.exitApp();
       });
       return true;
@@ -753,6 +755,7 @@ export default function App() {
       {confirmRequest ? (
         <ConfirmDialog
           message={confirmRequest.message}
+          confirmLabel={confirmRequest.confirmLabel}
           onCancel={() => settleConfirm(false)}
           onConfirm={() => settleConfirm(true)}
         />

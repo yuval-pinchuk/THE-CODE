@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
+import { copy } from "../copy";
 import { entryErrorField, validateHomeEntry } from "../homeEntry";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
@@ -220,7 +221,7 @@ export default function Lobby({
                 Room code
               </label>
               <p id="code-hint" className="field-hint">
-                Leave blank to create a room, or enter a 4-digit code to join.
+                {copy.codeHint}
               </p>
               <input
                 id="code"
@@ -249,7 +250,7 @@ export default function Lobby({
               disabled={busy}
               aria-describedby={shownCode ? "code-error" : undefined}
             >
-              Join room
+              {copy.joinRoom}
             </button>
           ) : (
             <div className="home-entry-actions">
@@ -259,7 +260,7 @@ export default function Lobby({
                 disabled={busy}
                 onClick={() => submit("create")}
               >
-                Create room
+                {copy.createRoom}
               </button>
               <button
                 className="btn btn-primary"
@@ -267,7 +268,7 @@ export default function Lobby({
                 disabled={busy}
                 onClick={() => submit("join")}
               >
-                Join with code
+                {copy.joinWithCode}
               </button>
             </div>
           )}

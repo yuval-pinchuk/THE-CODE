@@ -27,6 +27,7 @@ import {
   type CoinMarksMap,
 } from "../notesStorage";
 import { updateLockedBoard } from "../socket";
+import { copy } from "../copy";
 
 type Props = {
   state: PublicRoomState;
@@ -511,14 +512,14 @@ export default function Game({
 
       {tour ? null : (
         <div className="restart-actions">
-          <p className="restart-note">Everyone needs to agree.</p>
+          <p className="restart-note">{copy.restartNote}</p>
           <button
             type="button"
             className="btn btn-ghost restart-btn"
             disabled={busy || me?.wantsRestart}
             onClick={onRestart}
           >
-            Restart
+            {copy.restart}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
             Leave room

@@ -4,6 +4,7 @@ scripts/.storage-guard-entry.mjs
 scripts/.guide-back-entry.mjs
 scripts/.vs-computer-storage-entry.mjs
 scripts/.round-results-ui.mjs
+scripts/.entry-exit-lobby.mjs
 .DS_Store
 *.log
 .env

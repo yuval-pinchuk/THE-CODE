@@ -155,12 +155,20 @@ export interface PublicRoomState {
   resultsWait?: { name: string; deadline: number } | null;
 }
 
+/** Home screen. Omitted by older clients, which still create a room for an unused code. */
+export type RoomEntryIntent = "create" | "join";
+
 export interface JoinPayload {
   roomCode: string;
   name: string;
   sessionToken?: string;
   /** Deprecated public identifier; never accepted as proof of ownership. */
   playerId?: string;
+  /**
+   * `create` claims a code or allocates one when the code is blank.
+   * `join` refuses a code that has no room. Rejoins send a session token and ignore this.
+   */
+  intent?: RoomEntryIntent;
 }
 
 export interface GuessLinePayload {

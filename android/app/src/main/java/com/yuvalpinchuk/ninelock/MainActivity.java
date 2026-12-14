@@ -51,7 +51,10 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat bars = new WindowInsetsControllerCompat(window, window.getDecorView());
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(false);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> holdSplash = false, 8000);
+        // Safety cap only. The web layer calls videoPainted as soon as it can
+        // show home or the short splash. Do not hold the black splash for the
+        // old multi-second intro.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> holdSplash = false, 1500);
     }
 
     @Override

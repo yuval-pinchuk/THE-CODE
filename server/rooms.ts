@@ -11,6 +11,7 @@ import type {
   Phase,
   PlayerChoice,
   PublicRoomState,
+  RoomEntryIntent,
   RoomNotice,
   RoundResultEntry,
   RoundResults,
@@ -223,6 +224,27 @@ function normalizeRoomCode(code: unknown): string | null {
   const trimmed = code.trim();
   if (!/^\d{4}$/.test(trimmed)) return null;
   return trimmed;
+}
+
+function blankRoomCode(code: unknown): boolean {
+  return code == null || (typeof code === "string" && code.trim() === "");
+}
+
+/**
+ * An unused code in 1000–9999, same range as matchmaking.
+ * 0000–0999 stay out: 0000 is the local guide room.
+ * Null only when every code in that range is taken.
+ */
+function allocateRoomCode(): string | null {
+  for (let i = 0; i < 32; i++) {
+    const code = String(randomInt(1000, 10000));
+    if (!rooms.has(code)) return code;
+  }
+  for (let n = 1000; n < 10000; n++) {
+    const code = String(n);
+    if (!rooms.has(code)) return code;
+  }
+  return null;
 }
 
 function validateName(name: unknown): string | null {
@@ -863,6 +885,7 @@ export function joinRoom(
   socketId: string,
   sessionToken?: unknown,
   legacyPlayerId?: unknown,
+  intent?: RoomEntryIntent,
 ): JoinResult {
   if (isRetiredSocket(socketId)) {
     return {
@@ -871,7 +894,11 @@ export function joinRoom(
       errorCode: "SESSION_REPLACED",
     };
   }
-  const roomCode = normalizeRoomCode(roomCodeRaw);
+  let roomCode = normalizeRoomCode(roomCodeRaw);
+  if (!roomCode && intent === "create" && blankRoomCode(roomCodeRaw)) {
+    roomCode = allocateRoomCode();
+    if (!roomCode) return { ok: false, error: "Could not create a room. Try again." };
+  }
   if (!roomCode) {
     return { ok: false, error: "Room code must be exactly 4 digits." };
   }
@@ -908,6 +935,15 @@ export function joinRoom(
     return { ok: false, error: "Already in this room. Rejoin with your session token." };
   }
   if (room?.vsComputer) return { ok: false, error: "This room is private." };
+
+  // Home "Join" must not mint a room. Home "Create" must not silently take a seat.
+  // Callers that omit intent keep the older create-or-join behavior.
+  if (intent === "join" && !room) {
+    return { ok: false, error: "Room not found." };
+  }
+  if (intent === "create" && room) {
+    return { ok: false, error: "That room already exists." };
+  }
 
   if (!room) {
     const playerId = randomUUID();

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { INTRO_PLACEHOLDER_MS, INTRO_VIDEO_PATH } from "../howToPlay";
+// Default React import: the node test loader compiles this file with the classic JSX runtime.
+import React, { useEffect, useRef, useState } from "react";
+import { copy } from "../copy";
+import { INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
 
 type Props = {
   onDone: () => void;
 };
 
 /**
- * Startup slot for the Botimon intro. Plays `/intro/botimon-intro.mp4` when
- * that file exists and decodes; otherwise a ~4s branded placeholder.
- * Tap anywhere to skip. Missing assets never block launch.
+ * Older startup slot for the Botimon intro. The live path is LaunchSequence.
+ * Same SPLASH_MAX_MS ceiling from navigation start, with a visible Skip,
+ * so it cannot hold launch after the app is ready.
  */
 export default function IntroSplash({ onDone }: Props) {
   const [videoOk, setVideoOk] = useState(false);
@@ -21,12 +23,17 @@ export default function IntroSplash({ onDone }: Props) {
   }
 
   useEffect(() => {
-    const t = window.setTimeout(finish, videoOk ? INTRO_PLACEHOLDER_MS + 4000 : INTRO_PLACEHOLDER_MS);
+    const hold = splashHoldAfterReady(launchElapsedMs());
+    if (hold <= 0) {
+      finish();
+      return;
+    }
+    const t = window.setTimeout(finish, hold);
     return () => window.clearTimeout(t);
-  }, [videoOk]);
+  }, []);
 
   return (
-    <button type="button" className="intro-splash" onClick={finish} aria-label="Skip intro">
+    <div className="launch-root intro-splash" onClick={finish} role="presentation">
       <video
         className={`intro-video ${videoOk ? "on" : ""}`}
         src={INTRO_VIDEO_PATH}
@@ -39,13 +46,22 @@ export default function IntroSplash({ onDone }: Props) {
       />
       {videoOk ? null : (
         <div className="intro-placeholder">
-          <p className="intro-kicker">Botimon</p>
+          <p className="intro-kicker">BOTIMON</p>
           <h1 className="brand intro-brand">
             Nine <span>Lock</span>
           </h1>
-          <p className="intro-skip">Tap to skip</p>
         </div>
       )}
-    </button>
+      <button
+        type="button"
+        className="launch-skip"
+        onClick={(event) => {
+          event.stopPropagation();
+          finish();
+        }}
+      >
+        {copy.skip}
+      </button>
+    </div>
   );
 }

@@ -24,11 +24,15 @@ import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
   HOW_TO_PROMPT_DELAY_MS,
-  INTRO_SESSION_KEY,
+  hasSeenIntro,
   markHowToFinished,
+  markIntroSeen,
   readGuideHash,
   shouldOfferHowTo,
+  shouldSkipSplash,
 } from "./howToPlay";
+import { releaseNativeSplash } from "./nativeSplash";
+import { copy, type ConfirmLabel } from "./copy";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
@@ -80,13 +84,18 @@ function hasSavedSession(): boolean {
 }
 
 function shouldSkipLaunch(): boolean {
-  if (hasSavedSession()) return true;
-  if (readGuideHash(window.location.hash)) return true;
+  let session: Storage | null = null;
   try {
-    return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+    session = window.sessionStorage;
   } catch {
     return true;
   }
+  return shouldSkipSplash({
+    roomCode: readRoomFromUrl(),
+    savedSession: hasSavedSession(),
+    guide: Boolean(readGuideHash(window.location.hash)),
+    seenIntro: hasSeenIntro(safeLocalStorage, session),
+  });
 }
 
 export default function App() {
@@ -118,6 +127,7 @@ export default function App() {
   const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
   const [confirmRequest, setConfirmRequest] = useState<{
     message: string;
+    confirmLabel: ConfirmLabel;
     resolve: (ok: boolean) => void;
   } | null>(null);
   const confirmRef = useRef<typeof confirmRequest>(null);
@@ -411,13 +421,18 @@ export default function App() {
     setLinkRoomCode(null);
   }
 
-  async function handleJoin(name: string, roomCode: string) {
+  async function handleJoin(
+    name: string,
+    roomCode: string,
+    intent: "create" | "join" = "join",
+  ) {
     replacedRef.current = false;
     setBusy(true);
     setError(null);
     const res = await joinRoom({
       name,
       roomCode,
+      intent,
       sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
         ? localStorage.getItem(SESSION_KEY) ?? undefined
         : undefined,
@@ -460,10 +475,10 @@ export default function App() {
     if (!res.ok) setError(res.error);
   }
 
-  function askConfirm(message: string): Promise<boolean> {
+  function askConfirm(message: string, confirmLabel: ConfirmLabel): Promise<boolean> {
     return new Promise((resolve) => {
       if (confirmRef.current) confirmRef.current.resolve(false);
-      const request = { message, resolve };
+      const request = { message, confirmLabel, resolve };
       confirmRef.current = request;
       setConfirmRequest(request);
     });
@@ -478,7 +493,7 @@ export default function App() {
   }
 
   async function handleKick(targetId: string, targetName: string) {
-    if (!(await askConfirm(`Remove ${targetName} from the room?`))) return;
+    if (!(await askConfirm(`Remove ${targetName} from the room?`, copy.remove))) return;
     setError(null);
     const res = await kickPlayer(targetId);
     if (!res.ok) setError(res.error);
@@ -591,7 +606,7 @@ export default function App() {
   }
 
   async function handleRestart() {
-    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves."))) {
+    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves.", copy.restart))) {
       return;
     }
     setBusy(true);
@@ -602,7 +617,7 @@ export default function App() {
   }
 
   async function handleLeave() {
-    if (!(await askConfirm("Leave this game?"))) {
+    if (!(await askConfirm("Leave this game?", copy.leave))) {
       return;
     }
     leavingRef.current = true;
@@ -641,19 +656,41 @@ export default function App() {
     if (theme) theme.setAttribute("content", "#0b3d4a");
   }
 
+  function removeBootSplash() {
+    document.getElementById("boot-splash")?.remove();
+  }
+
   function finishLaunch() {
+    let session: Storage | null = null;
     try {
-      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      session = window.sessionStorage;
     } catch {
-      /* private mode */
+      session = null;
     }
+    markIntroSeen(localStorage, session);
+    removeBootSplash();
     markAppReady();
     setLaunchDone(true);
   }
 
   useEffect(() => {
-    if (launchDone) markAppReady();
+    releaseNativeSplash();
+  }, []);
+
+  useEffect(() => {
+    if (!launchDone) return;
+    removeBootSplash();
+    markAppReady();
   }, [launchDone]);
+
+  // A room link can arrive after the splash has started (native app link).
+  // Dismiss the overlay without counting it as the once-per-install showing.
+  useEffect(() => {
+    if (!linkRoomCode || launchDone) return;
+    markAppReady();
+    setHomeUnder(true);
+    setLaunchDone(true);
+  }, [linkRoomCode, launchDone]);
 
   useEffect(() => {
     if (!launchDone || guide || state || reconnecting) {
@@ -743,7 +780,7 @@ export default function App() {
     }
 
     if (state && phase === "playing" && !me?.wantsRestart) {
-      void askConfirm("You're in an active game. Are you sure you want to leave the app?").then((ok) => {
+      void askConfirm("You're in an active game. Are you sure you want to leave the app?", copy.leave).then((ok) => {
         if (ok) void NativeApp.exitApp();
       });
       return true;
@@ -768,6 +805,7 @@ export default function App() {
       {confirmRequest ? (
         <ConfirmDialog
           message={confirmRequest.message}
+          confirmLabel={confirmRequest.confirmLabel}
           onCancel={() => settleConfirm(false)}
           onConfirm={() => settleConfirm(true)}
         />

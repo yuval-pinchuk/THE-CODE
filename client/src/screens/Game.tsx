@@ -28,6 +28,7 @@ import {
 } from "../notesStorage";
 import { reconnectWaitLabel } from "../roundResultsCopy";
 import { updateLockedBoard } from "../socket";
+import { copy } from "../copy";
 
 type Props = {
   state: PublicRoomState;
@@ -539,19 +540,20 @@ export default function Game({
       ) : null}
 
       {tour || boardFromResults ? null : (
-        <>
-      <button
-        type="button"
-        className="btn btn-coral"
-        disabled={busy || me?.wantsRestart}
-        onClick={onRestart}
-      >
-        Restart
-      </button>
-      <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
-        Leave room
-      </button>
-        </>
+        <div className="restart-actions">
+          <p className="restart-note">{copy.restartNote}</p>
+          <button
+            type="button"
+            className="btn btn-ghost restart-btn"
+            disabled={busy || me?.wantsRestart}
+            onClick={onRestart}
+          >
+            {copy.restart}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
+            Leave room
+          </button>
+        </div>
       )}
 
       {solveOpen ? (

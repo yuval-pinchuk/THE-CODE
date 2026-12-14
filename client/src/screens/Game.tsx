@@ -29,6 +29,7 @@ import {
 import { reconnectWaitLabel } from "../roundResultsCopy";
 import { updateLockedBoard } from "../socket";
 import { copy } from "../copy";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   state: PublicRoomState;
@@ -48,6 +49,8 @@ type Props = {
   onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
+  /** Pins the deduction editor on this cell during how-to-play. */
+  tourEditorCell?: { row: number; col: number } | null;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -91,6 +94,7 @@ export default function Game({
   onLeave,
   onTourEvent,
   onCrossedChange,
+  tourEditorCell = null,
   boardFromResults = false,
   onBackToResults,
 }: Props) {
@@ -150,6 +154,12 @@ export default function Game({
     !me?.wantsRestart &&
     !showCelebration;
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
+  const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
+  const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
+  const guessDialogRef = useDialogA11y(Boolean(guessPopup) && !showCelebration, () => {
+    dismissGuessPopup();
+    onTourEvent?.("guess-result-dismissed");
+  }, guessPopup?.id ?? null);
 
   const solvedLines = useMemo<SolvedLine[]>(
     () =>
@@ -329,17 +339,27 @@ export default function Game({
         <div style={{ height: "0.65rem" }} />
         {state.resultsWait ? (
           <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
-        ) : state.paused ? (
-          <div className="banner warn">{state.message}</div>
-        ) : hasSolved ? (
-          <div className="banner win">
-            {state.message ?? "You solved your target — waiting for others…"}
-          </div>
-        ) : myTurn ? (
-          <div className="banner">Your turn — guess a line or try to solve</div>
         ) : (
-          <div className="banner warn">
-            Waiting for {turnPlayer?.name ?? "next player"}…
+          <div
+            className={
+              state.paused
+                ? "banner warn"
+                : hasSolved
+                  ? "banner win"
+                  : myTurn
+                    ? "banner"
+                    : "banner warn"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {state.paused
+              ? state.message
+              : hasSolved
+                ? (state.message ?? "You solved your target — waiting for others…")
+                : myTurn
+                  ? "Your turn — guess a line or try to solve"
+                  : `Waiting for ${turnPlayer?.name ?? "next player"}…`}
           </div>
         )}
         {error ? (
@@ -503,6 +523,7 @@ export default function Game({
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
+              editorCell={tourEditorCell}
             />
             </div>
           </>
@@ -557,7 +578,13 @@ export default function Game({
       )}
 
       {solveOpen ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          ref={solveDialogRef}
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="solve-dialog-title"
+        >
           <div className="modal solve-modal">
             <button
               type="button"
@@ -567,7 +594,10 @@ export default function Game({
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingRight: "2.5rem" }}>
+            <h2
+              id="solve-dialog-title"
+              style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingRight: "2.5rem" }}
+            >
               Solve {state.yourTargetName ?? "target"}’s code
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700 }}>
@@ -605,6 +635,7 @@ export default function Game({
 
       {wrongSolveFlash ? (
         <div
+          ref={wrongSolveRef}
           className="modal-backdrop wrong-solve-backdrop"
           role="status"
           aria-live="assertive"
@@ -647,10 +678,11 @@ export default function Game({
       {guessPopup && !showCelebration ? (
         <div
           key={guessPopup.id}
+          ref={guessDialogRef}
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Guess result"
+          aria-labelledby="guess-result-title"
           onClick={() => {
             dismissGuessPopup();
             onTourEvent?.("guess-result-dismissed");
@@ -663,7 +695,7 @@ export default function Game({
             <p className="guess-result-kicker">
               {guessPopup.playerId === playerId ? "Your guess" : `${guessPopup.playerName} guessed`}
             </p>
-            <h2 className="guess-result-title">
+            <h2 id="guess-result-title" className="guess-result-title">
               Line {guessPopup.label}
             </h2>
             <div className="guess-result-digits" aria-label={`Guess ${guessPopup.values.join(" ")}`}>

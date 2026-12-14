@@ -8,7 +8,8 @@
   --silver: #c5d0d8;
   --cream: #fff8ef;
   --ink: #12323c;
-  --muted: #5a7a84;
+  /* At least 4.7:1 on the lightest pixel behind the tagline and inactive tabs. */
+  --muted: #3a5862;
   --panel: rgba(255, 248, 239, 0.92);
   --shadow: 0 12px 32px rgba(11, 61, 74, 0.18);
   --radius: 18px;
@@ -83,7 +84,8 @@ button {
 }
 
 .brand span {
-  color: var(--coral);
+  /* Darker than --coral so "Lock" clears 4.5:1 on the page gradient. */
+  color: #b3322e;
 }
 
 .tagline {
@@ -110,7 +112,7 @@ button {
 
 .turn-clock.urgent {
   color: #fff;
-  background: var(--coral-deep);
+  background: #c8391c;
   animation: pulse-soft 0.8s ease infinite;
 }
 
@@ -182,6 +184,11 @@ button {
   border-color: var(--teal-bright);
 }
 
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .field-code {
   letter-spacing: 0.35em;
   text-align: center;
@@ -196,6 +203,8 @@ button {
   justify-content: center;
   gap: 0.4rem;
   width: 100%;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 999px;
   padding: 0.95rem 1.2rem;
   font-weight: 800;
@@ -207,20 +216,25 @@ button {
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 1;
   cursor: not-allowed;
+  background: #9bb4bb;
+  color: var(--navy);
+  box-shadow: none;
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--teal-bright), var(--teal));
-  color: white;
-  box-shadow: 0 8px 0 #146357;
+  background-color: #146357;
+  background-image: linear-gradient(135deg, #1a7f6e, #146357);
+  color: #fff;
+  box-shadow: 0 8px 0 #0e4a40;
 }
 
 .btn-coral {
-  background: linear-gradient(135deg, #ff8a6d, var(--coral));
-  color: white;
-  box-shadow: 0 8px 0 var(--coral-deep);
+  background-color: #9a2a14;
+  background-image: linear-gradient(135deg, #c8391c, #9a2a14);
+  color: #fff;
+  box-shadow: 0 8px 0 #7a220f;
 }
 
 .btn-ghost {
@@ -263,7 +277,7 @@ button {
   margin: 0;
   text-align: center;
   font-weight: 800;
-  color: var(--teal);
+  color: #146357;
   font-size: 0.9rem;
 }
 
@@ -277,7 +291,7 @@ button {
 
 .error {
   background: rgba(226, 74, 45, 0.12);
-  color: var(--coral-deep);
+  color: #b3322e;
   border-radius: 12px;
   padding: 0.7rem 0.85rem;
   font-weight: 700;
@@ -339,6 +353,9 @@ button {
   border-radius: 999px;
   padding: 0.35rem 0.9rem;
   box-shadow: none;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 .turn-alerts-btn.on {
@@ -387,20 +404,21 @@ button {
 }
 
 .kick-btn:disabled {
-  opacity: 0.5;
+  opacity: 1;
+  color: var(--muted);
 }
 
 .badge {
   font-size: 0.75rem;
-  background: var(--coral);
-  color: white;
+  background: #c8391c;
+  color: #fff;
   border-radius: 999px;
   padding: 0.2rem 0.55rem;
 }
 
 .grid-wrap {
   display: grid;
-  grid-template-columns: 36px repeat(3, 1fr);
+  grid-template-columns: 36px repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
   align-items: center;
 }
@@ -454,11 +472,11 @@ button {
 }
 
 .digit-chip {
-  width: 2.6rem;
-  height: 2.6rem;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: var(--navy);
-  color: white;
+  color: #fff;
   font-family: var(--font-display);
   font-size: 1.15rem;
   font-weight: 700;
@@ -467,6 +485,7 @@ button {
 
 .digit-chip:disabled {
   background: #9bb4bb;
+  color: var(--navy);
   box-shadow: none;
 }
 
@@ -482,6 +501,7 @@ button {
 .toggle button {
   border-radius: 999px;
   padding: 0.65rem;
+  min-height: 44px;
   font-weight: 800;
   background: transparent;
   color: var(--muted);
@@ -495,7 +515,7 @@ button {
 
 .deduction {
   display: grid;
-  grid-template-columns: 28px repeat(3, 1fr);
+  grid-template-columns: 28px repeat(3, minmax(0, 1fr));
   gap: 0.35rem;
 }
 
@@ -504,10 +524,18 @@ button {
   border: 2px solid rgba(11, 61, 74, 0.1);
   border-radius: 12px;
   padding: 0.35rem;
-  min-height: 5.6rem;
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.15rem;
+  font: inherit;
+  color: inherit;
+}
+
+.deduction-cell.is-selected {
+  box-shadow: inset 0 0 0 3px var(--teal);
 }
 
 .deduction-cell-big {
@@ -570,7 +598,7 @@ button {
 }
 
 .deduction-digit.out {
-  color: #b7c5ca;
+  color: var(--muted);
 }
 
 .deduction-digit.out::after {
@@ -620,12 +648,42 @@ button {
 
 .coin.gold {
   background: radial-gradient(circle at 35% 30%, #ffe56a, var(--gold) 55%, #c49200);
-  box-shadow: 0 0 0 2px rgba(196, 146, 0, 0.25);
+  box-shadow: 0 0 0 2px rgba(196, 146, 0, 0.35);
 }
 
+/* Filled disk plus a star: gold is not identified by color alone. */
+.coin.gold:not(.marked)::before {
+  content: "";
+  display: block;
+  width: 46%;
+  height: 46%;
+  background: var(--navy);
+  clip-path: polygon(
+    50% 0%,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+}
+
+/* Hollow ring plus a diagonal bar: silver is not identified by color alone. */
 .coin.silver {
-  background: radial-gradient(circle at 35% 30%, #fff, var(--silver) 55%, #8a9aa5);
-  box-shadow: 0 0 0 2px rgba(138, 154, 165, 0.25);
+  background-color: transparent;
+  background-image: linear-gradient(
+    135deg,
+    transparent 38%,
+    #3e4e58 38%,
+    #3e4e58 62%,
+    transparent 62%
+  );
+  border: 2px solid #3e4e58;
+  box-shadow: none;
 }
 
 .legend {
@@ -732,8 +790,13 @@ button {
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   padding: 0.45rem 0.8rem;
+  min-width: 44px;
+  min-height: 44px;
   background: rgba(31, 138, 122, 0.12);
   color: var(--navy);
   font-weight: 800;
@@ -755,12 +818,12 @@ button {
 .chip-stacked small {
   font-size: 0.68rem;
   font-weight: 700;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .guess-slots {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
@@ -1036,7 +1099,7 @@ button {
 }
 
 .target-chip strong {
-  color: var(--coral-deep);
+  color: #b3322e;
 }
 
 .celebration-backdrop {
@@ -1140,8 +1203,8 @@ button {
   position: absolute;
   top: 0.65rem;
   right: 0.65rem;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: rgba(11, 61, 74, 0.08);
   color: var(--navy);
@@ -1159,8 +1222,8 @@ button {
   position: absolute;
   top: -0.15rem;
   right: -0.1rem;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: rgba(11, 61, 74, 0.08);
   color: var(--navy);
@@ -1658,9 +1721,16 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .leave-banner.in .leave-banner-card,
-  .leave-banner.out .leave-banner-card {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .confetti-canvas {
+    display: none !important;
   }
 }
 
@@ -1731,6 +1801,117 @@ button {
   pointer-events: none;
 }
 
+.deduction-mini {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.05rem;
+  width: 100%;
+  pointer-events: none;
+}
+
+.deduction-mini-digit {
+  position: relative;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-align: center;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.deduction-mini-digit.out {
+  color: var(--muted);
+}
+
+.deduction-mini-digit.out::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 50%;
+  height: 2px;
+  background: #b3322e;
+  transform: rotate(-18deg);
+}
+
+.deduction-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.65rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+  border-radius: 14px;
+  background: rgba(245, 197, 24, 0.35);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.deduction-hint p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.deduction-hint-dismiss {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.deduction-editor {
+  margin-top: 0.75rem;
+  scroll-margin-top: 12px;
+  scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.deduction-editor-label {
+  margin: 0 0 0.4rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.deduction-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
+  gap: 0.45rem;
+}
+
+.deduction-editor-grid .deduction-digit {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  font-size: 1.2rem;
+  background: rgba(11, 61, 74, 0.06);
+  border-radius: 12px;
+}
+
+.kick-btn,
+.turn-alerts-btn,
+.queued-guess-btn,
+.history-row-btn,
+.coin-mark-slot,
+.roster-chip,
+.target-chip,
+.turn-time-row .btn,
+.connection-retry,
+.guess-slot,
+.cell {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.turn-time-slider,
+input[type="range"] {
+  min-height: 44px;
+  height: 44px;
+}
+
 .field-hint {
   margin: -0.15rem 0 0.45rem;
   color: var(--muted);
@@ -1740,7 +1921,7 @@ button {
 
 .field-error {
   margin: -0.35rem 0 0.85rem;
-  color: var(--coral-deep);
+  color: #b3322e;
   font-weight: 800;
   font-size: 0.9rem;
 }

@@ -68,6 +68,22 @@ export default function Coach({
 }: Props) {
   const holeRef = useRef<HTMLDivElement | null>(null);
   const lastBox = useRef<Box | null>(null);
+  const onSkipRef = useRef(onSkip);
+  onSkipRef.current = onSkip;
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      // A real modal handles Escape itself. Skipping the tour as well would
+      // close the window and abandon the tour on one keypress.
+      if (document.querySelector(".modal-backdrop")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onSkipRef.current();
+    }
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
 
   useEffect(() => {
     const hole = holeRef.current;

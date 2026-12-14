@@ -70,6 +70,19 @@ export type HistoryEntry =
   | ({ kind: "guess" } & GuessHistoryEntry)
   | ({ kind: "solve" } & SolveHistoryEntry);
 
+export interface RoomNotice {
+  id: string;
+  text: string;
+}
+
+/** Banner copy for a full leave. Temporary disconnects do not use this. */
+export function leaveBannerText(name: string, returnedToRoom: boolean): string {
+  if (returnedToRoom) {
+    return `${name} left the room. You’re back in the room because there aren’t enough players left.`;
+  }
+  return `${name} left the room`;
+}
+
 export interface PublicRoomState {
   code: string;
   phase: Phase;
@@ -101,6 +114,8 @@ export interface PublicRoomState {
   matchmade: boolean;
   /** Players needed before the manager can start; null when undecided or not matchmade. */
   targetPlayers: number | null;
+  /** Recent full leaves (not temporary disconnects). Omitted by older snapshots. */
+  notices?: RoomNotice[];
 }
 
 export interface JoinPayload {

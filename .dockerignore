@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+dist
+android
+ios
+docs
+scripts
+store-assets
+assets
+android-smoke-artifacts
+*.md
+.env
+.env.*
+*.log
+.DS_Store

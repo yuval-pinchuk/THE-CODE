@@ -1,18 +1,26 @@
 package com.yuvalpinchuk.ninelock;
 
-import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     static final int INTRO_FRAME = 0xFF000000;
+    /** Same navy as the web theme-color, drawn behind the system bars. */
+    static final int NAV_BAR = 0xFF0B3D4A;
     volatile boolean holdSplash = true;
     private boolean jsBound;
 
@@ -30,10 +38,19 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setOnExitAnimationListener(viewProvider -> viewProvider.remove());
         super.onCreate(savedInstanceState);
         Window window = getWindow();
+        // Edge-to-edge is required on targetSdk 35/36. Insets below keep the
+        // WebView out of the nav bar; the navy window background shows through it.
         WindowCompat.setDecorFitsSystemWindows(window, false);
-        window.setStatusBarColor(INTRO_FRAME);
-        window.setNavigationBarColor(INTRO_FRAME);
-        window.setBackgroundDrawableResource(R.color.intro_frame);
+        window.setStatusBarColor(NAV_BAR);
+        window.setNavigationBarColor(NAV_BAR);
+        window.setBackgroundDrawableResource(R.color.nav_bar);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(true);
+            window.setNavigationBarContrastEnforced(true);
+        }
+        WindowInsetsControllerCompat bars = new WindowInsetsControllerCompat(window, window.getDecorView());
+        bars.setAppearanceLightStatusBars(false);
+        bars.setAppearanceLightNavigationBars(false);
         new Handler(Looper.getMainLooper()).postDelayed(() -> holdSplash = false, 8000);
     }
 
@@ -49,5 +66,38 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(INTRO_FRAME);
         webView.addJavascriptInterface(new IntroBridge(), "NineLockNative");
+        applySystemBarInsets(webView);
+    }
+
+    /**
+     * Android 15+ (target 35/36) draws transparent system bars over the app.
+     * Pad the WebView by the system-bar insets and paint the leftover strip
+     * with the app navy so the nav buttons sit on a solid bar.
+     */
+    private void applySystemBarInsets(WebView webView) {
+        View parent = webView.getParent() instanceof View ? (View) webView.getParent() : null;
+        if (parent != null) parent.setBackgroundColor(NAV_BAR);
+        View content = findViewById(android.R.id.content);
+        if (content != null) content.setBackgroundColor(NAV_BAR);
+        ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            if (view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+                if (lp.leftMargin != bars.left || lp.topMargin != bars.top
+                    || lp.rightMargin != bars.right || lp.bottomMargin != bars.bottom) {
+                    lp.setMargins(bars.left, bars.top, bars.right, bars.bottom);
+                    view.setLayoutParams(lp);
+                }
+            } else {
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            }
+            return new WindowInsetsCompat.Builder(windowInsets)
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
+                .build();
+        });
+        ViewCompat.requestApplyInsets(webView);
     }
 }

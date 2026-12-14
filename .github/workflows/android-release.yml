@@ -24,7 +24,10 @@ on:
         type: boolean
         default: false
   pull_request:
+    # main is included so the release AAB's baked server URL is checked on
+    # pull requests. The emulator jobs still start a local server.
     branches:
+      - main
       - mobile/store-foundation
       - fix/qa-release-blockers
 
@@ -41,8 +44,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
-      VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
+      # Same Fly defaults as the preview APK. GAME_SERVER_URL and
+      # PUBLIC_GAME_URL override them. Rollback: set both to the Render origin.
+      VITE_GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL || 'https://nine-lock.fly.dev' }}
+      VITE_PUBLIC_GAME_URL: ${{ vars.PUBLIC_GAME_URL || 'https://nine-lock.fly.dev' }}
       VERSION_NAME_INPUT: ${{ inputs.version_name }}
       VERSION_CODE_INPUT: ${{ inputs.version_code }}
     steps:
@@ -109,8 +114,16 @@ jobs:
         run: |
           set -euo pipefail
           npm run mobile:sync:android
-          if grep -R "10.0.2.2" dist/client-mobile; then
+          if grep -RFq "10.0.2.2" dist/client-mobile; then
             echo "::error::Release web bundle points at the emulator host"
+            exit 1
+          fi
+          if ! grep -RFq "$VITE_GAME_SERVER_URL" dist/client-mobile/assets; then
+            echo "::error::Release web bundle is missing ${VITE_GAME_SERVER_URL}"
+            exit 1
+          fi
+          if ! grep -RFq "$VITE_PUBLIC_GAME_URL" dist/client-mobile/assets; then
+            echo "::error::Release web bundle is missing ${VITE_PUBLIC_GAME_URL}"
             exit 1
           fi
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
@@ -193,8 +206,11 @@ jobs:
       ANDROID_API_LEVEL: ${{ matrix.api-level }}
       ANDROID_SMOKE_MODE: ${{ matrix.smoke-mode }}
       ANDROID_SMOKE_LABEL: ${{ matrix.label }}
+      # This job starts a local server. The emulator reaches it at 10.0.2.2.
+      # Do not point VITE_GAME_SERVER_URL at Fly or Render here.
       VITE_GAME_SERVER_URL: http://10.0.2.2:3000
-      VITE_PUBLIC_GAME_URL: https://the-code-fs7y.onrender.com
+      # Invite links only. The smoke client does not open this host.
+      VITE_PUBLIC_GAME_URL: https://nine-lock.fly.dev
     steps:
       - uses: actions/checkout@v4
         with:
@@ -220,7 +236,14 @@ jobs:
           set -euo pipefail
           npm run build:server
           npm run mobile:sync:android
-          grep -q '10.0.2.2' dist/client-mobile/assets/*.js
+          if ! grep -RFq "http://10.0.2.2:3000" dist/client-mobile/assets; then
+            echo "::error::Smoke web bundle is not using the local emulator server"
+            exit 1
+          fi
+          if ! grep -RFq "$VITE_PUBLIC_GAME_URL" dist/client-mobile/assets; then
+            echo "::error::Smoke web bundle is missing ${VITE_PUBLIC_GAME_URL}"
+            exit 1
+          fi
           cd android
           # Maven Central sometimes answers 429 when several Android jobs resolve at once.
           for attempt in 1 2 3; do

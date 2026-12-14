@@ -180,7 +180,7 @@ test("a blank create allocates a code and a full room reports that it is full", 
   const first = joinRoom("", "Ada", "sock-0", undefined, undefined, "create");
   assert.equal(first.ok, true);
   if (!first.ok) return;
-  assert.match(first.room.code, /^\d{4}$/);
+  assert.match(first.room.code, /^[1-9]\d{3}$/);
   const second = joinRoom("   ", "Bea", "sock-1", undefined, undefined, "create");
   assert.equal(second.ok, true);
   if (second.ok) assert.notEqual(second.room.code, first.room.code);
@@ -483,6 +483,14 @@ test("client source has no window confirm or alert, and Android Back closes the 
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
   assert.match(skip, /shouldSkipSplash/);
   assert.match(skip, /readRoomFromUrl\(\)/);
+  // A saved-name invite auto-joins. It must not pass "create", so a dead room is not recreated.
+  const deepLink = app.slice(
+    app.indexOf("if (!Capacitor.isNativePlatform()) return;"),
+    app.indexOf("Once we have a room"),
+  );
+  assert.match(deepLink, /joinRef\.current\(name, code\)/);
+  assert.doesNotMatch(deepLink, /"create"/);
+  assert.match(app, /intent: "create" \| "join" = "join"/);
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
   const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf("Leave room"));

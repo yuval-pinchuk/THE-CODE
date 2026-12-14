@@ -252,7 +252,7 @@ export default function Lobby({
               Join room
             </button>
           ) : (
-            <>
+            <div className="home-entry-actions">
               <button
                 className="btn btn-primary"
                 type="button"
@@ -261,7 +261,6 @@ export default function Lobby({
               >
                 Create room
               </button>
-              <div style={{ height: "0.65rem" }} />
               <button
                 className="btn btn-primary"
                 type="button"
@@ -270,7 +269,7 @@ export default function Lobby({
               >
                 Join with code
               </button>
-            </>
+            </div>
           )}
         </form>
         {!fromInviteLink ? (

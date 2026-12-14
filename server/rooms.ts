@@ -1411,21 +1411,42 @@ export function reconcileRoomPresence(
   return changed;
 }
 
-/** Heartbeat from the socket that currently owns a seat. Clears a stale away flag. */
-export function markSocketPresent(socketId: string): Room | null {
-  if (!socketId || isRetiredSocket(socketId)) return null;
+export type SocketPresence = {
+  /** Room this socket currently owns, if it still holds a seat. */
+  room: Room | null;
+  /** True only when this call cleared an away flag or a disconnect timer. */
+  changed: boolean;
+};
+
+/**
+ * Heartbeat from the socket that currently owns a seat.
+ * A socket that is already present does not change anything.
+ * A retired socket cannot clear someone else's away flag.
+ */
+export function markSocketPresent(socketId: string): SocketPresence {
+  if (!socketId || isRetiredSocket(socketId)) return { room: null, changed: false };
   for (const room of rooms.values()) {
     const player = room.players.find((p) => !p.isBot && p.socketId === socketId);
     if (!player) continue;
-    if (player.connected && !player.disconnectTimer) return null;
+    if (player.connected && !player.disconnectTimer) return { room, changed: false };
     player.connected = true;
     if (player.disconnectTimer) {
       clearTimeout(player.disconnectTimer);
       player.disconnectTimer = null;
     }
-    return room;
+    return { room, changed: true };
   }
-  return null;
+  return { room: null, changed: false };
+}
+
+/**
+ * `room:ping` ack. Always ok. `onBroadcast` runs only when presence
+ * actually flipped back to present, so a steady heartbeat does not republish.
+ */
+export function applyRoomPing(socketId: string, onBroadcast?: (room: Room) => void): { ok: true } {
+  const presence = markSocketPresent(socketId);
+  if (presence.changed && presence.room) onBroadcast?.(presence.room);
+  return { ok: true };
 }
 
 export function setReconnectGraceForTests(ms: number): void {

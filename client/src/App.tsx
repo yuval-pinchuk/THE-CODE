@@ -62,6 +62,8 @@ const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
 const ROOM_KEY = "ofiny_room_code";
 const NAME_KEY = "ofiny_name";
+/** Pull room state on a live socket only after this long with no update. */
+const ROOM_STATE_STALE_MS = 60_000;
 
 /** True when this device remembers a room it should be rejoining. */
 function hasSavedSession(): boolean {
@@ -117,8 +119,12 @@ export default function App() {
   const confirmRef = useRef<typeof confirmRequest>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
+  const lastRoomStateAt = useRef(Date.now());
 
-  useEffect(() => onRoomState(setState), []);
+  useEffect(() => onRoomState((next) => {
+    lastRoomStateAt.current = Date.now();
+    setState(next);
+  }), []);
   hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
     // Another connection took the seat. Do not open a new socket here:
@@ -240,7 +246,10 @@ export default function App() {
           setPlayerId(res.playerId);
         }
         setRoomInUrl(savedRoom);
-        if (res.state) setState(res.state);
+        if (res.state) {
+          lastRoomStateAt.current = Date.now();
+          setState(res.state);
+        }
         setReconnecting(false);
         setNeedsResync(false);
         setReconnectError(null);
@@ -297,17 +306,24 @@ export default function App() {
       : null;
 
     const heartbeat = window.setInterval(() => {
-      if (document.visibilityState === "hidden" || leavingRef.current) return;
+      // A replaced window must not open a new socket here. Foreground takes the seat back.
+      if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
       if (!hasSavedSession()) return;
       void (async () => {
         const alive = await pingServer(2000);
-        if (document.visibilityState === "hidden" || leavingRef.current) return;
+        if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
         if (!alive) {
+          // Dead socket: the room on screen may be stale. Rejoin until it lands.
           setNeedsResync(true);
           forceReconnect();
+          await rejoinFromStorage();
+          return;
         }
-        // A live socket can still be stale after the WebView was frozen. Pull the room again.
-        await rejoinFromStorage();
+        // A visible page that stopped hearing room updates (a frozen WebView
+        // that never fired resume) pulls state once a minute, not every tick.
+        if (hasStateRef.current && Date.now() - lastRoomStateAt.current > ROOM_STATE_STALE_MS) {
+          await rejoinFromStorage();
+        }
       })();
     }, 12000);
 
@@ -408,7 +424,10 @@ export default function App() {
     localStorage.setItem(NAME_KEY, name);
     setRoomInUrl(roomCode);
     setLinkRoomCode(roomCode);
-    if (next) setState(next);
+    if (next) {
+      lastRoomStateAt.current = Date.now();
+      setState(next);
+    }
     void syncAlerts();
   }
 

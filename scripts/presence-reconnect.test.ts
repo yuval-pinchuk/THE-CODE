@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
 import type { Grid } from "../shared/types.ts";
 import {
@@ -7,6 +9,7 @@ import {
   handleDisconnect,
   joinRoom,
   leaveRoom,
+  applyRoomPing,
   markSocketPresent,
   reconcileRoomPresence,
   setCode,
@@ -100,7 +103,9 @@ describe("presence, reconnect, and leave notices", { concurrency: false }, () =>
     room.players.find((p) => p.name === "Dana")!.socketId = "sock-dana";
     assert.equal(reconcileRoomPresence(room, (id) => id === "sock-dana"), true);
     assert.equal(seat("4302", "Dana").connected, true);
-    assert.equal(markSocketPresent("sock-a"), null);
+    const stranger = markSocketPresent("sock-a");
+    assert.equal(stranger.changed, false);
+    assert.equal(stranger.room, null);
 
     const back = joinRoom("4302", "Eve", "sock-eve-2", eve.ok ? eve.sessionToken : undefined);
     assert.equal(back.ok, true);
@@ -174,12 +179,52 @@ describe("presence, reconnect, and leave notices", { concurrency: false }, () =>
     if (!dana.ok) return;
     joinRoom("4303", "Dana", "sock-b", dana.sessionToken);
     seat("4303", "Dana").connected = false;
-    assert.equal(markSocketPresent("sock-a"), null);
+    const retired = markSocketPresent("sock-a");
+    assert.equal(retired.changed, false);
+    assert.equal(retired.room, null);
     assert.equal(seat("4303", "Dana").socketId, "sock-b");
     assert.equal(seat("4303", "Dana").connected, false);
-    const room = markSocketPresent("sock-b");
-    assert.ok(room);
+    const marked = markSocketPresent("sock-b");
+    assert.equal(marked.changed, true);
+    assert.equal(marked.room?.code, "4303");
     assert.equal(seat("4303", "Dana").connected, true);
+  });
+
+  test("present heartbeats do not broadcast; an away ping broadcasts once", () => {
+    const dana = joinRoom("4306", "Dana", "sock-a");
+    const eve = joinRoom("4306", "Eve", "sock-b");
+    assert.equal(dana.ok && eve.ok, true);
+
+    let broadcasts = 0;
+    const ping = (socketId: string) => {
+      const result = applyRoomPing(socketId, () => {
+        broadcasts += 1;
+      });
+      assert.deepEqual(result, { ok: true });
+    };
+
+    const presentPings = 8;
+    for (let i = 0; i < presentPings; i++) ping("sock-a");
+    assert.equal(broadcasts, 0);
+    assert.equal(seat("4306", "Dana").connected, true);
+
+    seat("4306", "Eve").connected = false;
+    ping("sock-b");
+    assert.equal(broadcasts, 1);
+    assert.equal(seat("4306", "Eve").connected, true);
+
+    for (let i = 0; i < presentPings; i++) {
+      ping("sock-a");
+      ping("sock-b");
+    }
+    assert.equal(broadcasts, 1);
+
+    const server = readFileSync(path.join(import.meta.dirname, "../server/index.ts"), "utf8");
+    const pingAt = server.indexOf('socket.on("room:ping"');
+    const handler = server.slice(pingAt, server.indexOf("socket.on(", pingAt + 20));
+    assert.match(handler, /applyRoomPing\(socket\.id/);
+    assert.match(handler, /ack\?\.\(\{ ok: true \}\)/);
+    assert.doesNotMatch(handler, /markSocketPresent\(socket\.id\)/);
   });
 
   test("temporary disconnect does not announce a leave; grace expiry does", async () => {

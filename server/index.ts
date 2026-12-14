@@ -18,6 +18,7 @@ import type {
 } from "../shared/types.js";
 import { driveRoom, stopRoomAutomation } from "./drive.js";
 import {
+  applyRoomPing,
   findMatch,
   getConnectedSocketIds,
   getRoom,
@@ -317,8 +318,9 @@ io.on("connection", (socket) => {
 
   socket.on("room:ping", safeHandler("room:ping", (...args: unknown[]) => {
     const { ack } = splitAck(args);
-    const room = markSocketPresent(socket.id);
-    if (room) publishRoom(room.code, broadcastStates(room));
+    applyRoomPing(socket.id, (room) => {
+      publishRoom(room.code, broadcastStates(room));
+    });
     ack?.({ ok: true });
   }));
 
@@ -329,7 +331,7 @@ io.on("connection", (socket) => {
       return;
     }
     const roomBefore = getRoom(data.roomCode);
-    let presenceChanged = markSocketPresent(socket.id) !== null;
+    let presenceChanged = markSocketPresent(socket.id).changed;
     if (roomBefore) {
       presenceChanged = reconcileRoomPresence(
         roomBefore,

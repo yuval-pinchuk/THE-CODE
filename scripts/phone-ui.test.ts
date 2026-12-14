@@ -85,6 +85,17 @@ test("assetlinks is served before the SPA fallback, which never returns HTML for
   const back = readFileSync(path.join(repoRoot, "client/src/useBackButton.ts"), "utf8");
   assert.doesNotMatch(back, /window\.confirm\s*\(/);
   assert.match(app, /askConfirm\("You're in an active game/);
+  const heartbeatAt = app.indexOf("const heartbeat = window.setInterval");
+  const heartbeat = app.slice(heartbeatAt, app.indexOf("}, 12000);", heartbeatAt));
+  assert.ok(heartbeatAt > 0);
+  assert.match(heartbeat, /if \(!alive\)/);
+  assert.match(heartbeat, /setNeedsResync\(true\)/);
+  assert.match(heartbeat, /forceReconnect\(\)/);
+  assert.match(heartbeat, /ROOM_STATE_STALE_MS/);
+  const failureAt = heartbeat.indexOf("if (!alive)");
+  const firstRejoin = heartbeat.indexOf("await rejoinFromStorage()");
+  assert.ok(firstRejoin > failureAt);
+  assert.equal(heartbeat.slice(0, failureAt).includes("rejoinFromStorage"), false);
 });
 
 test("android app links and system-bar insets are declared", () => {

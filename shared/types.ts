@@ -98,6 +98,10 @@ export interface RoundResultEntry {
   targetId: string | null;
   targetName: string | null;
   targetGrid?: Grid;
+  /** Name captured when results were first shown, so a later leave still has a label. */
+  playerName?: string;
+  /** True when this player left after the results snapshot was frozen. */
+  left?: boolean;
 }
 
 export interface RoundResults {
@@ -144,6 +148,11 @@ export interface PublicRoomState {
    * Set only when the round is over (see RoundResults).
    */
   results?: RoundResults | null;
+  /**
+   * Set while a disconnected player is blocking results.
+   * `deadline` is epoch ms so the client can count down without a broadcast each second.
+   */
+  resultsWait?: { name: string; deadline: number } | null;
 }
 
 export interface JoinPayload {

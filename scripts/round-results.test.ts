@@ -5,10 +5,12 @@ import {
   clearRoomsForTests,
   getRoom,
   guessLine,
+  handleDisconnect,
   joinRoom,
   leaveRoom,
   requestRestart,
   setCode,
+  setResultsWaitForTests,
   solve,
   startGame,
   startVsComputer,
@@ -159,7 +161,7 @@ function playOut(code: string) {
   for (let step = 0; step < 16; step += 1) {
     const room = getRoom(code);
     assert.ok(room);
-    if (room.players.every((player) => player.hasSolved || player.wantsRestart)) return;
+    if (room.players.every((player) => player.hasSolved || player.wantsRestart || player.resultsForfeited)) return;
     if (!room.turnPlayerId) return;
     solveCurrent(code);
   }
@@ -539,5 +541,126 @@ describe("end-of-round results", { concurrency: false }, () => {
     assert.equal(lobby.players.length, 2);
     assert.equal(view(code, started.playerId).results ?? null, null);
     assert.equal(again.filter((entry) => entry.event === "play_again").length, 1);
+  });
+
+  test("results stay frozen after they are shown, and a later leave is tagged Left", () => {
+    const joined = openRoom("6613", ["Ann", "Bea", "Cam"]);
+    playOut("6613");
+    const before = view("6613", joined[0].playerId);
+    assert.ok(before.results);
+    const winnerId = before.results.winnerId;
+    const beforeOrders = before.results.entries.map((entry) => [entry.playerId, entry.solveOrder]);
+    const winnerBefore = before.results.entries.find((entry) => entry.playerId === winnerId);
+    assert.ok(winnerBefore?.targetGrid);
+    const leaving = joined.find((player) => player.playerId === winnerId) ?? joined[2];
+    const stayer = joined.find((player) => player.playerId !== leaving.playerId);
+    assert.ok(stayer);
+    assert.equal(leaveRoom("6613", leaving.playerId).ok, true);
+    const room = getRoom("6613");
+    assert.ok(room);
+    assert.equal(room.phase, "playing");
+    assert.equal(room.players.length, 2);
+    const after = view("6613", stayer.playerId);
+    assert.ok(after.results);
+    assert.equal(after.results.winnerId, winnerId);
+    assert.deepEqual(
+      after.results.entries.map((entry) => [entry.playerId, entry.solveOrder]),
+      beforeOrders,
+    );
+    const tagged = after.results.entries.find((entry) => entry.playerId === leaving.playerId);
+    assert.equal(tagged?.left, true);
+    assert.equal(tagged?.playerName, before.players.find((player) => player.id === leaving.playerId)?.name);
+    assert.ok(tagged?.targetGrid);
+    assert.equal(gridKey(tagged.targetGrid), gridKey(winnerBefore.targetGrid));
+    assert.equal(after.results.entries.filter((entry) => entry.left).length, 1);
+    assert.match(after.notices?.map((notice) => notice.text).join(" ") ?? "", /left the room/);
+    const again = view("6613", stayer.playerId);
+    assert.equal(again.results?.winnerId, winnerId);
+  });
+
+  test("a disconnected player who has not solved is forfeited after the results countdown", async () => {
+    setResultsWaitForTests(40);
+    const joined = openRoom("6615", ["Ann", "Bea", "Cam"]);
+    const room = getRoom("6615");
+    assert.ok(room);
+    let unsolved = room.players.filter((player) => !player.hasSolved);
+    for (let guard = 0; guard < 8 && unsolved.length > 1; guard += 1) {
+      solveCurrent("6615");
+      unsolved = room.players.filter((player) => !player.hasSolved);
+    }
+    assert.equal(unsolved.length, 1);
+    const stuck = unsolved[0];
+    const socketId = stuck.socketId;
+    assert.ok(socketId);
+    const stuckJoin = joined.find((player) => player.playerId === stuck.id);
+    assert.ok(stuckJoin);
+    const viewer = joined.find((player) => player.playerId !== stuck.id);
+    assert.ok(viewer);
+    handleDisconnect(socketId, () => {}, () => {});
+    const waiting = view("6615", viewer.playerId);
+    assert.equal(waiting.results ?? null, null);
+    assert.equal(waiting.resultsWait?.name, stuck.name);
+    assert.ok((waiting.resultsWait?.deadline ?? 0) > Date.now());
+    assert.match(waiting.message ?? "", new RegExp(`Waiting for ${stuck.name} to reconnect… \\d+:\\d{2}`));
+    assertCodes(waiting, secretsOf("6615"));
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const done = view("6615", viewer.playerId);
+    assert.ok(done.results);
+    assert.equal(done.resultsWait ?? null, null);
+    const entry = done.results.entries.find((item) => item.playerId === stuck.id);
+    assert.ok(entry);
+    assert.equal(entry.solveOrder, null);
+    assert.equal(Object.hasOwn(entry, "targetGrid"), false);
+    assert.equal(entry.left ?? false, false);
+    assert.equal(done.players.some((player) => player.id === stuck.id), true);
+    assertCodes(done, secretsOf("6615"));
+    const winnerId = done.results.winnerId;
+
+    const back = joinRoom("6615", stuck.name, "sock-6615-back", stuckJoin.sessionToken);
+    assert.equal(back.ok, true, back.ok ? "" : back.error);
+    if (!back.ok) return;
+    assert.equal(back.state.results?.winnerId, winnerId);
+    const same = back.state.results?.entries.find((item) => item.playerId === stuck.id);
+    assert.equal(same?.solveOrder, null);
+    assert.equal(Object.hasOwn(same ?? {}, "targetGrid"), false);
+    assert.equal(view("6615", viewer.playerId).results?.winnerId, winnerId);
+  });
+
+  test("reconnecting before the results countdown lets that player finish the round", () => {
+    setResultsWaitForTests(60_000);
+    const joined = openRoom("6616", ["Ann", "Bea", "Cam"]);
+    const room = getRoom("6616");
+    assert.ok(room);
+    let unsolved = room.players.filter((player) => !player.hasSolved);
+    for (let guard = 0; guard < 8 && unsolved.length > 1; guard += 1) {
+      solveCurrent("6616");
+      unsolved = room.players.filter((player) => !player.hasSolved);
+    }
+    assert.equal(unsolved.length, 1);
+    const stuck = unsolved[0];
+    const socketId = stuck.socketId;
+    assert.ok(socketId);
+    const stuckJoin = joined.find((player) => player.playerId === stuck.id);
+    assert.ok(stuckJoin);
+    const viewer = joined.find((player) => player.playerId !== stuck.id);
+    assert.ok(viewer);
+    handleDisconnect(socketId, () => {}, () => {});
+    const waiting = view("6616", viewer.playerId);
+    assert.equal(waiting.results ?? null, null);
+    assert.equal(waiting.resultsWait?.name, stuck.name);
+
+    const back = joinRoom("6616", stuck.name, "sock-6616-back", stuckJoin.sessionToken);
+    assert.equal(back.ok, true, back.ok ? "" : back.error);
+    const resumed = view("6616", viewer.playerId);
+    assert.equal(resumed.results ?? null, null);
+    assert.equal(resumed.resultsWait ?? null, null);
+    passTo("6616", stuck.id);
+    const solved = solve("6616", stuck.id, targetGrid("6616", stuck.id));
+    assert.equal(solved.ok, true, solved.ok ? "" : solved.error);
+    const done = view("6616", viewer.playerId);
+    assert.ok(done.results);
+    assert.notEqual(done.results.entries.find((entry) => entry.playerId === stuck.id)?.solveOrder, null);
+    assert.equal(done.results.entries.find((entry) => entry.playerId === stuck.id)?.left ?? false, false);
   });
 });

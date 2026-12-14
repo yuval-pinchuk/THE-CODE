@@ -91,6 +91,10 @@ interface Player {
   lockedBoard: LockedBoard;
   isBot: boolean;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
+  /** Epoch ms of the current disconnect, or null while connected. */
+  disconnectedAt: number | null;
+  /** Stopped blocking results after the reconnect countdown. Their code stays hidden. */
+  resultsForfeited: boolean;
 }
 
 export interface OrphanTarget {
@@ -146,12 +150,28 @@ export interface Room {
   /** Players who left this round before their code was solved. Names only; grids stay server-side. */
   unrevealedDepartures: { id: string; name: string }[];
   roundEndLogged: boolean;
+  /** First published results. Later leaves do not recompute winner, order, or codes. */
+  frozenResults: RoundResults | null;
+  /** Player ids who left after `frozenResults` was taken. */
+  resultsLeftIds: Set<string>;
+  /** When every remaining blocker was already disconnected. */
+  resultsWaitStartedAt: number | null;
+  resultsWaitTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const rooms = new Map<string, Room>();
 const NOTICE_TTL_MS = 60_000;
 const DEFAULT_RECONNECT_GRACE_MS = RECONNECT_GRACE_MS;
 let reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
+const DEFAULT_RESULTS_WAIT_MS = 60_000;
+
+function defaultResultsWaitMs(): number {
+  const raw = Number(process.env.RESULTS_WAIT_MS);
+  if (Number.isFinite(raw) && raw >= 0) return raw;
+  return DEFAULT_RESULTS_WAIT_MS;
+}
+
+let resultsWaitMs = defaultResultsWaitMs();
 /**
  * Socket ids that already lost this seat to a newer connection.
  * A late join/disconnect from one of these must not clobber the newer socket
@@ -179,6 +199,7 @@ function claimSocket(player: Player, socketId: string): string | null {
   }
   player.socketId = socketId;
   player.connected = true;
+  if (!player.resultsForfeited) player.disconnectedAt = null;
   return previous;
 }
 
@@ -266,9 +287,13 @@ function getTarget(room: Room, playerId: string): TargetRef | undefined {
   return undefined;
 }
 
+function stillTrying(player: Player): boolean {
+  return !player.hasSolved && !player.wantsRestart && !player.resultsForfeited;
+}
+
 /** Players who can still take turns. */
 function activeTurnPlayers(room: Room): Player[] {
-  return room.players.filter((p) => !p.hasSolved && !p.wantsRestart);
+  return room.players.filter(stillTrying);
 }
 
 function nextActiveAfter(room: Room, playerId: string): string | null {
@@ -277,7 +302,7 @@ function nextActiveAfter(room: Room, playerId: string): string | null {
   const idx = room.players.findIndex((p) => p.id === playerId);
   for (let step = 1; step <= room.players.length; step++) {
     const candidate = room.players[(idx + step) % room.players.length];
-    if (!candidate.hasSolved && !candidate.wantsRestart) return candidate.id;
+    if (stillTrying(candidate)) return candidate.id;
   }
   return active[0]?.id ?? null;
 }
@@ -285,7 +310,7 @@ function nextActiveAfter(room: Room, playerId: string): string | null {
 function firstActive(room: Room, preferNonManager = true): string | null {
   if (preferNonManager) {
     const nonManager = room.players.find(
-      (p) => p.id !== room.managerId && !p.hasSolved && !p.wantsRestart,
+      (p) => p.id !== room.managerId && stillTrying(p),
     );
     if (nonManager) return nonManager.id;
   }
@@ -295,8 +320,20 @@ function firstActive(room: Room, preferNonManager = true): string | null {
 export function clearAutomationTimers(room: Room): void {
   if (room.turnTimer) clearTimeout(room.turnTimer);
   if (room.botTimer) clearTimeout(room.botTimer);
+  if (room.resultsWaitTimer) clearTimeout(room.resultsWaitTimer);
   room.turnTimer = null;
   room.botTimer = null;
+  room.resultsWaitTimer = null;
+}
+
+function clearResultsSnapshot(room: Room): void {
+  if (room.resultsWaitTimer) {
+    clearTimeout(room.resultsWaitTimer);
+    room.resultsWaitTimer = null;
+  }
+  room.frozenResults = null;
+  room.resultsLeftIds = new Set();
+  room.resultsWaitStartedAt = null;
 }
 
 function resetRoundState(room: Room): void {
@@ -306,6 +343,7 @@ function resetRoundState(room: Room): void {
   room.revealedTargets = new Map();
   room.unrevealedDepartures = [];
   room.roundEndLogged = false;
+  clearResultsSnapshot(room);
   room.history = [];
   room.celebration = null;
   room.turnPlayerId = null;
@@ -317,6 +355,7 @@ function resetRoundState(room: Room): void {
     p.secretGrid = null;
     p.hasSolved = false;
     p.wantsRestart = false;
+    p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
   }
 }
@@ -333,6 +372,7 @@ function returnToLobby(room: Room): void {
   room.revealedTargets = new Map();
   room.unrevealedDepartures = [];
   room.roundEndLogged = false;
+  clearResultsSnapshot(room);
   room.turnDeadline = null;
   room.turnClockKey = null;
   room.turnSerial = 0;
@@ -341,6 +381,7 @@ function returnToLobby(room: Room): void {
     p.secretGrid = null;
     p.hasSolved = false;
     p.wantsRestart = false;
+    p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
   }
 }
@@ -422,6 +463,8 @@ function newPlayer(id: string, name: string, socketId: string): Player {
     lockedBoard: emptyLockedBoard(),
     isBot: false,
     disconnectTimer: null,
+    disconnectedAt: null,
+    resultsForfeited: false,
   };
 }
 
@@ -525,6 +568,14 @@ function noteUnrevealedDeparture(room: Room, player: Player): void {
   room.unrevealedDepartures.push({ id: player.id, name: player.name });
 }
 
+function recordDeparture(room: Room, player: Player): void {
+  if (room.frozenResults) {
+    room.resultsLeftIds.add(player.id);
+    return;
+  }
+  noteUnrevealedDeparture(room, player);
+}
+
 function correctSolves(room: Room): Extract<HistoryEntry, { kind: "solve" }>[] {
   const out: Extract<HistoryEntry, { kind: "solve" }>[] = [];
   const seen = new Set<string>();
@@ -553,9 +604,19 @@ function resultEntry(
     ).length,
     targetId,
     targetName,
+    playerName: playerDisplayName(room, playerId),
   };
   if (grid) entry.targetGrid = cloneGrid(grid);
   return entry;
+}
+
+function playerDisplayName(room: Room, playerId: string): string {
+  const seated = room.players.find((player) => player.id === playerId);
+  if (seated) return seated.name;
+  for (const item of room.history) {
+    if (item.playerId === playerId && item.playerName) return item.playerName;
+  }
+  return room.unrevealedDepartures.find((item) => item.id === playerId)?.name ?? "";
 }
 
 /**
@@ -563,12 +624,14 @@ function resultEntry(
  * to restart) and somebody still seated did solve. Abandoned rounds stay
  * without a payload. Winner and solve order count only players still in the
  * room, so a leaver cannot win and the places start at 1.
+ * That seating rule applies only until the first snapshot. After that,
+ * publishedResults keeps the snapshot and tags later leavers.
  * Returning to the lobby clears the fields this reads, so results are gone.
  */
 function roundResultsOrNull(room: Room): RoundResults | null {
   if (room.phase !== "playing" || !room.roundId) return null;
   if (room.players.length === 0) return null;
-  if (room.players.some((player) => !player.hasSolved && !player.wantsRestart)) return null;
+  if (room.players.some(stillTrying)) return null;
 
   const seated = new Set(room.players.map((player) => player.id));
   const solved = correctSolves(room).filter((entry) => seated.has(entry.playerId));
@@ -622,6 +685,97 @@ function roundResultsOrNull(room: Room): RoundResults | null {
   };
 }
 
+function resultsWaitClock(remainMs: number): string {
+  const total = Math.max(0, Math.ceil(remainMs / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function withLeftFlags(room: Room): RoundResults | null {
+  const frozen = room.frozenResults;
+  if (!frozen) return null;
+  return {
+    ...frozen,
+    entries: frozen.entries.map((entry) =>
+      room.resultsLeftIds.has(entry.playerId) ? { ...entry, left: true } : entry,
+    ),
+  };
+}
+
+/**
+ * Forfeit disconnected players who have not solved once every connected
+ * player is done. The wait starts at the later of that moment and the
+ * disconnect, and lasts resultsWaitMs (60s unless RESULTS_WAIT_MS is set).
+ * Returns the next countdown, if anyone is still inside the window.
+ */
+function syncResultsForfeits(room: Room): { name: string; deadline: number } | null {
+  if (room.phase !== "playing" || room.frozenResults) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  const blocking = room.players.filter(stillTrying);
+  const connectedBlocking = blocking.filter((player) => player.connected || player.isBot);
+  if (connectedBlocking.length > 0 || blocking.length === 0) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  if (room.resultsWaitStartedAt == null) room.resultsWaitStartedAt = Date.now();
+  const now = Date.now();
+  let next: { name: string; deadline: number } | null = null;
+  for (const player of blocking) {
+    const disconnectedAt = player.disconnectedAt ?? room.resultsWaitStartedAt;
+    const deadline = Math.max(room.resultsWaitStartedAt, disconnectedAt) + resultsWaitMs;
+    if (now >= deadline) {
+      player.resultsForfeited = true;
+      continue;
+    }
+    if (!next || deadline < next.deadline) next = { name: player.name, deadline };
+  }
+  const current = room.players.find((player) => player.id === room.turnPlayerId);
+  if (current?.resultsForfeited) room.turnPlayerId = nextActiveAfter(room, current.id);
+  if (!room.players.some(stillTrying)) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  return next;
+}
+
+function publishedResults(room: Room): RoundResults | null {
+  if (room.phase !== "playing" || !room.roundId) return null;
+  if (room.frozenResults) return withLeftFlags(room);
+  const live = roundResultsOrNull(room);
+  if (!live) return null;
+  room.frozenResults = structuredClone(live);
+  return withLeftFlags(room);
+}
+
+/**
+ * Arms the results countdown so other clients see the snapshot when it ends.
+ * Called from the room driver on each publish. Tests observe the same deadline
+ * by calling toPublicState after the wait.
+ */
+export function armResultsWait(
+  room: Room,
+  onUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+): void {
+  if (room.resultsWaitTimer) {
+    clearTimeout(room.resultsWaitTimer);
+    room.resultsWaitTimer = null;
+  }
+  const wait = syncResultsForfeits(room);
+  if (!wait) return;
+  const started = room.resultsWaitStartedAt;
+  const delay = Math.max(0, wait.deadline - Date.now());
+  room.resultsWaitTimer = setTimeout(() => {
+    const current = rooms.get(room.code);
+    if (!current || current.resultsWaitStartedAt !== started || current.frozenResults) return;
+    current.resultsWaitTimer = null;
+    armResultsWait(current, onUpdate);
+    onUpdate(current, broadcastStates(current));
+  }, delay);
+}
+
 function noteRoundEnd(room: Room, results: RoundResults | null): void {
   if (!results || room.roundEndLogged) return;
   room.roundEndLogged = true;
@@ -636,12 +790,13 @@ function noteRoundEnd(room: Room, results: RoundResults | null): void {
 export function toPublicState(room: Room, viewerId: string): PublicRoomState {
   const viewer = room.players.find((p) => p.id === viewerId);
   const target = getTarget(room, viewerId);
-  const unsolvedInGame = room.players.filter(
-    (p) => !p.wantsRestart && !p.hasSolved,
-  ).length;
+  const unsolvedInGame = room.players.filter(stillTrying).length;
+  const resultsWait = syncResultsForfeits(room);
 
   let message: string | null = null;
-  if (isPaused(room)) {
+  if (resultsWait) {
+    message = `Waiting for ${resultsWait.name} to reconnect… ${resultsWaitClock(resultsWait.deadline - Date.now())}`;
+  } else if (isPaused(room)) {
     const waiting = room.players.find((p) => p.id === room.turnPlayerId);
     message = waiting
       ? `Waiting for ${waiting.name} to reconnect…`
@@ -652,7 +807,7 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
     message = "You cracked your target’s code — spectating…";
   }
 
-  const results = roundResultsOrNull(room);
+  const results = publishedResults(room);
   noteRoundEnd(room, results);
 
   return {
@@ -694,6 +849,7 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
     targetPlayers: room.targetPlayers,
     notices: currentNotices(room, viewer?.name ?? null),
     results,
+    resultsWait,
   };
 }
 
@@ -787,6 +943,10 @@ export function joinRoom(
       revealedTargets: new Map(),
       unrevealedDepartures: [],
       roundEndLogged: false,
+      frozenResults: null,
+      resultsLeftIds: new Set(),
+      resultsWaitStartedAt: null,
+      resultsWaitTimer: null,
     };
     rooms.set(roomCode, room);
     return {
@@ -982,6 +1142,10 @@ export function findMatch(
     revealedTargets: new Map(),
     unrevealedDepartures: [],
     roundEndLogged: false,
+    frozenResults: null,
+    resultsLeftIds: new Set(),
+    resultsWaitStartedAt: null,
+    resultsWaitTimer: null,
   };
   rooms.set(code, room);
   return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
@@ -1118,6 +1282,10 @@ export function startVsComputer(
     revealedTargets: new Map(),
     unrevealedDepartures: [],
     roundEndLogged: false,
+    frozenResults: null,
+    resultsLeftIds: new Set(),
+    resultsWaitStartedAt: null,
+    resultsWaitTimer: null,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return { ok: false, error: settingsError };
@@ -1341,7 +1509,7 @@ export function requestRestart(roomCode: string, playerId: string): ActionResult
     return { ok: true, room, states: broadcastStates(room) };
   }
 
-  const playAgain = roundResultsOrNull(room) !== null;
+  const playAgain = room.frozenResults != null || roundResultsOrNull(room) !== null;
   player.wantsRestart = true;
   if (room.vsComputer) {
     for (const other of room.players) {
@@ -1395,6 +1563,7 @@ function noteDisconnect(
   // Handoff sticks. Reconnecting does not take the room back.
   player.connected = false;
   player.socketId = null;
+  if (!player.disconnectedAt) player.disconnectedAt = Date.now();
 
   if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
 
@@ -1411,7 +1580,7 @@ function noteDisconnect(
     const removedId = still.id;
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
-    noteUnrevealedDeparture(current, still);
+    recordDeparture(current, still);
     captureOrphanTarget(current, still);
     promoteManager(current);
     current.players = current.players.filter((p) => p.id !== removedId);
@@ -1477,7 +1646,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   const phaseBefore = room.phase;
   const leavingName = player.name;
-  noteUnrevealedDeparture(room, player);
+  recordDeparture(room, player);
   captureOrphanTarget(room, player);
   if (room.managerId === playerId) {
     player.connected = false;
@@ -1581,6 +1750,7 @@ export function markSocketPresent(socketId: string): SocketPresence {
     if (!player) continue;
     if (player.connected && !player.disconnectTimer) return { room, changed: false };
     player.connected = true;
+    if (!player.resultsForfeited) player.disconnectedAt = null;
     if (player.disconnectTimer) {
       clearTimeout(player.disconnectTimer);
       player.disconnectTimer = null;
@@ -1604,6 +1774,10 @@ export function setReconnectGraceForTests(ms: number): void {
   reconnectGraceMs = ms;
 }
 
+export function setResultsWaitForTests(ms: number): void {
+  resultsWaitMs = ms;
+}
+
 export function clearRoomsForTests(): void {
   for (const room of rooms.values()) {
     clearAutomationTimers(room);
@@ -1614,6 +1788,7 @@ export function clearRoomsForTests(): void {
   rooms.clear();
   retiredSockets.length = 0;
   reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
+  resultsWaitMs = defaultResultsWaitMs();
 }
 
 export function getRoom(roomCode: string): Room | undefined {

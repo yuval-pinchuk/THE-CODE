@@ -28,6 +28,8 @@ type Props = {
 function playerName(state: PublicRoomState, id: string): string {
   const seated = state.players.find((player) => player.id === id)?.name;
   if (seated) return seated;
+  const snap = state.results?.entries.find((entry) => entry.playerId === id)?.playerName;
+  if (snap) return snap;
   for (const entry of state.history) {
     if (entry.playerId === id) return entry.playerName;
   }
@@ -127,10 +129,13 @@ export default function RoundResults({
   const viewerWon = results.winnerId === playerId;
   const target = winnerTarget(state);
   const seatedIds = new Set(state.players.map((player) => player.id));
-  const ranking = results.entries.filter((entry) => seatedIds.has(entry.playerId));
-  const codeCards = results.entries.filter(
-    (entry) => entry.solveOrder != null || !seatedIds.has(entry.playerId),
+  const ranking = results.entries.filter(
+    (entry) => seatedIds.has(entry.playerId) || entry.left,
   );
+  const codeCards = results.entries.filter((entry) => {
+    if (entry.left && entry.solveOrder == null) return false;
+    return entry.solveOrder != null || !seatedIds.has(entry.playerId);
+  });
   const history = [...state.history].reverse();
 
   function playAgain() {
@@ -159,7 +164,18 @@ export default function RoundResults({
           <h2 ref={headingRef} className="results-kicker" tabIndex={-1}>
             Round over
           </h2>
-          <p className="results-winner-title">{winnerTitle(viewerWon, name)}</p>
+          <p className="results-winner-title">
+            {viewerWon ? (
+              winnerTitle(true, name)
+            ) : (
+              <>
+                <span className="results-winner-label">Winner:</span>{" "}
+                <span className="results-winner-name">
+                  <bdi>{name}</bdi>
+                </span>
+              </>
+            )}
+          </p>
           {target.name ? (
             <p className="results-winner-sub">{winnerSubtitle(target.name, target.guesses)}</p>
           ) : null}
@@ -310,18 +326,19 @@ function RankRow({
   viewerId: string;
 }) {
   const player = state.players.find((item) => item.id === entry.playerId);
-  const name = player?.name ?? "";
+  const name = player?.name || entry.playerName || playerName(state, entry.playerId);
   const solved = entry.solveOrder != null;
+  const label = rankAriaLabel({
+    place: entry.solveOrder,
+    name,
+    solved,
+    guesses: entry.guessCount,
+    wrongSolves: entry.wrongSolves,
+  });
   return (
     <li
       className="results-rank"
-      aria-label={rankAriaLabel({
-        place: entry.solveOrder,
-        name,
-        solved,
-        guesses: entry.guessCount,
-        wrongSolves: entry.wrongSolves,
-      })}
+      aria-label={entry.left ? `${label}, Left` : label}
     >
       <div className="results-rank-top">
         <span className={`results-place${solved ? "" : " unranked"}`} aria-hidden="true">
@@ -334,6 +351,7 @@ function RankRow({
           {entry.playerId === viewerId ? <span className="results-badge">You</span> : null}
           {player?.isManager ? <span className="results-badge">Manager</span> : null}
           {player?.isBot ? <span className="results-badge">Computer</span> : null}
+          {entry.left ? <span className="results-badge left">Left</span> : null}
           <span className={`results-badge${solved ? "" : " quiet"}`}>
             {solved ? "Solved" : "Did not solve"}
           </span>

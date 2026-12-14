@@ -26,6 +26,7 @@ import {
   saveCoinMarks,
   type CoinMarksMap,
 } from "../notesStorage";
+import { reconnectWaitLabel } from "../roundResultsCopy";
 import { updateLockedBoard } from "../socket";
 
 type Props = {
@@ -61,6 +62,19 @@ function nextEmptyCell(
     if (grid[r][c] === null) return { row: r, col: c };
   }
   return from;
+}
+
+function ResultsReconnectWait({ name, deadline }: { name: string; deadline: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  return (
+    <div className="banner warn" role="status">
+      {reconnectWaitLabel(name, deadline - now)}
+    </div>
+  );
 }
 
 export default function Game({
@@ -312,7 +326,9 @@ export default function Game({
           </span>
         </div>
         <div style={{ height: "0.65rem" }} />
-        {state.paused ? (
+        {state.resultsWait ? (
+          <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
+        ) : state.paused ? (
           <div className="banner warn">{state.message}</div>
         ) : hasSolved ? (
           <div className="banner win">

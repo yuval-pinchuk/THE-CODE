@@ -12,6 +12,7 @@ import { Window } from "happy-dom";
 import type { Grid, PublicRoomState, RoundResults as RoundResultsPayload } from "../shared/types.ts";
 import {
   rankAriaLabel,
+  reconnectWaitLabel,
   roundAnnounce,
   showsRestartWaitingRoom,
   showsResultsScreen,
@@ -230,7 +231,10 @@ test("results copy matches the English spec table", () => {
   assert.equal(statsLine(3, 1), "3 guesses · 1 wrong solve");
   assert.equal(statsLine(1, 0), "1 guess · 0 wrong solves");
   assert.equal(roundAnnounce("Ada"), "Round over. Winner: Ada");
+  assert.equal(waitingForPlayers(1), "Waiting for 1 player to confirm");
   assert.equal(waitingForPlayers(2), "Waiting for 2 players to confirm");
+  assert.equal(reconnectWaitLabel("Cam", 45_000), "Waiting for Cam to reconnect… 0:45");
+  assert.equal(reconnectWaitLabel("Cam", 60_000), "Waiting for Cam to reconnect… 1:00");
   assert.equal(
     rankAriaLabel({ place: 1, name: "Ada", solved: true, guesses: 5, wrongSolves: 1 }),
     "Place 1, Ada, Solved, 5 guesses, 1 wrong solve",
@@ -458,7 +462,56 @@ test("waiting room tells you how many players still have to confirm", async () =
     onLeave: () => {},
   }));
   try {
-    assert.match(view.host.textContent ?? "", /Waiting for 1 players to confirm/);
+    assert.match(view.host.textContent ?? "", /Waiting for 1 player to confirm/);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("a player who leaves after results keeps a Left tag and the winner label stays visible", async () => {
+  const room = state();
+  const longName = "AbcdefghijABCDEFGHIJ";
+  const payload = results();
+  payload.winnerId = "cam";
+  payload.entries.unshift({
+    playerId: "cam",
+    solveOrder: 1,
+    guessCount: 3,
+    wrongSolves: 0,
+    targetId: "bea",
+    targetName: "Bea",
+    playerName: longName,
+    left: true,
+    targetGrid: [
+      [9, 8, 7],
+      [6, 5, 4],
+      [3, 2, 1],
+    ],
+  });
+  payload.entries = payload.entries.map((entry) =>
+    entry.playerId === "ada" ? { ...entry, solveOrder: 2 } : entry,
+  );
+  room.results = payload;
+  const view = await render(createElement(RoundResults, {
+    state: room,
+    playerId: "ada",
+    busy: false,
+    playAgainError: null,
+    onPlayAgain: () => {},
+    onViewBoard: () => {},
+    onLeave: () => {},
+  }));
+  try {
+    const names = [...view.host.querySelectorAll(".results-name")].map((node) => node.textContent ?? "");
+    assert.ok(names.some((name) => name.includes(longName)));
+    const leftRow = [...view.host.querySelectorAll(".results-rank")].find((row) =>
+      row.textContent?.includes(longName),
+    );
+    assert.match(leftRow?.textContent ?? "", /Left/);
+    assert.match(leftRow?.getAttribute("aria-label") ?? "", /Left/);
+    assert.equal(view.host.querySelector(".results-winner-label")?.textContent, "Winner:");
+    assert.match(view.host.querySelector(".results-winner-name")?.textContent ?? "", new RegExp(longName));
+    assert.equal(view.host.querySelector(".results-winner-title")?.textContent?.startsWith("Winner:"), true);
   } finally {
     await view.cleanup();
   }
@@ -475,6 +528,22 @@ test("results colors and tap sizes meet the spec", () => {
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /text-overflow:\s*ellipsis/);
   assert.match(css, /env\(safe-area-inset-bottom/);
+  assert.match(css, /\.results-name\s*\{[^}]*flex:\s*1\s+1\s+auto/s);
+  assert.match(css, /\.results-name\s*\{[^}]*min-width:\s*0/s);
+  assert.match(css, /\.results-name\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.match(css, /\.results-place\s*\{[^}]*flex-shrink:\s*0/s);
+  assert.match(css, /\.results-badges\s*\{[^}]*flex-shrink:\s*0/s);
+  assert.match(css, /\.results-badge\s*\{[^}]*flex-shrink:\s*0/s);
+  assert.match(css, /\.results-rank-top\s*\{[^}]*width:\s*100%/s);
+  assert.match(css, /\.results-rank-top\s*\{[^}]*align-self:\s*stretch/s);
+  assert.match(css, /li\.results-rank\s*\{[^}]*align-items:\s*stretch/s);
+  assert.match(css, /\.results-winner-name\s*\{[^}]*-webkit-line-clamp:\s*2/s);
+  assert.match(css, /\.results-winner-name\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+  const titleBlocks = [...css.matchAll(/\.results-winner-title\s*\{[^}]*\}/g)].map((match) => match[0]);
+  assert.ok(titleBlocks.length >= 1);
+  for (const block of titleBlocks) {
+    assert.doesNotMatch(block, /-webkit-line-clamp:\s*1/);
+  }
   for (const hex of ["#0b3d4a", "#12323c", "#fff8ef", "#fff", "#7a1f12"]) {
     assert.match(css, new RegExp(hex, "i"));
   }

@@ -44,7 +44,16 @@ export function roundAnnounce(winnerName: string): string {
 }
 
 export function waitingForPlayers(count: number): string {
-  return `Waiting for ${count} players to confirm`;
+  const noun = count === 1 ? "player" : "players";
+  return `Waiting for ${count} ${noun} to confirm`;
+}
+
+/** "Waiting for Ada to reconnect… 0:45". Seconds are ceiled so 1ms still reads 0:01. */
+export function reconnectWaitLabel(name: string, remainMs: number): string {
+  const total = Math.max(0, Math.ceil(remainMs / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `Waiting for ${name} to reconnect… ${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 export function rankAriaLabel(input: {
@@ -66,6 +75,8 @@ export function winnerName(state: PublicRoomState): string {
   if (!id) return "";
   const seated = state.players.find((player) => player.id === id);
   if (seated) return seated.name;
+  const snap = state.results?.entries.find((entry) => entry.playerId === id)?.playerName;
+  if (snap) return snap;
   for (const entry of state.history) {
     if (entry.kind === "solve" && entry.correct && entry.playerId === id) return entry.playerName;
   }

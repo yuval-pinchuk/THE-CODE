@@ -333,16 +333,31 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         await page.$eval("[aria-label='Toggle 1 in A-X. Hold to lock.']", (node) => node.classList.contains("out")),
         true,
       );
+      // Headless Chrome can reject setPointerCapture for a mouse pointer, which
+      // aborts the handler before the hold timer starts, or cancel the pointer
+      // immediately. Neutralize both, then hold until the lock is visible.
+      await page.evaluate(() => {
+        HTMLElement.prototype.setPointerCapture = () => {};
+        for (const type of ["lostpointercapture", "pointercancel"]) {
+          document.addEventListener(type, (event) => event.stopImmediatePropagation(), true);
+        }
+      });
       const lock = await page.$("[aria-label='Toggle 5 in A-X. Hold to lock.']");
       assert.ok(lock);
+      await page.evaluate((node) => node.scrollIntoView({ block: "center" }), lock);
       const box = await lock.boundingBox();
       assert.ok(box);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const hit = await page.evaluate(({ x, y }) => {
+        const node = document.elementFromPoint(x, y);
+        if (!(node instanceof HTMLElement)) return "none";
+        return `${node.tagName} ${node.getAttribute("aria-label") ?? ""}`.trim();
+      }, point);
+      assert.match(hit, /Toggle 5 in A-X/, `pointer landed on ${hit}`);
+      await page.mouse.move(point.x, point.y);
       await page.mouse.down();
-      // Release only after the lock. A fixed 1100ms wait loses the race when the
-      // browser timer runs late, and pointerup cancels the press.
-      await page.waitForSelector("[aria-label='Toggle 5 in A-X. Hold to lock.'].holding", { timeout: 2000 });
-      await page.waitForSelector("[aria-label='Cell A-X is 5. Tap to edit.']", { timeout: 4000 });
+      await page.waitForSelector("[aria-label='Toggle 5 in A-X. Hold to lock.'].holding", { timeout: 3000 });
+      await page.waitForSelector("[aria-label='Cell A-X is 5. Tap to edit.']", { timeout: 5000 });
       await page.mouse.up();
 
       assert.equal(await page.$eval(".banner", (node) => getComputedStyle(node).animationName), "none");

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CelebrationState } from "@shared/types";
+import { isComputerName, shownPlayerName } from "./PlayerName";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
@@ -112,13 +113,22 @@ export default function SolveCelebration({
           {isSolver && celebration.targetId === viewerId ? (
             t("youSolvedYour")
           ) : isSolver ? (
-            <RichText id="youSolvedNamed" values={{ name: celebration.targetName }} />
+            isComputerName(celebration.targetName) ? (
+              t("youSolvedBot")
+            ) : (
+              <RichText id="youSolvedNamed" values={{ name: celebration.targetName }} />
+            )
           ) : celebration.targetId === viewerId ? (
-            <RichText id="namedSolvedYour" values={{ name: celebration.solverName }} />
+            <RichText id="namedSolvedYour" values={{ name: shownPlayerName(t, celebration.solverName) }} />
+          ) : isComputerName(celebration.targetName) ? (
+            <RichText id="namedSolvedBot" values={{ name: shownPlayerName(t, celebration.solverName) }} />
           ) : (
             <RichText
               id="namedSolvedNamed"
-              values={{ name: celebration.solverName, target: celebration.targetName }}
+              values={{
+                name: shownPlayerName(t, celebration.solverName),
+                target: celebration.targetName,
+              }}
             />
           )}
         </h2>

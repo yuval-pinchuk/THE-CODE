@@ -4,6 +4,8 @@ import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { useBackButton } from "./useBackButton";
 import ConfirmDialog from "./components/ConfirmDialog";
+import { isComputerName } from "./components/PlayerName";
+import { cancelOpenNotesReset } from "./components/DeductionMatrix";
 import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
@@ -514,7 +516,7 @@ export default function App() {
   }
 
   async function handleKick(targetId: string, targetName: string) {
-    if (!(await askConfirm(t("removeAsk", { name: targetName }), t("remove")))) return;
+    if (!(await askConfirm(isComputerName(targetName) ? t("removeAskBot") : t("removeAsk", { name: targetName }), t("remove")))) return;
     setError(null);
     const res = await kickPlayer(targetId);
     if (!res.ok) setError(res);
@@ -802,6 +804,8 @@ export default function App() {
       settleConfirm(false);
       return true;
     }
+
+    if (cancelOpenNotesReset()) return true;
 
     if (viewingBoard) {
       setViewingBoard(false);

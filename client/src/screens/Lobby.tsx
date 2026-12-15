@@ -16,7 +16,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { legalPageHref, roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
-import PlayerName from "../components/PlayerName";
+import PlayerName, { isComputerName } from "../components/PlayerName";
 import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
@@ -435,7 +435,9 @@ export default function Lobby({
                 type="button"
                 className="kick-btn"
                 disabled={busy}
-                aria-label={t("removePlayer", { name: p.name })}
+                aria-label={
+                  isComputerName(p.name, p.isBot) ? t("removePlayerBot") : t("removePlayer", { name: p.name })
+                }
                 onClick={() => onKick(p.id, p.name)}
               >
                 {t("remove")}

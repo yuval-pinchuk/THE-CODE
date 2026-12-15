@@ -126,6 +126,30 @@ test("android app links and system-bar insets are declared", () => {
   }
 });
 
+test("notes board keeps an LTR grid, a confirmed reset, and the spec colors", () => {
+  const matrix = readFileSync(path.join(repoRoot, "client/src/components/DeductionMatrix.tsx"), "utf8");
+  const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+  assert.match(matrix, /dir="ltr"/);
+  assert.match(matrix, /stays left-to-right in Hebrew/);
+  assert.match(matrix, /ConfirmDialog/);
+  assert.match(matrix, /cancelOpenNotesReset/);
+  assert.match(matrix, /aria-disabled=\{!boardHasMarks\(notes\)\}/);
+  const instruction = css.slice(css.indexOf(".notes-instruction"), css.indexOf(".notes-legend"));
+  assert.doesNotMatch(instruction, /line-clamp/);
+  assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /#0b3d4a/);
+  assert.match(css, /#b3322e/);
+  assert.match(css, /min-height:\s*5rem/);
+  assert.match(css, /min-height:\s*3rem/);
+  assert.match(css, /gap:\s*8px/);
+  assert.doesNotMatch(css, /\.deduction-mini-digit\.out::after/);
+  const pressed = css.slice(css.indexOf(".deduction-digit:active"), css.indexOf(".deduction-digit.holding"));
+  assert.match(pressed, /background-image:\s*none/);
+  const copy = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
+  assert.match(copy, /Lock this digit/);
+  assert.match(copy, /Reset all notes\?/);
+});
+
 test("confirm dialog replaces the native prompt and exposes Cancel and Confirm", async () => {
   const win = new Window({ url: "http://localhost/" });
   const previousWindow = globalThis.window;

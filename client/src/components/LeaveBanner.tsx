@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomNotice } from "@shared/types";
+import { shownPlayerName } from "./PlayerName";
+import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 
 const VISIBLE_MS = 3000;
@@ -49,15 +51,16 @@ export default function LeaveBanner({ notices }: Props) {
     return () => window.clearTimeout(timer);
   }, [item, phase, playNext]);
 
+  const { t } = useI18n();
   if (!item) return null;
 
   return (
     <div className={`leave-banner ${phase}`} role="status" aria-live="polite">
       <div className="leave-banner-card">
         {item.code === "leftReturned" && item.name ? (
-          <RichText id="leftRoomReturned" values={{ name: item.name }} />
+          <RichText id="leftRoomReturned" values={{ name: shownPlayerName(t, item.name) }} />
         ) : item.code === "left" && item.name ? (
-          <RichText id="leftRoom" values={{ name: item.name }} />
+          <RichText id="leftRoom" values={{ name: shownPlayerName(t, item.name) }} />
         ) : (
           item.text
         )}

@@ -211,7 +211,7 @@ button {
   transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(1px) scale(0.98);
 }
 
@@ -513,25 +513,86 @@ button {
   box-shadow: 0 4px 12px rgba(11, 61, 74, 0.12);
 }
 
+.notes-panel {
+  /* 16px card inset from the spec, tightened so a classic scrollbar still
+     leaves three 80px cells on a 360px screen. */
+  padding-inline: 0.5rem;
+}
+
+.notes-instruction {
+  margin-top: 0;
+  margin-bottom: 0.45rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.notes-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.4;
+}
+
+.notes-legend-possible,
+.notes-legend-crossed {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.notes-legend-possible {
+  color: #0b3d4a;
+  font-weight: 800;
+}
+
+.notes-legend-crossed {
+  color: #b3322e;
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
+}
+
 .deduction {
   display: grid;
-  grid-template-columns: 28px repeat(3, minmax(0, 1fr));
-  gap: 0.35rem;
+  grid-template-columns: minmax(28px, max-content) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+
+.deduction .grid-col-label,
+.deduction .grid-row-label {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+  min-width: 28px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .deduction-cell {
-  background: white;
-  border: 2px solid rgba(11, 61, 74, 0.1);
+  background: #fff;
+  border: 2px solid rgba(11, 61, 74, 0.25);
   border-radius: 12px;
-  padding: 0.35rem;
-  min-height: 44px;
+  padding: 0.2rem;
   width: 100%;
   min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.15rem;
+  min-height: 5rem;
+  aspect-ratio: 1;
+  height: auto;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   font: inherit;
   color: inherit;
+  position: relative;
+  overflow: visible;
 }
 
 .deduction-cell.is-selected {
@@ -539,28 +600,28 @@ button {
 }
 
 .deduction-cell-big {
-  display: flex;
   align-items: center;
-  justify-content: center;
-  grid-template-columns: unset;
-  grid-template-rows: unset;
-  gap: 0;
-  padding: 0;
   cursor: pointer;
-  font: inherit;
-  color: inherit;
-  width: 100%;
-  min-height: 5.6rem;
+  padding: 0;
 }
 
 .deduction-cell-big.locked {
   background: #e8faf6;
-  border-color: var(--teal);
+  border: 3px solid var(--teal);
 }
 
 .deduction-cell-big.pending {
-  background: #fff8ef;
-  border-color: rgba(245, 197, 24, 0.65);
+  background: #fff;
+  border: 2px dashed #f5c518;
+}
+
+.deduction-lock {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  font-size: 0.875rem;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .deduction-big-digit {
@@ -570,7 +631,7 @@ button {
   font-family: var(--font-display);
   font-size: 2.2rem;
   font-weight: 700;
-  color: var(--navy);
+  color: #0b3d4a;
   line-height: 1;
   width: 100%;
   height: 100%;
@@ -579,37 +640,40 @@ button {
 }
 
 .deduction-digit {
-  border: none;
-  background: transparent;
-  border-radius: 6px;
-  font-size: 0.78rem;
+  border: 2px solid #0b3d4a;
+  background: #fff;
+  border-radius: 12px;
+  font-size: 1.2rem;
   font-weight: 800;
-  color: var(--navy);
-  padding: 0.15rem 0;
+  color: #0b3d4a;
+  padding: 0;
   position: relative;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  transition: transform 100ms ease, background-color 100ms ease;
+}
+
+.deduction-digit:active,
+.deduction-editor .btn:active:not([aria-disabled="true"]) {
+  transform: scale(0.96);
+  background-color: rgba(31, 138, 122, 0.18);
+  background-image: none;
 }
 
 .deduction-digit.holding {
-  background: rgba(45, 184, 162, 0.28);
-  transform: scale(1.12);
+  background: rgba(31, 138, 122, 0.18);
+  transform: scale(0.96);
 }
 
 .deduction-digit.out {
-  color: var(--muted);
-}
-
-.deduction-digit.out::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 15%;
-  inset-inline-end: 15%;
-  top: 50%;
-  height: 2px;
-  background: var(--coral);
-  transform: rotate(-20deg);
+  color: #b3322e;
+  font-weight: 500;
+  background: #fff;
+  border: 2px dashed #b3322e;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
 }
 
 .history-filter {
@@ -1651,10 +1715,24 @@ button {
 
 .confirm-modal h2 {
   font-family: var(--font-display);
-  margin: 0 0 1rem;
+  margin: 0 0 0.75rem;
   color: var(--navy);
   font-size: 1.35rem;
   line-height: 1.35;
+}
+
+.confirm-detail {
+  margin: 0 0 1rem;
+  color: var(--navy);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.btn-outline-danger {
+  background: transparent;
+  color: #b3322e;
+  border: 2px solid #b3322e;
+  box-shadow: none;
 }
 
 .confirm-actions {
@@ -1732,6 +1810,12 @@ button {
   .confetti-canvas {
     display: none !important;
   }
+
+  .deduction-digit:active,
+  .deduction-digit.holding,
+  .deduction-editor .btn:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
 .roster {
@@ -1803,33 +1887,32 @@ button {
 .deduction-mini {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.05rem;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 0;
   width: 100%;
+  height: 100%;
+  align-items: center;
   pointer-events: none;
 }
 
 .deduction-mini-digit {
   position: relative;
-  font-size: 0.75rem;
+  font-size: 1rem;
   font-weight: 800;
   text-align: center;
-  color: var(--navy);
-  line-height: 1.2;
+  color: #0b3d4a;
+  line-height: 1.1;
+  text-decoration: none;
+  opacity: 1;
 }
 
 .deduction-mini-digit.out {
-  color: var(--muted);
-}
-
-.deduction-mini-digit.out::after {
-  content: "";
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 50%;
-  height: 2px;
-  background: #b3322e;
-  transform: rotate(-18deg);
+  color: #b3322e;
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
+  opacity: 1;
 }
 
 .deduction-hint {
@@ -1863,7 +1946,8 @@ button {
 }
 
 .deduction-editor {
-  margin-top: 0.75rem;
+  grid-column: 1 / -1;
+  margin-top: 0;
   scroll-margin-top: 12px;
   scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
@@ -1876,18 +1960,94 @@ button {
 
 .deduction-editor-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(44px, 1fr));
-  gap: 0.45rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  direction: ltr;
 }
 
 .deduction-editor-grid .deduction-digit {
   width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  height: 44px;
-  font-size: 1.2rem;
-  background: rgba(11, 61, 74, 0.06);
-  border-radius: 12px;
+  min-width: 44px;
+  min-height: 3rem;
+  height: auto;
+}
+
+.deduction-editor-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.deduction-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 0.75rem;
+}
+
+.btn-secondary,
+.deduction-actions .btn,
+.deduction-editor-actions .btn {
+  min-height: 48px;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--navy);
+  border: 2px solid var(--navy);
+  box-shadow: none;
+  width: 100%;
+}
+
+.deduction-reset[aria-disabled="true"] {
+  color: #3a5862;
+  border-color: #3a5862;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.deduction-lock-digit {
+  justify-content: center;
+  gap: 0.4rem;
+  font-weight: 800;
+  color: #0b3d4a;
+  background-color: #fff;
+  background-image: linear-gradient(rgba(31, 138, 122, 0.12), rgba(31, 138, 122, 0.12));
+  border: 2px solid #1f8a7a;
+}
+
+.deduction-lock-digit[aria-disabled="true"] {
+  color: #3a5862;
+  font-weight: 700;
+  background: transparent;
+  border: 2px dashed rgba(11, 61, 74, 0.4);
+  cursor: default;
+}
+
+.deduction-lock-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #3a5862;
+  line-height: 1.35;
+}
+
+.deduction-lock-digit[aria-disabled="false"] + .deduction-lock-hint,
+.deduction-editor-actions .deduction-lock-hint.is-ready {
+  color: #0b3d4a;
+}
+
+@media (min-width: 400px) {
+  .deduction-actions {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .deduction-actions .btn {
+    width: auto;
+    flex: 1;
+  }
 }
 
 .kick-btn,

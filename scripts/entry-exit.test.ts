@@ -722,7 +722,7 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.ok(confirmAt >= 0);
   assert.ok(confirmAt < back.indexOf("leaveAppAsk"));
   assert.ok(confirmAt < back.indexOf("handleLeave"));
-  assert.match(app, /askConfirm\(t\("removeAsk"/);
+  assert.match(app, /askConfirm\([\s\S]*t\("removeAsk"/);
   assert.match(app, /askConfirm\(t\("restartAsk"\)/);
   assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
   assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);

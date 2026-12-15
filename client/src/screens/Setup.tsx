@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Grid, PublicRoomState } from "@shared/types";
 import DigitTray from "../components/DigitTray";
 import LabeledGrid from "../components/LabeledGrid";
+import { shownPlayerName } from "../components/PlayerName";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
@@ -97,7 +98,16 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
         <h2>{t("codeLocked")}</h2>
         {state.yourTargetName ? (
           <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-            <RichText id="isYourTargetDot" values={{ name: state.yourTargetName }} />
+            <RichText
+              id="isYourTargetDot"
+              values={{
+                name: shownPlayerName(
+                  t,
+                  state.yourTargetName,
+                  Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+                ),
+              }}
+            />
           </p>
         ) : null}
         <div className="banner">{t("waitingCodes")}</div>
@@ -115,7 +125,16 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
       <h2>{t("createCode")}</h2>
       {state.yourTargetName ? (
         <p style={{ marginTop: 0, color: "var(--navy)", fontWeight: 800 }}>
-          <RichText id="isYourTarget" values={{ name: state.yourTargetName }} />
+          <RichText
+            id="isYourTarget"
+            values={{
+              name: shownPlayerName(
+                t,
+                state.yourTargetName,
+                Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+              ),
+            }}
+          />
         </p>
       ) : null}
       <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>

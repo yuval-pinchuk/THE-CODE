@@ -1,7 +1,6 @@
 # Nine Lock terms of service / תנאי השימוש של Nine Lock
 
-**Effective date / תאריך תחולה:** the date this page is first published at https://nine-lock.fly.dev/terms / מיום פרסום דף זה לראשונה בכתובת https://nine-lock.fly.dev/terms
-<!-- Codemon/Opsmon: on publication, replace the line above with the actual date, e.g. "Effective date / תאריך תחולה: 16 December 2026". -->
+**Effective date / תאריך תחולה:** 15 December 2026 / 15 בדצמבר 2026
 **Contact / יצירת קשר:** ninelock.app@gmail.com
 **App / אפליקציה:** Nine Lock
 **Android application id:** `com.yuvalpinchuk.ninelock`

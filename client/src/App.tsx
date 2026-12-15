@@ -33,6 +33,7 @@ import {
 } from "./howToPlay";
 import { releaseNativeSplash } from "./nativeSplash";
 import { copy, type ConfirmLabel } from "./copy";
+import { freshRoomJoin, sessionTokenForRoom } from "./freshRoom";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
@@ -433,9 +434,7 @@ export default function App() {
       name,
       roomCode,
       intent,
-      sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
-        ? localStorage.getItem(SESSION_KEY) ?? undefined
-        : undefined,
+      sessionToken: sessionTokenForRoom(localStorage, ROOM_KEY, SESSION_KEY, roomCode),
     });
     setBusy(false);
     if (!res.ok) {
@@ -647,14 +646,13 @@ export default function App() {
     // Clear any saved seat first: removing the invite link would otherwise make that
     // seat look current, and rejoin could land in the old room while this create runs.
     linkRoomRef.current = null;
-    localStorage.removeItem(ROOM_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    const next = freshRoomJoin(localStorage, name, ROOM_KEY, SESSION_KEY);
     setReconnecting(false);
     setNeedsResync(false);
     setReconnectError(null);
     setLinkRoomCode(null);
     setRoomInUrl(null);
-    void handleJoin(name, "", "create");
+    void handleJoin(next.name, next.roomCode, next.intent);
   }
 
   function clearGuideHash() {

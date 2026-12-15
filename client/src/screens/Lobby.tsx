@@ -269,16 +269,6 @@ export default function Lobby({
           ) : null}
           {fromInviteLink ? (
             <div className="home-entry-actions">
-              <button
-                className="btn btn-primary"
-                type="submit"
-                disabled={busy}
-                aria-describedby={
-                  inviteRoomMissing ? "invite-room-missing" : shownCode ? "code-error" : undefined
-                }
-              >
-                {copy.joinRoom}
-              </button>
               {inviteRoomMissing ? (
                 <button
                   className="btn btn-primary"
@@ -290,6 +280,17 @@ export default function Lobby({
                   {copy.createNewRoom}
                 </button>
               ) : null}
+              <button
+                className={inviteRoomMissing ? "btn btn-ghost" : "btn btn-primary"}
+                type="submit"
+                disabled={busy}
+                style={inviteRoomMissing ? { width: "100%" } : undefined}
+                aria-describedby={
+                  inviteRoomMissing ? "invite-room-missing" : shownCode ? "code-error" : undefined
+                }
+              >
+                {copy.joinRoom}
+              </button>
             </div>
           ) : (
             <div className="home-entry-actions">

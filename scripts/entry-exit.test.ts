@@ -22,6 +22,7 @@ import {
   type StorageLike,
 } from "../client/src/howToPlay.ts";
 import { copy } from "../client/src/copy.ts";
+import { freshRoomJoin } from "../client/src/freshRoom.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
 import LaunchSequence from "../client/src/screens/LaunchSequence.tsx";
 import IntroSplash from "../client/src/screens/IntroSplash.tsx";
@@ -509,8 +510,17 @@ test("an expired invite offers a new room, and a taken code says the room exists
     const createButton = [...host.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Create a new room",
     );
+    const joinButton = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Join room",
+    );
     assert.ok(createButton);
+    assert.ok(joinButton);
     assert.equal(createButton.getAttribute("type"), "button");
+    assert.match(createButton.className, /btn-primary/);
+    assert.match(joinButton.className, /btn-ghost/);
+    assert.doesNotMatch(joinButton.className, /btn-primary/);
+    const labels = [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
+    assert.ok(labels.indexOf("Create a new room") < labels.indexOf("Join room"));
     assert.equal(host.querySelector("#name")?.getAttribute("aria-invalid"), null);
 
     await click("Create a new room");
@@ -553,14 +563,19 @@ test("an expired invite offers a new room, and a taken code says the room exists
     assert.equal(host.querySelector("#code")?.getAttribute("aria-invalid"), "true");
   });
 
-  const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
-  const handler = app.slice(app.indexOf("function handleCreateNewRoom"), app.indexOf("function clearGuideHash"));
-  assert.match(handler, /linkRoomRef\.current = null/);
-  assert.match(handler, /localStorage\.removeItem\(ROOM_KEY\)/);
-  assert.match(handler, /localStorage\.removeItem\(SESSION_KEY\)/);
-  assert.match(handler, /handleJoin\(name, "", "create"\)/);
-  assert.doesNotMatch(handler, /alert\s*\(|confirm\s*\(/);
-  assert.doesNotMatch(handler, /window\.localStorage/);
+  const seat = memoryStorage({
+    ofiny_room_code: "5555",
+    ofiny_session_token: "abc",
+  });
+  const payload = freshRoomJoin(seat, "Ada", "ofiny_room_code", "ofiny_session_token");
+  assert.deepEqual(payload, {
+    name: "Ada",
+    roomCode: "",
+    intent: "create",
+    sessionToken: undefined,
+  });
+  assert.equal(seat.getItem("ofiny_room_code"), null);
+  assert.equal(seat.getItem("ofiny_session_token"), null);
 });
 
 test("room not found and room full are inline on the code field", async () => {

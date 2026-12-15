@@ -140,6 +140,8 @@ test("notes board keeps an LTR grid, a confirmed reset, and the spec colors", ()
   assert.match(css, /min-height:\s*3rem/);
   assert.match(css, /gap:\s*8px/);
   assert.doesNotMatch(css, /\.deduction-mini-digit\.out::after/);
+  const pressed = css.slice(css.indexOf(".deduction-digit:active"), css.indexOf(".deduction-digit.holding"));
+  assert.match(pressed, /background-image:\s*none/);
   const copy = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
   assert.match(copy, /Lock this digit/);
   assert.match(copy, /Reset all notes\?/);

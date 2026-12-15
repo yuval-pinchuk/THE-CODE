@@ -531,6 +531,17 @@ describe("accessibility markup", () => {
       [...host.querySelectorAll("button")].find((button) => (button.getAttribute("aria-label") ?? "").startsWith("תא A X:"))?.getAttribute("aria-label"),
       "תא A X: אפשריות 2, 3, 4, 5, 6, 7, 8, 9. נמחקו 1. לחצו לעריכה.",
     );
+    const heDigits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    for (let i = 1; i < 8; i++) {
+      await act(async () => {
+        heDigits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+    }
+    const hint = host.querySelector("#deduction-lock-hint");
+    assert.equal(hint?.textContent, "9 היא הספרה היחידה שנותרה בתא A X.");
+    assert.equal(hint?.querySelector("bdi")?.getAttribute("dir"), "ltr");
+    assert.equal(hint?.querySelector("bdi")?.textContent, "9");
+    assert.equal(host.querySelector(".deduction-lock-digit")?.getAttribute("aria-disabled"), "false");
   });
 
   test("confirm dialog restores focus and closes on Escape", async () => {

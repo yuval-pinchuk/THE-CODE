@@ -662,6 +662,7 @@ button {
 .deduction-editor .btn:active:not([aria-disabled="true"]) {
   transform: scale(0.96);
   background-color: rgba(31, 138, 122, 0.18);
+  background-image: none;
 }
 
 .deduction-digit.holding {

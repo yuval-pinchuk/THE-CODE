@@ -613,4 +613,83 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       await page.close();
     }
   });
+
+  test("reset then cascade still auto-locks, and Done after unlock is not a pending digit", async () => {
+    const page = await open("game", { width: 390, height: 844 }, "reduce");
+    try {
+      await page.evaluate(() => {
+        localStorage.removeItem("ofiny_notes_1234_p1_round-1");
+        localStorage.setItem("ninelock_hold_lock_hint_dismissed", "1");
+      });
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector(".deduction-cell");
+
+      const click = (selector: string) =>
+        page.$eval(selector, (node) => {
+          if (node instanceof HTMLElement) node.click();
+        });
+      const crossTo = async (cell: string, keep: number) => {
+        await click(`[data-cell='${cell}']`);
+        await page.waitForSelector("#deduction-editor");
+        for (let digit = 1; digit <= 9; digit += 1) {
+          if (digit === keep) continue;
+          const selector = `.deduction-editor-grid .deduction-digit:nth-child(${digit})`;
+          const pressed = await page.$eval(selector, (node) => node.getAttribute("aria-pressed"));
+          if (pressed === "true") continue;
+          await click(selector);
+        }
+        await click(".deduction-lock-digit");
+        await page.waitForSelector(`[aria-label='Cell ${cell.replace("-", " ")}, locked ${keep}. Tap to edit.']`);
+      };
+
+      await crossTo("A-X", 9);
+      await click("[aria-label='Cell A X, locked 9. Tap to edit.']");
+      await page.waitForSelector("#deduction-editor");
+      await click(".deduction-done");
+      await page.waitForSelector("[data-cell='A-X']");
+      const afterDone = await page.$eval("[data-cell='A-X']", (node) => ({
+        className: node.className,
+        label: node.getAttribute("aria-label"),
+      }));
+      assert.equal(afterDone.className.includes("pending"), false);
+      assert.equal(afterDone.className.includes("locked"), false);
+      assert.equal(
+        afterDone.label,
+        "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      assert.equal(
+        await page.$eval("[data-cell='A-X']", (node) => node.getAttribute("aria-label")),
+        "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
+      );
+
+      await click("[data-cell='A-X']");
+      await page.waitForSelector("#deduction-editor");
+      await click(".deduction-lock-digit");
+      await page.waitForSelector("[aria-label='Cell A X, locked 9. Tap to edit.']");
+      await click("[aria-label='Cell A X, locked 9. Tap to edit.']");
+      await page.waitForSelector("#deduction-editor");
+      await click(".deduction-reset");
+      await page.waitForSelector("[data-testid='confirm-yes']");
+      await click("[data-testid='confirm-yes']");
+      await page.waitForSelector("[aria-label='Cell A X: all digits possible. Tap to edit.']");
+
+      const others: Array<[string, number]> = [
+        ["B-X", 1],
+        ["C-X", 2],
+        ["A-Y", 3],
+        ["B-Y", 4],
+        ["C-Y", 5],
+        ["A-Z", 6],
+        ["B-Z", 7],
+        ["C-Z", 8],
+      ];
+      for (const [cell, digit] of others) {
+        await crossTo(cell, digit);
+      }
+      await page.waitForSelector("[aria-label='Cell A X, locked 9. Tap to edit.']", { timeout: 4000 });
+    } finally {
+      await page.close();
+    }
+  });
 });

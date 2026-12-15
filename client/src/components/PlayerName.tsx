@@ -1,9 +1,13 @@
 import React from "react";
-import { useI18n } from "../i18n/I18nProvider";
+import { useI18n, type Translate } from "../i18n/I18nProvider";
+
+/** The reserved bot name is translated. The stored name stays "Computer". */
+export function shownPlayerName(t: Translate, name: string, bot = false): string {
+  return bot || name === "Computer" ? t("computer") : name;
+}
 
 /** Player names stay in their own direction. The reserved bot name is translated. */
 export default function PlayerName({ name, bot = false }: { name: string; bot?: boolean }) {
   const { t } = useI18n();
-  const shown = bot || name === "Computer" ? t("computer") : name;
-  return <bdi>{shown}</bdi>;
+  return <bdi>{shownPlayerName(t, name, bot)}</bdi>;
 }

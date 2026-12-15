@@ -527,7 +527,7 @@ describe("accessibility markup", () => {
     assert.ok(again);
   });
 
-  test("Done after unlocking a cell leaves it pending and does not start the 2s lock", async () => {
+  test("Done after unlocking a cell stays a notes cell and does not auto-lock", async () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-unlock-done" }));
     const cell = [...host.querySelectorAll("button")].find((button) =>
@@ -554,17 +554,19 @@ describe("accessibility markup", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".deduction-done")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    assert.ok(host.querySelector(".deduction-cell-big.pending"));
+    assert.equal(host.querySelector(".deduction-cell-big.pending"), null);
     assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
+    assert.equal(
+      host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label"),
+      "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
+    );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2500));
     });
-    assert.ok(host.querySelector(".deduction-cell-big.pending"));
+    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
     assert.equal(
-      [...host.querySelectorAll("button")].find((button) =>
-        button.getAttribute("aria-label") === "Cell A X, 9 only left. Tap to edit.",
-      ) != null,
-      true,
+      host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label"),
+      "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
     );
   });
 
@@ -912,5 +914,25 @@ describe("accessibility markup", () => {
     assert.match(css, /\.confetti-canvas \{\s*display: none !important;/);
     assert.match(css, /clip-path: polygon/);
     assert.match(css, /\.coin\.silver[\s\S]*linear-gradient/);
+  });
+
+  test("Hebrew celebration translates the bot name", async () => {
+    await render(createElement(I18nProvider, { key: "he-celebration", initial: "he" }, createElement(SolveCelebration, {
+      celebration: {
+        id: "c-bot",
+        solverId: "p1",
+        solverName: "Dana",
+        targetId: "bot",
+        targetName: "Computer",
+      },
+      viewerId: "p1",
+      busy: false,
+      canContinue: true,
+      onContinue: () => {},
+      onRestart: () => {},
+      onLeave: () => {},
+    })));
+    assert.equal(host.querySelector("#celebration-title")?.textContent, "פתרת את הקוד של מחשב");
+    assert.doesNotMatch(host.querySelector("#celebration-title")?.textContent ?? "", /Computer/);
   });
 });

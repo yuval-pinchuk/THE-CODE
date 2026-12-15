@@ -31,7 +31,7 @@ import { updateLockedBoard } from "../socket";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
-import PlayerName from "../components/PlayerName";
+import PlayerName, { shownPlayerName } from "../components/PlayerName";
 import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
@@ -79,9 +79,10 @@ function ResultsReconnectWait({ name, deadline }: { name: string; deadline: numb
   }, [deadline]);
   const total = Math.max(0, Math.ceil((deadline - now) / 1000));
   const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const { t } = useI18n();
   return (
     <div className="banner warn" role="status">
-      <RichText id="waitReconnectNamed" values={{ name }} /> <bdi dir="ltr">{clock}</bdi>
+      <RichText id="waitReconnectNamed" values={{ name: shownPlayerName(t, name) }} /> <bdi dir="ltr">{clock}</bdi>
     </div>
   );
 }
@@ -331,7 +332,16 @@ export default function Game({
             className="target-chip"
             onClick={() => setCircleOpen(true)}
           >
-            <RichText id="isYourTarget" values={{ name: state.yourTargetName }} />
+            <RichText
+              id="isYourTarget"
+              values={{
+                name: shownPlayerName(
+                  t,
+                  state.yourTargetName,
+                  Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+                ),
+              }}
+            />
           </button>
         ) : null}
         <div className="legend">
@@ -368,7 +378,11 @@ export default function Game({
             ) : (
               <RichText
                 id="waitingForNamed"
-                values={{ name: turnPlayer?.name ?? t("nextPlayer") }}
+                values={{
+                  name: turnPlayer
+                    ? shownPlayerName(t, turnPlayer.name, turnPlayer.isBot)
+                    : t("nextPlayer"),
+                }}
               />
             )}
           </div>
@@ -459,8 +473,8 @@ export default function Game({
                             <RichText
                               id="triedSolve"
                               values={{
-                                name: entry.playerName,
-                                target: entry.targetName,
+                                name: shownPlayerName(t, entry.playerName),
+                                target: shownPlayerName(t, entry.targetName),
                                 result: entry.correct ? t("correctBang") : t("wrong"),
                               }}
                             />
@@ -616,7 +630,18 @@ export default function Game({
               id="solve-dialog-title"
               style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingInlineEnd: "2.5rem" }}
             >
-              <RichText id="solveTitle" values={{ name: state.yourTargetName ?? t("target") }} />
+              <RichText
+                id="solveTitle"
+                values={{
+                  name: state.yourTargetName
+                    ? shownPlayerName(
+                        t,
+                        state.yourTargetName,
+                        Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+                      )
+                    : t("target"),
+                }}
+              />
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700 }}>
               {t("solveHelp")}
@@ -714,7 +739,7 @@ export default function Game({
               {guessPopup.playerId === playerId ? (
                 t("yourGuess")
               ) : (
-                <RichText id="namedGuessed" values={{ name: guessPopup.playerName }} />
+                <RichText id="namedGuessed" values={{ name: shownPlayerName(t, guessPopup.playerName) }} />
               )}
             </p>
             <h2 id="guess-result-title" className="guess-result-title">

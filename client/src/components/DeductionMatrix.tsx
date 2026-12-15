@@ -762,10 +762,13 @@ export default function DeductionMatrix({
             <div className="grid-row-label">{rowLabel}</div>
             {COL_LABELS.map((colLabel, c) => {
               const isActive = active?.r === r && active?.c === c;
+              const cellKey = `${r}:${c}`;
+              // A dashed pending digit means the 2s timer is armed. After an unlock,
+              // the timer stays off until a later toggle, so the cell stays a notes grid.
               const showBig =
                 !isActive &&
-                (notes.locked[r][c] !== null || soleSurvivor(notes.crossed[r][c]) !== null);
-              const cellKey = `${r}:${c}`;
+                (notes.locked[r][c] !== null ||
+                  (soleSurvivor(notes.crossed[r][c]) !== null && !noAutoLock.current.has(cellKey)));
               const bindCell = (node: HTMLButtonElement | null) => {
                 if (node) cellRefs.current.set(cellKey, node);
                 else cellRefs.current.delete(cellKey);

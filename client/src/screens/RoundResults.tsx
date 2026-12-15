@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import Coins from "../components/Coins";
 import LabeledGrid from "../components/LabeledGrid";
-import PlayerName from "../components/PlayerName";
+import PlayerName, { shownPlayerName } from "../components/PlayerName";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
@@ -69,10 +69,13 @@ export default function RoundResults({
   const { t, locale } = useI18n();
 
   const announcedWinner = state.results ? winnerName(state) : "";
+  const announcedBot = Boolean(
+    state.players.find((player) => player.id === state.results?.winnerId)?.isBot,
+  );
   useEffect(() => {
     if (!state.results) return;
-    setAnnounce(roundAnnounce(announcedWinner, locale));
-  }, [roundId, locale, announcedWinner, state.results]);
+    setAnnounce(roundAnnounce(shownPlayerName(t, announcedWinner, announcedBot), locale));
+  }, [roundId, locale, announcedWinner, announcedBot, state.results, t]);
 
   useEffect(() => {
     if (!results) return;
@@ -129,7 +132,11 @@ export default function RoundResults({
 
   if (!results) return null;
 
-  const name = winnerName(state);
+  const name = shownPlayerName(
+    t,
+    winnerName(state),
+    Boolean(state.players.find((player) => player.id === results.winnerId)?.isBot),
+  );
   const viewerWon = results.winnerId === playerId;
   const target = winnerTarget(state);
   const seatedIds = new Set(state.players.map((player) => player.id));
@@ -184,7 +191,7 @@ export default function RoundResults({
             <p className="results-winner-sub">
               <RichText
                 id={target.guesses === 1 ? "winnerSub1" : "winnerSub"}
-                values={{ target: target.name, n: target.guesses }}
+                values={{ target: shownPlayerName(t, target.name), n: target.guesses }}
               />
             </p>
           ) : null}
@@ -200,9 +207,9 @@ export default function RoundResults({
         <h3 className="results-section-title">{t("revealedCodes")}</h3>
         {codeCards.map((entry) => {
           const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
-          const solver = playerName(state, entry.playerId) || entry.targetName || "";
+          const solver = shownPlayerName(t, playerName(state, entry.playerId) || entry.targetName || "");
           const targetLabel = entry.targetName ? (
-            <RichText id="codeOf" values={{ target: entry.targetName }} />
+            <RichText id="codeOf" values={{ target: shownPlayerName(t, entry.targetName) }} />
           ) : (
             t("codeWord")
           );
@@ -365,7 +372,7 @@ function RankRow({
   const player = state.players.find((item) => item.id === entry.playerId);
   const raw = player?.name || entry.playerName || playerName(state, entry.playerId);
   const solved = entry.solveOrder != null;
-  const shown = player?.isBot || raw === "Computer" ? t("computer") : raw;
+  const shown = shownPlayerName(t, raw, player?.isBot);
   const label = rankAriaLabel({
     place: entry.solveOrder,
     name: shown,
@@ -412,8 +419,8 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
         <RichText
           id="triedSolve"
           values={{
-            name: entry.playerName,
-            target: entry.targetName,
+            name: shownPlayerName(t, entry.playerName),
+            target: shownPlayerName(t, entry.targetName),
             result: entry.correct ? t("correctBang") : t("wrong"),
           }}
         />

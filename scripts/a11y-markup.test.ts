@@ -591,9 +591,14 @@ describe("accessibility markup", () => {
       onLeave: () => {},
     };
     const buttons = () => Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    await render(createElement(SolveCelebration, { ...props, canContinue: false, soloWin: true }));
+    let continued = 0;
+    await render(createElement(SolveCelebration, { ...props, onContinue: () => { continued += 1; }, canContinue: false, soloWin: true }));
     assert.ok(!buttons().includes("Continue"), String(buttons()));
     assert.match(host.textContent ?? "", /You beat the computer/);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    assert.equal(continued, 0, "Escape must not dismiss into watching the computer");
     await render(createElement(SolveCelebration, { ...props, canContinue: true, soloWin: false }));
     assert.ok(buttons().includes("Continue"), String(buttons()));
   });

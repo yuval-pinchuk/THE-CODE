@@ -34,6 +34,12 @@ test("people plus a bot: Continue stays while another person still plays", () =>
   assert.equal(canContinueAfterSolve(players, "a"), true);
 });
 
+test("people plus a bot: all people solved, only the bot left, behaves as before", () => {
+  const players = [player("a", { hasSolved: true }), player("b", { hasSolved: true }), player("bot", { isBot: true })];
+  assert.equal(isSoloWinOverBots(players, "a"), false);
+  assert.equal(canContinueAfterSolve(players, "a"), true);
+});
+
 test("everyone solved or voted restart: Continue hidden as before", () => {
   const players = [player("a", { hasSolved: true }), player("b", { wantsRestart: true })];
   assert.equal(canContinueAfterSolve(players, "a"), false);

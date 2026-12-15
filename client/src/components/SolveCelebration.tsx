@@ -93,7 +93,9 @@ export default function SolveCelebration({
 }: Props) {
   const { t } = useI18n();
   const isSolver = celebration.solverId === viewerId;
-  const dialogRef = useDialogA11y(true, onContinue, celebration.id);
+  // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
+  const onEscape = soloWin ? () => {} : onContinue;
+  const dialogRef = useDialogA11y(true, onEscape, celebration.id);
 
   return (
     <div

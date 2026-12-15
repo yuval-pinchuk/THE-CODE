@@ -636,9 +636,25 @@ export default function App() {
   }
 
   function handleGoHome() {
+    linkRoomRef.current = null;
     setError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);
+  }
+
+  function handleCreateNewRoom(name: string) {
+    // Drop the dead invite before create. An empty code asks the server for a new room.
+    // Clear any saved seat first: removing the invite link would otherwise make that
+    // seat look current, and rejoin could land in the old room while this create runs.
+    linkRoomRef.current = null;
+    localStorage.removeItem(ROOM_KEY);
+    localStorage.removeItem(SESSION_KEY);
+    setReconnecting(false);
+    setNeedsResync(false);
+    setReconnectError(null);
+    setLinkRoomCode(null);
+    setRoomInUrl(null);
+    void handleJoin(name, "", "create");
   }
 
   function clearGuideHash() {
@@ -863,6 +879,7 @@ export default function App() {
           error={error}
           initialRoomCode={linkRoomCode}
           onJoin={handleJoin}
+          onCreateNewRoom={handleCreateNewRoom}
           onStart={handleStart}
           onKick={handleKick}
           onLeave={handleLeave}

@@ -4,7 +4,7 @@ import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
 import { copy } from "../copy";
-import { entryErrorField, validateHomeEntry } from "../homeEntry";
+import { entryErrorField, isMissingRoomMessage, isTakenRoomMessage, validateHomeEntry } from "../homeEntry";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
 import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
@@ -20,6 +20,7 @@ type Props = {
   error: string | null;
   initialRoomCode: string | null;
   onJoin: (name: string, roomCode: string, intent: RoomEntryIntent) => void;
+  onCreateNewRoom: (name: string) => void;
   onStart: () => void;
   onKick: (playerId: string, name: string) => void;
   onLeave: () => void;
@@ -38,6 +39,7 @@ export default function Lobby({
   error,
   initialRoomCode,
   onJoin,
+  onCreateNewRoom,
   onStart,
   onKick,
   onLeave,
@@ -75,6 +77,15 @@ export default function Lobby({
     const trimmedName = name.trim();
     safeLocalStorage.setItem("ofiny_name", trimmedName);
     onJoin(trimmedName, code.trim(), intent);
+  }
+
+  function createNewRoom() {
+    const next = validateHomeEntry(name, "", "create");
+    setNameError(next.nameError);
+    if (next.nameError) return;
+    const trimmedName = name.trim();
+    safeLocalStorage.setItem("ofiny_name", trimmedName);
+    onCreateNewRoom(trimmedName);
   }
 
   function handleSubmit(e: FormEvent) {
@@ -179,15 +190,24 @@ export default function Lobby({
   }
 
   if (!state) {
-    const serverField = error ? entryErrorField(error) : null;
+    const inviteRoomMissing = fromInviteLink && Boolean(error) && isMissingRoomMessage(error ?? "");
+    const serverField = error && !inviteRoomMissing ? entryErrorField(error) : null;
     const shownName = nameError ?? (serverField === "name" ? error : null);
-    const shownCode = codeError ?? (serverField === "code" ? error : null);
+    const shownCode =
+      codeError ??
+      (!inviteRoomMissing && error && isTakenRoomMessage(error) ? copy.roomAlreadyExists : null) ??
+      (serverField === "code" ? error : null);
     const shownForm = serverField === "form" ? error : null;
     return (
       <div className="panel">
         <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Enter a room"}</h2>
         {fromInviteLink ? (
           <p className="lobby-lead">Enter your name to join this room.</p>
+        ) : null}
+        {inviteRoomMissing ? (
+          <div id="invite-room-missing" className="error" role="alert">
+            {copy.roomNotFoundExpired}
+          </div>
         ) : null}
         {shownForm ? (
           <div className="error" role="alert">{shownForm}</div>
@@ -244,14 +264,29 @@ export default function Lobby({
             <p id="code-error" className="field-error" role="alert">{shownCode}</p>
           ) : null}
           {fromInviteLink ? (
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={busy}
-              aria-describedby={shownCode ? "code-error" : undefined}
-            >
-              {copy.joinRoom}
-            </button>
+            <div className="home-entry-actions">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={busy}
+                aria-describedby={
+                  inviteRoomMissing ? "invite-room-missing" : shownCode ? "code-error" : undefined
+                }
+              >
+                {copy.joinRoom}
+              </button>
+              {inviteRoomMissing ? (
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={busy}
+                  aria-describedby="invite-room-missing"
+                  onClick={createNewRoom}
+                >
+                  {copy.createNewRoom}
+                </button>
+              ) : null}
+            </div>
           ) : (
             <div className="home-entry-actions">
               <button

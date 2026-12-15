@@ -90,6 +90,7 @@ function Shell(props: { state: PublicRoomState | null; playerId: string | null; 
 function lobbyHandlers() {
   return {
     onJoin: noop,
+    onCreateNewRoom: noop,
     onStart: noop,
     onKick: noop,
     onLeave: noop,

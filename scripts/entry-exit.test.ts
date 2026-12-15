@@ -21,6 +21,7 @@ import {
   splashHoldAfterReady,
   type StorageLike,
 } from "../client/src/howToPlay.ts";
+import { copy } from "../client/src/copy.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
 import LaunchSequence from "../client/src/screens/LaunchSequence.tsx";
 import IntroSplash from "../client/src/screens/IntroSplash.tsx";
@@ -155,6 +156,8 @@ test("home entry errors stay on the matching field", () => {
   assert.equal(validateHomeEntry("Ada", "12", "create").codeError, CODE_INVALID);
   assert.equal(validateHomeEntry("Ada", "1234", "join").codeError, null);
   assert.equal(entryErrorField("Room not found."), "code");
+  assert.equal(entryErrorField("Room not found. It may have expired."), "code");
+  assert.equal(entryErrorField("That room already exists."), "code");
   assert.equal(entryErrorField("Room is full (max 8 players)."), "code");
   assert.equal(entryErrorField("Please enter a display name."), "name");
   assert.equal(entryErrorField("Not connected. Try again."), "form");
@@ -337,6 +340,7 @@ function lobbyProps(onJoin: (name: string, code: string, intent: "create" | "joi
     error: null,
     initialRoomCode: null,
     onJoin,
+    onCreateNewRoom: () => {},
     onStart: () => {},
     onKick: () => {},
     onLeave: () => {},
@@ -478,6 +482,72 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal(calls[1]?.intent, "create");
     assert.equal(calls[1]?.code, "");
   });
+});
+
+test("an expired invite offers a new room, and a taken code says the room exists", async () => {
+  assert.equal(copy.roomNotFoundExpired, "Room not found. It may have expired.");
+  assert.equal(copy.createNewRoom, "Create a new room");
+  assert.equal(copy.roomAlreadyExists, "That room already exists.");
+
+  const Home = await loadLobby();
+  const joins: Array<{ name: string; code: string; intent: string }> = [];
+  const created: string[] = [];
+  await withDom(async ({ host, root, typeInto, click }) => {
+    await act(async () => {
+      root.render(createElement(Home, lobbyProps((name, code, intent) => {
+        joins.push({ name, code, intent });
+      }, {
+        error: "Room not found.",
+        initialRoomCode: "9191",
+        onCreateNewRoom: (name: string) => {
+          created.push(name);
+        },
+      })));
+    });
+    assert.equal(host.querySelector("#invite-room-missing")?.textContent, copy.roomNotFoundExpired);
+    assert.equal(host.querySelector("#code-error"), null);
+    const createButton = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Create a new room",
+    );
+    assert.ok(createButton);
+    assert.equal(createButton.getAttribute("type"), "button");
+    assert.equal(host.querySelector("#name")?.getAttribute("aria-invalid"), null);
+
+    await click("Create a new room");
+    assert.deepEqual(created, []);
+    assert.equal(joins.length, 0);
+    assert.equal(host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
+
+    await typeInto("#name", "Ada");
+    await click("Create a new room");
+    assert.deepEqual(created, ["Ada"]);
+    assert.deepEqual(joins, []);
+
+    await act(async () => {
+      root.render(createElement(Home, lobbyProps((name, code, intent) => {
+        joins.push({ name, code, intent });
+      }, {
+        error: "That room already exists.",
+        initialRoomCode: null,
+      })));
+    });
+    assert.equal(host.querySelector("#code-error")?.textContent, "That room already exists.");
+    assert.equal(host.querySelector("#invite-room-missing"), null);
+    assert.equal(
+      [...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Create a new room"),
+      false,
+    );
+    assert.equal(host.querySelector("#code")?.getAttribute("aria-invalid"), "true");
+  });
+
+  const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
+  const handler = app.slice(app.indexOf("function handleCreateNewRoom"), app.indexOf("function clearGuideHash"));
+  assert.match(handler, /linkRoomRef\.current = null/);
+  assert.match(handler, /localStorage\.removeItem\(ROOM_KEY\)/);
+  assert.match(handler, /localStorage\.removeItem\(SESSION_KEY\)/);
+  assert.match(handler, /handleJoin\(name, "", "create"\)/);
+  assert.doesNotMatch(handler, /alert\s*\(|confirm\s*\(/);
+  assert.doesNotMatch(handler, /window\.localStorage/);
 });
 
 test("room not found and room full are inline on the code field", async () => {

@@ -21,7 +21,7 @@ import {
   splashHoldAfterReady,
   type StorageLike,
 } from "../client/src/howToPlay.ts";
-import { copy } from "../client/src/copy.ts";
+import { copy, copyHe, roomPhrase } from "../client/src/copy.ts";
 import { freshRoomJoin } from "../client/src/freshRoom.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
 import LaunchSequence from "../client/src/screens/LaunchSequence.tsx";
@@ -489,6 +489,20 @@ test("an expired invite offers a new room, and a taken code says the room exists
   assert.equal(copy.roomNotFoundExpired, "Room not found. It may have expired.");
   assert.equal(copy.createNewRoom, "Create a new room");
   assert.equal(copy.roomAlreadyExists, "That room already exists.");
+  assert.equal(copyHe.roomNotFoundExpired, "החדר לא נמצא. ייתכן שתוקפו פג.");
+  assert.equal(copyHe.createNewRoom, "צור חדר חדש");
+  assert.equal(copyHe.roomAlreadyExists, "החדר הזה כבר קיים.");
+  assert.equal(roomPhrase("createNewRoom", "he"), copyHe.createNewRoom);
+  assert.equal(roomPhrase("createNewRoom", "he-IL"), copyHe.createNewRoom);
+  assert.equal(roomPhrase("roomAlreadyExists", "en"), copy.roomAlreadyExists);
+  const bidi = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+  assert.doesNotMatch(copyHe.roomNotFoundExpired, bidi);
+  assert.doesNotMatch(copyHe.createNewRoom, bidi);
+  assert.doesNotMatch(copyHe.roomAlreadyExists, bidi);
+  const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+  const inviteActions = cssBlock(css, ".invite-missing-actions .btn {");
+  assert.match(inviteActions, /min-height:\s*48px/);
+  assert.match(inviteActions, /min-width:\s*48px/);
 
   const Home = await loadLobby();
   const joins: Array<{ name: string; code: string; intent: string }> = [];
@@ -505,8 +519,18 @@ test("an expired invite offers a new room, and a taken code says the room exists
         },
       })));
     });
-    assert.equal(host.querySelector("#invite-room-missing")?.textContent, copy.roomNotFoundExpired);
+    const missing = host.querySelector("#invite-room-missing");
+    assert.equal(missing?.textContent, copy.roomNotFoundExpired);
+    assert.equal(document.activeElement, missing);
     assert.equal(host.querySelector("#code-error"), null);
+    const actionLabels = [...host.querySelectorAll(".invite-missing-actions > *")].map(
+      (el) => el.textContent?.trim(),
+    );
+    assert.deepEqual(actionLabels, [
+      "Room not found. It may have expired.",
+      "Create a new room",
+      "Join room",
+    ]);
     const createButton = [...host.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Create a new room",
     );
@@ -561,6 +585,42 @@ test("an expired invite offers a new room, and a taken code says the room exists
       false,
     );
     assert.equal(host.querySelector("#code")?.getAttribute("aria-invalid"), "true");
+
+    host.ownerDocument.documentElement.lang = "he";
+    await act(async () => {
+      root.render(createElement(Home, lobbyProps(() => {}, {
+        error: "Room not found.",
+        initialRoomCode: "9191",
+      })));
+    });
+    assert.equal(host.querySelector("#invite-room-missing")?.textContent, "החדר לא נמצא. ייתכן שתוקפו פג.");
+    const hebrewCreate = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "צור חדר חדש",
+    );
+    const hebrewJoin = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Join room",
+    );
+    assert.ok(hebrewCreate);
+    assert.ok(hebrewJoin);
+    assert.match(hebrewCreate.className, /btn-primary/);
+    assert.match(hebrewJoin.className, /btn-ghost/);
+    const hebrewOrder = [...host.querySelectorAll(".invite-missing-actions > *")].map(
+      (el) => el.textContent?.trim(),
+    );
+    assert.deepEqual(hebrewOrder, [
+      "החדר לא נמצא. ייתכן שתוקפו פג.",
+      "צור חדר חדש",
+      "Join room",
+    ]);
+
+    await act(async () => {
+      root.render(createElement(Home, lobbyProps(() => {}, {
+        error: "That room already exists.",
+        initialRoomCode: null,
+      })));
+    });
+    assert.equal(host.querySelector("#code-error")?.textContent, "החדר הזה כבר קיים.");
+    host.ownerDocument.documentElement.lang = "en";
   });
 
   const seat = memoryStorage({

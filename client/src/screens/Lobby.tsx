@@ -1,9 +1,9 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
-import { copy } from "../copy";
+import { copy, roomPhrase } from "../copy";
 import { entryErrorField, isMissingRoomMessage, isTakenRoomMessage, validateHomeEntry } from "../homeEntry";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
@@ -62,6 +62,18 @@ export default function Lobby({
   const [vsOpen, setVsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const fromInviteLink = Boolean(initialRoomCode);
+  const uiLang = typeof document !== "undefined" ? document.documentElement.lang : "";
+  const roomNotFoundExpired = roomPhrase("roomNotFoundExpired", uiLang);
+  const createNewRoomLabel = roomPhrase("createNewRoom", uiLang);
+  const roomAlreadyExistsLabel = roomPhrase("roomAlreadyExists", uiLang);
+  const inviteRoomMissing =
+    !state && fromInviteLink && Boolean(error) && isMissingRoomMessage(error ?? "");
+  const missingAlertRef = useRef<HTMLDivElement>(null);
+  const missingWasShown = useRef(false);
+  useEffect(() => {
+    if (inviteRoomMissing && !missingWasShown.current) missingAlertRef.current?.focus();
+    missingWasShown.current = inviteRoomMissing;
+  }, [inviteRoomMissing]);
 
   const inviteUrl = useMemo(
     () => (state ? roomInviteUrl(state.code) : ""),
@@ -194,12 +206,11 @@ export default function Lobby({
   }
 
   if (!state) {
-    const inviteRoomMissing = fromInviteLink && Boolean(error) && isMissingRoomMessage(error ?? "");
     const serverField = error && !inviteRoomMissing ? entryErrorField(error) : null;
     const shownName = nameError ?? (serverField === "name" ? error : null);
     const shownCode =
       codeError ??
-      (!inviteRoomMissing && error && isTakenRoomMessage(error) ? copy.roomAlreadyExists : null) ??
+      (!inviteRoomMissing && error && isTakenRoomMessage(error) ? roomAlreadyExistsLabel : null) ??
       (serverField === "code" ? error : null);
     const shownForm = serverField === "form" ? error : null;
     return (
@@ -207,11 +218,6 @@ export default function Lobby({
         <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Enter a room"}</h2>
         {fromInviteLink ? (
           <p className="lobby-lead">Enter your name to join this room.</p>
-        ) : null}
-        {inviteRoomMissing ? (
-          <div id="invite-room-missing" className="error" role="alert">
-            {copy.roomNotFoundExpired}
-          </div>
         ) : null}
         {shownForm ? (
           <div className="error" role="alert">{shownForm}</div>
@@ -268,7 +274,18 @@ export default function Lobby({
             <p id="code-error" className="field-error" role="alert">{shownCode}</p>
           ) : null}
           {fromInviteLink ? (
-            <div className="home-entry-actions">
+            <div className={inviteRoomMissing ? "home-entry-actions invite-missing-actions" : "home-entry-actions"}>
+              {inviteRoomMissing ? (
+                <div
+                  id="invite-room-missing"
+                  className="error"
+                  role="alert"
+                  tabIndex={-1}
+                  ref={missingAlertRef}
+                >
+                  {roomNotFoundExpired}
+                </div>
+              ) : null}
               {inviteRoomMissing ? (
                 <button
                   className="btn btn-primary"
@@ -277,7 +294,7 @@ export default function Lobby({
                   aria-describedby="invite-room-missing"
                   onClick={createNewRoom}
                 >
-                  {copy.createNewRoom}
+                  {createNewRoomLabel}
                 </button>
               ) : null}
               <button

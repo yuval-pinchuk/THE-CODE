@@ -166,7 +166,7 @@ describe("accessibility markup", () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-mark" }));
     const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A-X: all digits. Tap to edit notes.",
+      button.getAttribute("aria-label") === "123456789 Cell A-X: all digits. Tap to edit notes.",
     );
     assert.ok(cell);
     const minis = cell.querySelectorAll(".deduction-mini-digit");
@@ -183,7 +183,8 @@ describe("accessibility markup", () => {
     const crossed = host.querySelector(".deduction-editor-grid .deduction-digit");
     assert.ok(crossed?.classList.contains("out"));
     const marked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A-X: 2, 3, 4, 5, 6, 7, 8, 9 remaining. Tap to edit notes.",
+      button.getAttribute("aria-label") ===
+        "123456789 Cell A-X: 2, 3, 4, 5, 6, 7, 8, 9 remaining. Tap to edit notes.",
     );
     assert.ok(marked);
   });
@@ -191,7 +192,7 @@ describe("accessibility markup", () => {
   test("a second tap on the selected cell closes the editor", async () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-toggle" }));
-    const cellLabel = "Cell A-X: all digits. Tap to edit notes.";
+    const cellLabel = "123456789 Cell A-X: all digits. Tap to edit notes.";
     const cell = () =>
       [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
     assert.ok(cell());
@@ -242,7 +243,7 @@ describe("accessibility markup", () => {
       configurable: true,
       value: { offsetTop: 0, height: 400, addEventListener() {}, removeEventListener() {} },
     });
-    const cellLabel = "Cell A-X: all digits. Tap to edit notes.";
+    const cellLabel = "123456789 Cell A-X: all digits. Tap to edit notes.";
     try {
       await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-scroll" }));
       const cell = () =>

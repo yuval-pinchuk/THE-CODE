@@ -33,15 +33,27 @@ export function RichText({ id, values }: { id: MessageKey; values?: Vars }) {
   return <>{renderParts(locale, id, values)}</>;
 }
 
+function shown(values: Vars | undefined, key: string): string {
+  const raw = values?.[key];
+  return raw == null ? "" : String(raw);
+}
+
 export function renderParts(locale: Locale, id: MessageKey, values?: Vars) {
   const template = translate(locale, id);
-  const parts = template.split(/(\{[a-zA-Z]+\})/g);
+  const parts = template.split(/(\{[a-zA-Z]+\}\/\{[a-zA-Z]+\}|\{[a-zA-Z]+\})/g);
   return parts.map((part, index) => {
+    const ratio = /^\{([a-zA-Z]+)\}\/\{([a-zA-Z]+)\}$/.exec(part);
+    if (ratio) {
+      return (
+        <bdi key={index} dir="ltr">
+          {`${shown(values, ratio[1])}/${shown(values, ratio[2])}`}
+        </bdi>
+      );
+    }
     const match = /^\{([a-zA-Z]+)\}$/.exec(part);
     if (!match) return <Fragment key={index}>{part}</Fragment>;
     const key = match[1];
-    const raw = values?.[key];
-    const text = raw == null ? "" : String(raw);
+    const text = shown(values, key);
     if (LTR.has(key) || /^\d[\d:./]*$/.test(text)) {
       return (
         <bdi key={index} dir="ltr">

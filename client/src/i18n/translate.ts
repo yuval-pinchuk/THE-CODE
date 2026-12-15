@@ -7,6 +7,14 @@ const tables: Record<Locale, Record<MessageKey, string>> = {
   he: hebrew,
 };
 
+/** Keeps "2/8" from painting as "8/2" inside Hebrew. */
+const LRI = "\u2066";
+const PDI = "\u2069";
+
+export function isolateRatios(text: string): string {
+  return text.replace(/(\d[\d:.]*)\/(\d[\d:.]*)/g, `${LRI}$1/$2${PDI}`);
+}
+
 export function translate(
   locale: Locale,
   key: MessageKey,
@@ -17,6 +25,7 @@ export function translate(
   for (const [name, value] of Object.entries(vars)) {
     text = text.replaceAll(`{${name}}`, value == null ? "" : String(value));
   }
+  if (locale === "he") text = isolateRatios(text);
   return text;
 }
 

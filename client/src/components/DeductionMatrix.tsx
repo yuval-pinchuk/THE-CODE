@@ -59,11 +59,15 @@ export function deductionCellLabel(col: string, row: string, crossed: boolean[])
   return `Cell ${col}-${row}: ${digits}. Tap to edit notes.`;
 }
 
+/** On-screen mini digits are concatenated, so the accessible name starts with this run. */
+export const VISIBLE_NOTE_DIGITS = "123456789";
+
 function notesAria(t: Translate, col: string, row: string, crossed: boolean[]): string {
   const remaining = crossed.flatMap((on, i) => (on ? [] : [String(i + 1)]));
   const cell = `${col}-${row}`;
-  if (remaining.length === 9) return t("cellNotesAll", { cell });
-  return t("cellNotesSome", { cell, digits: remaining.join(", ") });
+  const wording =
+    remaining.length === 9 ? t("cellNotesAll", { cell }) : t("cellNotesSome", { cell, digits: remaining.join(", ") });
+  return `${VISIBLE_NOTE_DIGITS} ${wording}`;
 }
 
 function soleSurvivor(cell: boolean[]): number | null {

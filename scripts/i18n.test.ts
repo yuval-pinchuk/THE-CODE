@@ -16,6 +16,8 @@ import { hebrew } from "../client/src/i18n/he.ts";
 import { I18nProvider, useI18n } from "../client/src/i18n/I18nProvider.tsx";
 import { applyDocumentLocale, localeFromNavigator, LOCALE_KEY } from "../client/src/i18n/locale.ts";
 import { ERROR_CODE_KEYS, presentError } from "../client/src/i18n/presentError.ts";
+import { RichText } from "../client/src/i18n/RichText.tsx";
+import { translate } from "../client/src/i18n/translate.ts";
 import { languagePickerVisible } from "../client/src/components/LanguagePicker.tsx";
 import { statsLine, waitingForPlayers, winnerSubtitle, winnerTitle } from "../client/src/roundResultsCopy.ts";
 import { ERROR_CODES } from "../shared/errorCodes.ts";
@@ -118,6 +120,64 @@ test("document direction follows the locale", () => {
   applyDocumentLocale("en");
   assert.equal(win.document.documentElement.dir, "ltr");
   globalThis.document = previous;
+});
+
+test("Hebrew N/M counts stay in written order", async () => {
+  const win = new Window({ url: "http://localhost/" });
+  const previous = { window: globalThis.window, document: globalThis.document };
+  globalThis.window = win as unknown as Window & typeof globalThis.window;
+  globalThis.document = win.document as unknown as Document;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  win.document.documentElement.dir = "rtl";
+
+  function Ratios() {
+    return createElement(
+      "div",
+      null,
+      createElement(RichText, { id: "lobbyRatio", values: { connected: 2, max: 8 } }),
+      createElement(RichText, { id: "matchRatio", values: { connected: 2, target: 8 } }),
+      createElement(RichText, { id: "guideKicker", values: { step: 1, total: 8 } }),
+    );
+  }
+
+  const host = win.document.createElement("div");
+  win.document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(I18nProvider, { initial: "he" }, createElement(Ratios)));
+  });
+
+  const ratios = [...host.querySelectorAll("bdi[dir='ltr']")].map((node) => node.textContent);
+  assert.deepEqual(ratios, ["2/8", "2/8", "1/8"]);
+  assert.equal([...host.querySelectorAll("bdi")].some((node) => node.textContent === "2"), false);
+  assert.equal([...host.querySelectorAll("bdi")].some((node) => node.textContent === "8"), false);
+  assert.match(host.textContent ?? "", /2\/8 שחקנים/);
+  assert.match(host.textContent ?? "", /איך משחקים · 1\/8/);
+
+  const lri = "\u2066";
+  const pdi = "\u2069";
+  assert.equal(
+    translate("he", "lookingExact", { connected: 2, target: 8 }),
+    `מחפשים שחקנים… ${lri}2/8${pdi}`,
+  );
+  assert.equal(
+    translate("he", "startGameCount", { connected: 2, target: 8 }),
+    `התחל משחק (${lri}2/8${pdi})`,
+  );
+  assert.equal(
+    translate("he", "waitingForCount", { needed: 4, connected: 2 }),
+    `ממתינים ל-4 שחקנים (${lri}2/4${pdi}).`,
+  );
+  assert.equal(
+    translate("en", "lobbyRatio", { connected: 2, max: 8 }),
+    "2/8 players · Manager starts with 2 or more.",
+  );
+
+  await act(async () => {
+    root.unmount();
+  });
+  globalThis.window = previous.window;
+  globalThis.document = previous.document;
 });
 
 test("language picker is on home and in the lobby, and hidden once a round starts", () => {

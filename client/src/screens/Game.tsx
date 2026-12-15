@@ -31,7 +31,7 @@ import { updateLockedBoard } from "../socket";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
-import PlayerName, { shownPlayerName } from "../components/PlayerName";
+import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
@@ -82,7 +82,12 @@ function ResultsReconnectWait({ name, deadline }: { name: string; deadline: numb
   const { t } = useI18n();
   return (
     <div className="banner warn" role="status">
-      <RichText id="waitReconnectNamed" values={{ name: shownPlayerName(t, name) }} /> <bdi dir="ltr">{clock}</bdi>
+      {isComputerName(name) ? (
+        t("waitReconnectBot")
+      ) : (
+        <RichText id="waitReconnectNamed" values={{ name }} />
+      )}{" "}
+      <bdi dir="ltr">{clock}</bdi>
     </div>
   );
 }
@@ -375,14 +380,12 @@ export default function Game({
               state.messageCode ? <StatusText state={state} /> : state.message ?? t("solvedWaiting")
             ) : myTurn ? (
               t("yourTurn")
+            ) : turnPlayer && isComputerName(turnPlayer.name, turnPlayer.isBot) ? (
+              t("waitingForBot")
             ) : (
               <RichText
                 id="waitingForNamed"
-                values={{
-                  name: turnPlayer
-                    ? shownPlayerName(t, turnPlayer.name, turnPlayer.isBot)
-                    : t("nextPlayer"),
-                }}
+                values={{ name: turnPlayer?.name ?? t("nextPlayer") }}
               />
             )}
           </div>
@@ -471,10 +474,10 @@ export default function Game({
                         return (
                           <li key={entry.id}>
                             <RichText
-                              id="triedSolve"
+                              id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
                               values={{
                                 name: shownPlayerName(t, entry.playerName),
-                                target: shownPlayerName(t, entry.targetName),
+                                target: entry.targetName,
                                 result: entry.correct ? t("correctBang") : t("wrong"),
                               }}
                             />
@@ -630,18 +633,15 @@ export default function Game({
               id="solve-dialog-title"
               style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingInlineEnd: "2.5rem" }}
             >
-              <RichText
-                id="solveTitle"
-                values={{
-                  name: state.yourTargetName
-                    ? shownPlayerName(
-                        t,
-                        state.yourTargetName,
-                        Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
-                      )
-                    : t("target"),
-                }}
-              />
+              {state.yourTargetName &&
+              isComputerName(
+                state.yourTargetName,
+                Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+              ) ? (
+                t("solveTitleBot")
+              ) : (
+                <RichText id="solveTitle" values={{ name: state.yourTargetName ?? t("target") }} />
+              )}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700 }}>
               {t("solveHelp")}

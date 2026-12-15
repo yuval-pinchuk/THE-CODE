@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
-import { shownPlayerName } from "./PlayerName";
+import { isComputerName, shownPlayerName } from "./PlayerName";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
@@ -76,7 +76,11 @@ export default function AssignmentCircle({
               ×
             </button>
             <h2 id="assignment-peek-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
-              <RichText id="namedBoard" values={{ name: shownPlayerName(t, peekPlayer.name, peekPlayer.isBot) }} />
+              {isComputerName(peekPlayer.name, peekPlayer.isBot) ? (
+                t("namedBoardBot")
+              ) : (
+                <RichText id="namedBoard" values={{ name: peekPlayer.name }} />
+              )}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>
               {t("lockedOnly")}
@@ -85,7 +89,11 @@ export default function AssignmentCircle({
               className="assignment-peek-grid"
               dir="ltr"
               role="img"
-              aria-label={t("namedLocked", { name: shownPlayerName(t, peekPlayer.name, peekPlayer.isBot) })}
+              aria-label={
+                isComputerName(peekPlayer.name, peekPlayer.isBot)
+                  ? t("namedLockedBot")
+                  : t("namedLocked", { name: peekPlayer.name })
+              }
             >
               <div className="assignment-peek-corner" />
               {COL_LABELS.map((label) => (
@@ -173,7 +181,11 @@ export default function AssignmentCircle({
                     role={isYou ? undefined : "button"}
                     tabIndex={isYou ? undefined : 0}
                     aria-label={
-                      isYou ? undefined : t("viewLocked", { name: shownPlayerName(t, player.name, player.isBot) })
+                      isYou
+                        ? undefined
+                        : isComputerName(player.name, player.isBot)
+                          ? t("viewLockedBot")
+                          : t("viewLocked", { name: player.name })
                     }
                     onClick={
                       isYou

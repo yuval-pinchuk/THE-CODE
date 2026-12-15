@@ -46,6 +46,12 @@ test("Hebrew catalog matches every English key and the results spec strings", ()
     assert.ok(hebrew[key as keyof typeof copy].length > 0, key);
   }
   assert.equal(hebrew.crossOutBot, "מחקו מספרים שלא יכולים לשבת בתאי המחשב.");
+  assert.equal(hebrew.waitingForBot, "ממתינים למחשב…");
+  assert.equal(copy.waitingForBot, "Waiting for Computer…");
+  assert.equal(hebrew.youSolvedBot, "פתרת את הקוד של המחשב");
+  assert.equal(copy.youSolvedBot, "You solved Computer’s code");
+  assert.equal(hebrew.solveTitleBot, "פתרון הקוד של המחשב");
+  assert.equal(hebrew.waitReconnectBot, "ממתינים למחשב להתחבר מחדש…");
   assert.equal(copy.crossOutBot, "Cross out numbers that can’t fit the Computer’s cells.");
   assert.equal(hebrew.crossOut, "מחקו מספרים שלא יכולים לשבת בתאים של {name}.");
   assert.equal(copy.legendPossible, "Possible");

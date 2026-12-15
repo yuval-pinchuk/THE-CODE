@@ -932,7 +932,7 @@ describe("accessibility markup", () => {
       onRestart: () => {},
       onLeave: () => {},
     })));
-    assert.equal(host.querySelector("#celebration-title")?.textContent, "פתרת את הקוד של מחשב");
+    assert.equal(host.querySelector("#celebration-title")?.textContent, "פתרת את הקוד של המחשב");
     assert.doesNotMatch(host.querySelector("#celebration-title")?.textContent ?? "", /Computer/);
   });
 });

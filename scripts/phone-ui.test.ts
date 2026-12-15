@@ -134,6 +134,9 @@ test("notes board keeps an LTR grid, a confirmed reset, and the spec colors", ()
   assert.match(matrix, /ConfirmDialog/);
   assert.match(matrix, /cancelOpenNotesReset/);
   assert.match(matrix, /aria-disabled=\{!boardHasMarks\(notes\)\}/);
+  const instruction = css.slice(css.indexOf(".notes-instruction"), css.indexOf(".notes-legend"));
+  assert.doesNotMatch(instruction, /line-clamp/);
+  assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /#0b3d4a/);
   assert.match(css, /#b3322e/);
   assert.match(css, /min-height:\s*5rem/);

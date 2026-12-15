@@ -543,6 +543,28 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "32px";
       });
+      const editorFit = await page.evaluate(() => {
+        const grid = document.querySelector(".deduction-editor-grid");
+        const panel = document.querySelector(".notes-panel");
+        const instruction = document.querySelector(".notes-instruction");
+        if (!(grid instanceof HTMLElement) || !(panel instanceof HTMLElement)) return null;
+        const digits = [...grid.querySelectorAll(".deduction-digit")].map((node) => {
+          const box = node.getBoundingClientRect();
+          return { width: box.width, height: box.height, right: box.right };
+        });
+        const panelBox = panel.getBoundingClientRect();
+        return {
+          minDigit: Math.min(...digits.map((digit) => digit.width)),
+          minDigitHeight: Math.min(...digits.map((digit) => digit.height)),
+          inside: digits.every((digit) => digit.right <= panelBox.right + 1),
+          instructionClamp: instruction ? getComputedStyle(instruction).webkitLineClamp : "",
+        };
+      });
+      assert.ok(editorFit);
+      assert.ok(editorFit.minDigit >= 44, `digit width ${editorFit.minDigit}`);
+      assert.ok(editorFit.minDigitHeight >= 44);
+      assert.equal(editorFit.inside, true);
+      assert.equal(editorFit.instructionClamp, "none");
       const clipped = await page.evaluate(() => {
         const nodes = [...document.querySelectorAll(".deduction-mini-digit, .grid-col-label, .grid-row-label, .deduction-editor-label")];
         return nodes.flatMap((node) => {

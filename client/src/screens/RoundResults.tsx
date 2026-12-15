@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import Coins from "../components/Coins";
 import LabeledGrid from "../components/LabeledGrid";
-import PlayerName, { shownPlayerName } from "../components/PlayerName";
+import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
@@ -190,8 +190,16 @@ export default function RoundResults({
           {target.name ? (
             <p className="results-winner-sub">
               <RichText
-                id={target.guesses === 1 ? "winnerSub1" : "winnerSub"}
-                values={{ target: shownPlayerName(t, target.name), n: target.guesses }}
+                id={
+                  isComputerName(target.name)
+                    ? target.guesses === 1
+                      ? "winnerSub1Bot"
+                      : "winnerSubBot"
+                    : target.guesses === 1
+                      ? "winnerSub1"
+                      : "winnerSub"
+                }
+                values={{ target: target.name, n: target.guesses }}
               />
             </p>
           ) : null}
@@ -207,9 +215,14 @@ export default function RoundResults({
         <h3 className="results-section-title">{t("revealedCodes")}</h3>
         {codeCards.map((entry) => {
           const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
-          const solver = shownPlayerName(t, playerName(state, entry.playerId) || entry.targetName || "");
+          const solverRaw = playerName(state, entry.playerId) || entry.targetName || "";
+          const solverIsBot = isComputerName(solverRaw);
           const targetLabel = entry.targetName ? (
-            <RichText id="codeOf" values={{ target: shownPlayerName(t, entry.targetName) }} />
+            isComputerName(entry.targetName) ? (
+              t("codeOfBot")
+            ) : (
+              <RichText id="codeOf" values={{ target: entry.targetName }} />
+            )
           ) : (
             t("codeWord")
           );
@@ -226,7 +239,11 @@ export default function RoundResults({
                   <span>{targetLabel}</span>
                   <span>
                     {entry.targetGrid ? (
-                      <RichText id="solvedBy" values={{ solver }} />
+                      solverIsBot ? (
+                        t("solvedByBot")
+                      ) : (
+                        <RichText id="solvedBy" values={{ solver: solverRaw }} />
+                      )
                     ) : (
                       t("hiddenCode")
                     )}
@@ -417,10 +434,10 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
     return (
       <li>
         <RichText
-          id="triedSolve"
+          id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
           values={{
             name: shownPlayerName(t, entry.playerName),
-            target: shownPlayerName(t, entry.targetName),
+            target: entry.targetName,
             result: entry.correct ? t("correctBang") : t("wrong"),
           }}
         />

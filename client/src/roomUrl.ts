@@ -12,6 +12,15 @@ export function setRoomInUrl(roomCode: string | null) {
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
 }
 
+/** Public legal pages. Native builds open the Fly host; the website uses the same origin. */
+export function legalPageHref(path: "/privacy" | "/terms"): string {
+  if (Capacitor.isNativePlatform()) {
+    const origin = String(import.meta.env.VITE_PUBLIC_GAME_URL || "https://nine-lock.fly.dev").replace(/\/$/, "");
+    return `${origin}${path}`;
+  }
+  return path;
+}
+
 export function roomInviteUrl(roomCode: string): string {
   const url = new URL(Capacitor.isNativePlatform()
     ? import.meta.env.VITE_PUBLIC_GAME_URL!

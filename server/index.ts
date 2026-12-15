@@ -42,6 +42,7 @@ import {
   setReconnectGraceForTests,
 } from "./rooms.js";
 import { appleAppSiteAssociation } from "./appleAppSiteAssociation.js";
+import { sendLegalPage } from "./legalPage.js";
 import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
 import { RENDER_WEB_ORIGIN, resolveWebOrigin } from "./publicOrigin.js";
 import {
@@ -543,6 +544,14 @@ const clientIndex = path.join(clientDist, "index.html");
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
+});
+
+// Public legal pages. No login. Content is the markdown in docs/legal/.
+app.get("/privacy", (_req, res) => {
+  sendLegalPage(res, "privacy-policy.md");
+});
+app.get("/terms", (_req, res) => {
+  sendLegalPage(res, "terms-of-service.md");
 });
 
 // Before the SPA catch-all. Android App Links. Takes effect only after this

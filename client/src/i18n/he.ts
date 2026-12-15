@@ -25,6 +25,8 @@ export const hebrew: Record<MessageKey, string> = {
   vsComputer: "מול המחשב",
   joinRandom: "משחק אקראי",
   howToPlay: "איך משחקים",
+  privacyPolicy: "מדיניות הפרטיות",
+  termsOfService: "תנאי השימוש",
   goHome: "חזרה הביתה",
   roomHeading: "חדר {code}",
   away: "(לא מחובר)",

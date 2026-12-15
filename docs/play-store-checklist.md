@@ -64,11 +64,11 @@ This checklist covers all requirements for submitting Nine Lock to the Google Pl
 
 ### 4. Privacy and Legal
 - [ ] **Privacy Policy:** Publish a public-facing privacy policy (required for apps that collect data)
-  - Use `docs/privacy-policy.md` (Hebrew and English).
-  - Host on a publicly accessible URL (e.g., GitHub Pages, your website)
-  - Update with final developer contact info and app name
+  - Source: `docs/legal/privacy-policy.md` (Hebrew and English). The server renders it at `/privacy`.
+  - Public URL: https://nine-lock.fly.dev/privacy
+  - Terms: https://nine-lock.fly.dev/terms from `docs/legal/terms-of-service.md`
 - [ ] **Data Safety Form:** Complete Google Play Data Safety questionnaire
-  - Use `docs/play-data-safety-draft.md` as a guide
+  - Use `docs/legal/play-data-safety-draft.md` as a guide
   - Be accurate and complete (misstatements can result in removal)
 - [ ] **Target Audience and Content:** Declare if app is directed at children under 13
   - If NO: Confirm compliance with general audience policies
@@ -221,8 +221,7 @@ Before proceeding with submission, the following decisions must be made:
    - If paid: Budget for hosting, domain, and TLS certificate
 6. **Push Notifications:** Enable FCM and configure Firebase project?
    - Requires Firebase account setup and `google-services.json`
-7. **Privacy Policy Hosting:** Where will the privacy policy be hosted?
-   - Options: GitHub Pages, custom domain, Render static site
+7. **Privacy Policy Hosting:** The game server serves it at https://nine-lock.fly.dev/privacy from `docs/legal/privacy-policy.md`. Terms are at https://nine-lock.fly.dev/terms.
 8. **Support Contact:** Set up a dedicated support email (e.g., `support@pincode-game.com`)
 9. **Pricing:** Free app or paid? (currently free, no in-app purchases)
 10. **Age Rating:** Confirm target audience and content rating expectations

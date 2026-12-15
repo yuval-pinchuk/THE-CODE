@@ -14,7 +14,7 @@ import {
 } from "../homeEntry";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
-import { roomInviteUrl } from "../roomUrl";
+import { legalPageHref, roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
 import PlayerName from "../components/PlayerName";
 import TurnTimeControl from "../components/TurnTimeControl";
@@ -386,6 +386,10 @@ export default function Lobby({
             </div>
           </>
         ) : null}
+        <nav className="legal-links">
+          <a href={legalPageHref("/privacy")}>{t("privacyPolicy")}</a>
+          <a href={legalPageHref("/terms")}>{t("termsOfService")}</a>
+        </nav>
       </div>
     );
   }

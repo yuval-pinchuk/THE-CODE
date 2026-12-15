@@ -27,6 +27,8 @@ export const copy = {
   vsComputer: "VS Computer",
   joinRandom: "Join random game",
   howToPlay: "How to play",
+  privacyPolicy: "Privacy policy",
+  termsOfService: "Terms of service",
   goHome: "Go to home",
   roomHeading: "Room {code}",
   away: "(away)",

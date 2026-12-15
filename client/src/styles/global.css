@@ -1955,6 +1955,28 @@ html[dir="rtl"] .launch-skip {
   gap: 0.65rem;
 }
 
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.85rem 0 0;
+}
+
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.35rem;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 /* Dead-invite actions. 48px matches a 48dp touch target in this UI. */
 .invite-missing-actions .btn {
   width: 100%;

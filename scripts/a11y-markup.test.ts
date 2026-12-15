@@ -580,4 +580,21 @@ describe("accessibility markup", () => {
     assert.match(css, /clip-path: polygon/);
     assert.match(css, /\.coin\.silver[\s\S]*linear-gradient/);
   });
+
+  test("winning a solo game against the computer hides Continue", async () => {
+    const props = {
+      celebration: { id: "c2", solverId: "p1", solverName: "Ada", targetId: "bot", targetName: "Computer" },
+      viewerId: "p1",
+      busy: false,
+      onContinue: () => {},
+      onRestart: () => {},
+      onLeave: () => {},
+    };
+    const buttons = () => Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    await render(createElement(SolveCelebration, { ...props, canContinue: false, soloWin: true }));
+    assert.ok(!buttons().includes("Continue"), String(buttons()));
+    assert.match(host.textContent ?? "", /You beat the computer/);
+    await render(createElement(SolveCelebration, { ...props, canContinue: true, soloWin: false }));
+    assert.ok(buttons().includes("Continue"), String(buttons()));
+  });
 });

@@ -218,6 +218,7 @@ export const hebrew: Record<MessageKey, string> = {
   namedSolvedYour: "{name} פתר את הקוד שלך",
   namedSolvedNamed: "{name} פתר את הקוד של {target}",
   everyoneSolved: "כל מי שנשאר בסבב פתר — התחילו מחדש או צאו.",
+  soloWinNext: "ניצחתם את המחשב — התחילו מחדש או צאו.",
   solverNext: "המשיכו כצופים, המתינו להתחלה מחדש, או צאו.",
   othersNext: "המשיכו לשחק, המתינו להתחלה מחדש, או צאו.",
   roundOver: "הסבב הסתיים",

@@ -10,6 +10,8 @@ type Props = {
   busy: boolean;
   /** False when every player still in the round has solved (restart voters ignored). */
   canContinue: boolean;
+  /** True when the viewer beat the computer: Continue is hidden, so say so plainly. */
+  soloWin?: boolean;
   onContinue: () => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -84,6 +86,7 @@ export default function SolveCelebration({
   viewerId,
   busy,
   canContinue,
+  soloWin = false,
   onContinue,
   onRestart,
   onLeave,
@@ -118,7 +121,7 @@ export default function SolveCelebration({
           )}
         </h2>
         <p className="celebration-sub">
-          {!canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
+          {soloWin ? t("soloWinNext") : !canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
         </p>
         <div className="celebration-actions">
           {canContinue ? (

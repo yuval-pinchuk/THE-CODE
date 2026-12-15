@@ -221,6 +221,7 @@ export const copy = {
   namedSolvedYour: "{name} solved your code",
   namedSolvedNamed: "{name} solved {target}’s code",
   everyoneSolved: "Everyone left in the round has solved — restart or leave.",
+  soloWinNext: "You beat the computer — restart or leave.",
   solverNext: "Continue as a spectator, wait to restart, or leave.",
   othersNext: "Continue playing, wait to restart, or leave.",
   roundOver: "Round over",

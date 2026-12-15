@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { safeLocalStorage } from "../safeStorage";
+import { useI18n, type Translate } from "../i18n/I18nProvider";
 
 export type SolvedLine = {
   id: string;
@@ -56,6 +57,17 @@ export function deductionCellLabel(col: string, row: string, crossed: boolean[])
   const remaining = crossed.flatMap((on, i) => (on ? [] : [String(i + 1)]));
   const digits = remaining.length === 9 ? "all digits" : `${remaining.join(", ")} remaining`;
   return `Cell ${col}-${row}: ${digits}. Tap to edit notes.`;
+}
+
+/** On-screen mini digits are concatenated, so the accessible name starts with this run. */
+export const VISIBLE_NOTE_DIGITS = "123456789";
+
+function notesAria(t: Translate, col: string, row: string, crossed: boolean[]): string {
+  const remaining = crossed.flatMap((on, i) => (on ? [] : [String(i + 1)]));
+  const cell = `${col}-${row}`;
+  const wording =
+    remaining.length === 9 ? t("cellNotesAll", { cell }) : t("cellNotesSome", { cell, digits: remaining.join(", ") });
+  return `${VISIBLE_NOTE_DIGITS} ${wording}`;
 }
 
 function soleSurvivor(cell: boolean[]): number | null {
@@ -322,6 +334,7 @@ export default function DeductionMatrix({
   onSolveBoard,
   editorCell = null,
 }: Props) {
+  const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
   const [hintDismissed, setHintDismissed] = useState(
@@ -616,7 +629,7 @@ export default function DeductionMatrix({
           }
           toggle(r, c, i);
         }}
-        aria-label={`Toggle ${i + 1} in ${colLabel}-${rowLabel}. Hold to lock.`}
+        aria-label={t("toggleDigit", { digit: i + 1, cell: `${colLabel}-${rowLabel}` })}
       >
         {i + 1}
       </button>
@@ -627,13 +640,13 @@ export default function DeductionMatrix({
     <div>
       {hintDismissed ? null : (
         <div className="deduction-hint" data-hold-hint="open">
-          <p>Tap = mark or clear. Long press = lock.</p>
+          <p>{t("holdHint")}</p>
           <button type="button" className="deduction-hint-dismiss" onClick={dismissHoldHint}>
-            Dismiss
+            {t("dismissHint")}
           </button>
         </div>
       )}
-      <div className="deduction">
+      <div className="deduction" dir="ltr">
         <div />
         {COL_LABELS.map((label) => (
           <div key={label} className="grid-col-label">
@@ -657,7 +670,7 @@ export default function DeductionMatrix({
                     type="button"
                     className={`deduction-cell deduction-cell-big ${pending ? "pending" : "locked"}`}
                     onClick={() => openBigCell(r, c)}
-                    aria-label={`Cell ${colLabel}-${rowLabel} is ${digit}. Tap to edit.`}
+                    aria-label={t("cellIs", { cell: `${colLabel}-${rowLabel}`, digit })}
                   >
                     <span className="deduction-big-digit">{digit}</span>
                   </button>
@@ -670,7 +683,7 @@ export default function DeductionMatrix({
                   className={`deduction-cell ${isActive ? "is-selected" : ""}`}
                   aria-expanded={isActive}
                   aria-controls={isActive ? "deduction-editor" : undefined}
-                  aria-label={deductionCellLabel(colLabel, rowLabel, notes.crossed[r][c])}
+                  aria-label={notesAria(t, colLabel, rowLabel, notes.crossed[r][c])}
                   onClick={() => {
                     if (!editorCell && editing?.r === r && editing?.c === c) {
                       setEditing(null);
@@ -699,7 +712,7 @@ export default function DeductionMatrix({
       {active ? (
         <div className="deduction-editor" id="deduction-editor" ref={editorRef}>
           <p className="deduction-editor-label" id="deduction-editor-label">
-            Cell {COL_LABELS[active.c]}-{ROW_LABELS[active.r]}
+            {t("cellName", { cell: `${COL_LABELS[active.c]}-${ROW_LABELS[active.r]}` })}
           </p>
           <div className="deduction-editor-grid" role="group" aria-labelledby="deduction-editor-label">
             {Array.from({ length: 9 }, (_, i) =>
@@ -710,7 +723,7 @@ export default function DeductionMatrix({
       ) : null}
       <div className="btn-row" style={{ marginTop: "0.75rem" }}>
         <button type="button" className="btn btn-ghost" onClick={reset}>
-          Reset notes
+          {t("resetNotes")}
         </button>
         {canOfferSolve && completeGrid && onSolveBoard ? (
           <button
@@ -720,7 +733,7 @@ export default function DeductionMatrix({
             disabled={busy}
             onClick={() => onSolveBoard(completeGrid)}
           >
-            Solve
+            {t("solve")}
           </button>
         ) : null}
       </div>

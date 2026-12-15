@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import type { Grid, PublicRoomState } from "@shared/types";
 import DigitTray from "../components/DigitTray";
 import LabeledGrid from "../components/LabeledGrid";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
+import StatusText from "../i18n/StatusText";
 
 type Props = {
   state: PublicRoomState;
@@ -12,6 +15,7 @@ type Props = {
 };
 
 export default function Setup({ state, playerId, busy, error, onSubmit }: Props) {
+  const { t } = useI18n();
   const me = state.players.find((p) => p.id === playerId);
   const [grid, setGrid] = useState<(number | null)[][]>([
     [null, null, null],
@@ -90,13 +94,13 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
   if (me?.hasCode) {
     return (
       <div className="panel">
-        <h2>Code locked in</h2>
+        <h2>{t("codeLocked")}</h2>
         {state.yourTargetName ? (
           <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-            <strong>{state.yourTargetName}</strong> is your target.
+            <RichText id="isYourTargetDot" values={{ name: state.yourTargetName }} />
           </p>
         ) : null}
-        <div className="banner">Waiting for everyone to finish their codes…</div>
+        <div className="banner">{t("waitingCodes")}</div>
         {state.yourGrid ? (
           <div style={{ marginTop: "1rem" }}>
             <LabeledGrid values={state.yourGrid} readOnly />
@@ -108,17 +112,17 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
 
   return (
     <div className="panel">
-      <h2>Create your code</h2>
+      <h2>{t("createCode")}</h2>
       {state.yourTargetName ? (
         <p style={{ marginTop: 0, color: "var(--navy)", fontWeight: 800 }}>
-          {state.yourTargetName} is your target
+          <RichText id="isYourTarget" values={{ name: state.yourTargetName }} />
         </p>
       ) : null}
       <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-        Place each number 1–9 once on the grid.
+        {t("placeDigits")}
       </p>
       {error ? <div className="error">{error}</div> : null}
-      {state.paused ? <div className="banner warn">{state.message}</div> : null}
+      {state.paused ? <div className="banner warn"><StatusText state={state} /></div> : null}
       <div data-guide="setup-grid">
       <LabeledGrid
         values={grid}
@@ -136,7 +140,7 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
         data-guide="setup-random"
         onClick={generateRandom}
       >
-        Generate random code
+        {t("randomCode")}
       </button>
       <div style={{ height: "0.65rem" }} />
       <button
@@ -146,7 +150,7 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
         data-guide="setup-lock"
         onClick={() => onSubmit(grid as Grid)}
       >
-        Lock code
+        {t("lockCode")}
       </button>
     </div>
   );

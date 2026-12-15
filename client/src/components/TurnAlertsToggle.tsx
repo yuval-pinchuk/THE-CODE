@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { useI18n } from "../i18n/I18nProvider";
+import { presentError, type AckError } from "../i18n/presentError";
 import { alertsStatus, disableAlerts, enableAlerts, type AlertsStatus } from "../pushAlerts";
 
 export default function TurnAlertsToggle() {
+  const { t, locale } = useI18n();
   const [status, setStatus] = useState<AlertsStatus>(() => alertsStatus());
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<AckError | null>(null);
 
   if (status === "unsupported") return null;
 
@@ -25,7 +28,7 @@ export default function TurnAlertsToggle() {
   if (status === "ios-needs-home-screen") {
     return (
       <p className="turn-alerts-hint">
-        For turn alerts on iPhone: tap Share → Add to Home Screen, then open Nine Lock from there.
+        {t("alertsIos")}
       </p>
     );
   }
@@ -33,7 +36,7 @@ export default function TurnAlertsToggle() {
   if (status === "blocked") {
     return (
       <p className="turn-alerts-hint">
-        Notifications are blocked for this site. Allow them in your browser settings to get turn alerts.
+        {t("alertsBlocked")}
       </p>
     );
   }
@@ -46,9 +49,9 @@ export default function TurnAlertsToggle() {
         disabled={busy}
         onClick={toggle}
       >
-        {status === "on" ? "Turn alerts: On" : "Turn alerts: Off — tap to enable"}
+        {status === "on" ? t("turnAlertsOn") : t("turnAlertsOff")}
       </button>
-      {message ? <p className="turn-alerts-hint">{message}</p> : null}
+      {message ? <p className="turn-alerts-hint">{presentError(message, locale)}</p> : null}
     </div>
   );
 }

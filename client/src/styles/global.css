@@ -13,8 +13,8 @@
   --panel: rgba(255, 248, 239, 0.92);
   --shadow: 0 12px 32px rgba(11, 61, 74, 0.18);
   --radius: 18px;
-  --font-display: "Fredoka", system-ui, sans-serif;
-  --font-body: "Nunito", system-ui, sans-serif;
+  --font-display: "Fredoka", "Heebo", system-ui, sans-serif;
+  --font-body: "Nunito", "Heebo", system-ui, sans-serif;
 }
 
 *,
@@ -604,8 +604,8 @@ button {
 .deduction-digit.out::after {
   content: "";
   position: absolute;
-  left: 15%;
-  right: 15%;
+  inset-inline-start: 15%;
+  inset-inline-end: 15%;
   top: 50%;
   height: 2px;
   background: var(--coral);
@@ -631,7 +631,7 @@ button {
   display: inline-grid;
   place-items: center;
   vertical-align: middle;
-  margin-right: 0;
+  margin-inline-end: 0;
   animation: coin-pop 0.45s ease both;
   font-family: var(--font-display);
   font-size: 0.72rem;
@@ -725,7 +725,7 @@ button {
   color: inherit;
   font: inherit;
   font-weight: 700;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1202,7 +1202,7 @@ button {
 .solve-modal-close {
   position: absolute;
   top: 0.65rem;
-  right: 0.65rem;
+  inset-inline-end: 0.65rem;
   width: 44px;
   height: 44px;
   border-radius: 999px;
@@ -1221,7 +1221,7 @@ button {
 .assignment-peek-close {
   position: absolute;
   top: -0.15rem;
-  right: -0.1rem;
+  inset-inline-end: -0.1rem;
   width: 44px;
   height: 44px;
   border-radius: 999px;
@@ -1290,7 +1290,7 @@ button {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
-  margin-right: 0.3rem;
+  margin-inline-end: 0.3rem;
   vertical-align: middle;
   border: 2px solid var(--teal);
 }
@@ -1761,7 +1761,7 @@ button {
   border-radius: 16px;
   box-shadow: var(--shadow);
   padding: 0.35rem 0.85rem;
-  text-align: left;
+  text-align: start;
 }
 
 .roster-list {
@@ -1792,8 +1792,7 @@ button {
 
 .safe-area-bar {
   position: fixed;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: 0;
   height: env(safe-area-inset-bottom, 0px);
   background: #0b3d4a;
@@ -1930,7 +1929,7 @@ input[type="range"] {
   position: absolute;
   z-index: 3;
   top: calc(0.75rem + env(safe-area-inset-top, 0px));
-  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  inset-inline-end: calc(0.75rem + env(safe-area-inset-right, 0px));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1944,6 +1943,10 @@ input[type="range"] {
   font-size: 1rem;
   line-height: 1;
   pointer-events: auto;
+}
+
+html[dir="rtl"] .launch-skip {
+  inset-inline-end: calc(0.75rem + env(safe-area-inset-left, 0px));
 }
 
 .home-entry-actions {
@@ -1969,4 +1972,33 @@ input[type="range"] {
 .restart-btn {
   width: 100%;
   min-height: 44px;
+}
+
+.lang-picker {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.lang-picker button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: rgba(11, 61, 74, 0.06);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.lang-picker button[aria-pressed="true"] {
+  border-color: var(--teal);
+}
+
+.digit-tray,
+.guess-slots,
+.guess-result-digits,
+.deduction {
+  direction: ltr;
 }

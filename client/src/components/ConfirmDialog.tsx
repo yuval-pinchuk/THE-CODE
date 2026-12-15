@@ -1,5 +1,6 @@
 import React from "react";
-import { copy, type ConfirmLabel } from "../copy";
+import type { ConfirmLabel } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
@@ -10,6 +11,7 @@ type Props = {
 };
 
 export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfirm }: Props) {
+  const { t } = useI18n();
   const dialogRef = useDialogA11y(true, onCancel);
 
   return (
@@ -30,7 +32,7 @@ export default function ConfirmDialog({ message, confirmLabel, onCancel, onConfi
         <h2 id="confirm-dialog-title">{message}</h2>
         <div className="confirm-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            {copy.cancel}
+            {t("cancel")}
           </button>
           <button
             type="button"

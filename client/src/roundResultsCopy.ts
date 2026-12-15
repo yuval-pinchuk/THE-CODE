@@ -1,24 +1,34 @@
 import type { PublicRoomState } from "@shared/types";
+import type { Locale } from "./i18n/locale";
+import { translate } from "./i18n/translate";
 
-/** English column of the #66 spec. Hebrew and RTL stay on #67. */
+/** English when locale is omitted, so existing callers stay byte-identical. */
 
 export const PLAY_AGAIN_ERROR = "Couldn’t send. Try again.";
 
 export const HIDDEN_CODE = "Code not revealed";
 
-export function winnerTitle(viewerIsWinner: boolean, winnerName: string): string {
-  return viewerIsWinner ? "You won!" : `Winner: ${winnerName}`;
+function loc(locale?: Locale): Locale {
+  return locale ?? "en";
 }
 
-export function winnerSubtitle(targetName: string, guesses: number): string {
-  if (guesses === 1) return `Cracked ${targetName}’s code in 1 guess`;
-  return `Cracked ${targetName}’s code in ${guesses} guesses`;
+export function winnerTitle(viewerIsWinner: boolean, winnerName: string, locale?: Locale): string {
+  return viewerIsWinner
+    ? translate(loc(locale), "youWon")
+    : translate(loc(locale), "winnerOther", { name: winnerName });
+}
+
+export function winnerSubtitle(targetName: string, guesses: number, locale?: Locale): string {
+  if (guesses === 1) return translate(loc(locale), "winnerSub1", { target: targetName });
+  return translate(loc(locale), "winnerSub", { target: targetName, n: guesses });
 }
 
 /** Visible stats inflect: "1 guess", "1 wrong solve". */
-export function statsLine(guesses: number, wrongSolves: number): string {
-  const guessLabel = guesses === 1 ? "1 guess" : `${guesses} guesses`;
-  const wrongLabel = wrongSolves === 1 ? "1 wrong solve" : `${wrongSolves} wrong solves`;
+export function statsLine(guesses: number, wrongSolves: number, locale?: Locale): string {
+  const language = loc(locale);
+  const guessLabel = guesses === 1 ? translate(language, "guessOne") : translate(language, "guessMany", { n: guesses });
+  const wrongLabel =
+    wrongSolves === 1 ? translate(language, "wrongOne") : translate(language, "wrongMany", { n: wrongSolves });
   return `${guessLabel} · ${wrongLabel}`;
 }
 
@@ -39,21 +49,22 @@ export function showsRestartWaitingRoom(
   return Boolean(state.players.find((player) => player.id === playerId)?.wantsRestart);
 }
 
-export function roundAnnounce(winnerName: string): string {
-  return `Round over. Winner: ${winnerName}`;
+export function roundAnnounce(winnerName: string, locale?: Locale): string {
+  return translate(loc(locale), "announce", { name: winnerName });
 }
 
-export function waitingForPlayers(count: number): string {
-  const noun = count === 1 ? "player" : "players";
-  return `Waiting for ${count} ${noun} to confirm`;
+export function waitingForPlayers(count: number, locale?: Locale): string {
+  if (count === 1) return translate(loc(locale), "waitingOne");
+  return translate(loc(locale), "waitingMany", { n: count });
 }
 
 /** "Waiting for Ada to reconnect… 0:45". Seconds are ceiled so 1ms still reads 0:01. */
-export function reconnectWaitLabel(name: string, remainMs: number): string {
+export function reconnectWaitLabel(name: string, remainMs: number, locale?: Locale): string {
   const total = Math.max(0, Math.ceil(remainMs / 1000));
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
-  return `Waiting for ${name} to reconnect… ${minutes}:${String(seconds).padStart(2, "0")}`;
+  const clock = `${minutes}:${String(seconds).padStart(2, "0")}`;
+  return `${translate(loc(locale), "waitReconnectNamed", { name })} ${clock}`;
 }
 
 export function rankAriaLabel(input: {
@@ -62,12 +73,23 @@ export function rankAriaLabel(input: {
   solved: boolean;
   guesses: number;
   wrongSolves: number;
+  locale?: Locale;
 }): string {
-  const status = input.solved ? "Solved" : "Did not solve";
-  const place = input.place == null ? "" : `Place ${input.place}, `;
-  const guesses = input.guesses === 1 ? "1 guess" : `${input.guesses} guesses`;
-  const wrong = input.wrongSolves === 1 ? "1 wrong solve" : `${input.wrongSolves} wrong solves`;
-  return `${place}${input.name}, ${status}, ${guesses}, ${wrong}`;
+  const language = loc(input.locale);
+  const status = input.solved ? translate(language, "solved") : translate(language, "notSolved");
+  const guesses = input.guesses === 1 ? translate(language, "guessOne") : translate(language, "guessMany", { n: input.guesses });
+  const wrong =
+    input.wrongSolves === 1 ? translate(language, "wrongOne") : translate(language, "wrongMany", { n: input.wrongSolves });
+  if (input.place == null) {
+    return translate(language, "rankNoPlace", { name: input.name, status, guesses, wrongs: wrong });
+  }
+  return translate(language, "rankPlace", {
+    place: input.place,
+    name: input.name,
+    status,
+    guesses,
+    wrongs: wrong,
+  });
 }
 
 export function winnerName(state: PublicRoomState): string {

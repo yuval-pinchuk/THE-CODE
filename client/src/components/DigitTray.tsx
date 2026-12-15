@@ -8,7 +8,7 @@ type Props = {
 
 export default function DigitTray({ used, blocked, onPick, disabled }: Props) {
   return (
-    <div className="digit-tray">
+    <div className="digit-tray" dir="ltr">
       {Array.from({ length: 9 }, (_, i) => i + 1).map((d) => (
         <button
           key={d}

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CelebrationState } from "@shared/types";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
@@ -86,6 +88,7 @@ export default function SolveCelebration({
   onRestart,
   onLeave,
 }: Props) {
+  const { t } = useI18n();
   const isSolver = celebration.solverId === viewerId;
   const dialogRef = useDialogA11y(true, onContinue, celebration.id);
 
@@ -99,17 +102,23 @@ export default function SolveCelebration({
     >
       <ConfettiBurst burstKey={celebration.id} />
       <div className="modal celebration-modal">
-        <p className="guess-result-kicker">Code cracked!</p>
+        <p className="guess-result-kicker">{t("cracked")}</p>
         <h2 id="celebration-title" className="celebration-title">
-          {isSolver ? "You" : celebration.solverName} solved{" "}
-          {celebration.targetId === viewerId ? "your" : `${celebration.targetName}’s`} code
+          {isSolver && celebration.targetId === viewerId ? (
+            t("youSolvedYour")
+          ) : isSolver ? (
+            <RichText id="youSolvedNamed" values={{ name: celebration.targetName }} />
+          ) : celebration.targetId === viewerId ? (
+            <RichText id="namedSolvedYour" values={{ name: celebration.solverName }} />
+          ) : (
+            <RichText
+              id="namedSolvedNamed"
+              values={{ name: celebration.solverName, target: celebration.targetName }}
+            />
+          )}
         </h2>
         <p className="celebration-sub">
-          {!canContinue
-            ? "Everyone left in the round has solved — restart or leave."
-            : isSolver
-              ? "Continue as a spectator, wait to restart, or leave."
-              : "Continue playing, wait to restart, or leave."}
+          {!canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
         </p>
         <div className="celebration-actions">
           {canContinue ? (
@@ -119,7 +128,7 @@ export default function SolveCelebration({
               disabled={busy}
               onClick={onContinue}
             >
-              Continue
+              {t("continue")}
             </button>
           ) : null}
           <button
@@ -129,7 +138,7 @@ export default function SolveCelebration({
             disabled={busy}
             onClick={onRestart}
           >
-            Restart
+            {t("restart")}
           </button>
           <button
             type="button"
@@ -138,7 +147,7 @@ export default function SolveCelebration({
             onClick={onLeave}
             style={{ width: "100%" }}
           >
-            Leave room
+            {t("leaveRoom")}
           </button>
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+
 type Props = {
   gold: number;
   silver: number;
@@ -6,8 +8,9 @@ type Props = {
 };
 
 export default function Coins({ gold, silver, goldMarks, silverMarks }: Props) {
+  const { t } = useI18n();
   return (
-    <span aria-label={`${gold} gold, ${silver} silver`} className="coins">
+    <span aria-label={t("coinsLabel", { gold, silver })} className="coins">
       {Array.from({ length: gold }, (_, i) => {
         const mark = goldMarks?.[i] ?? null;
         return (
@@ -30,7 +33,7 @@ export default function Coins({ gold, silver, goldMarks, silverMarks }: Props) {
           </span>
         );
       })}
-      {gold === 0 && silver === 0 ? <span style={{ color: "var(--muted)" }}>miss</span> : null}
+      {gold === 0 && silver === 0 ? <span style={{ color: "var(--muted)" }}>{t("miss")}</span> : null}
     </span>
   );
 }

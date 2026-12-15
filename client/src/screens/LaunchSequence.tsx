@@ -1,6 +1,6 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
-import { copy } from "../copy";
+import { useI18n } from "../i18n/I18nProvider";
 import { INTRO_PLAYBACK_RATE, INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
 import { releaseNativeSplash } from "../nativeSplash";
 
@@ -15,6 +15,7 @@ type Props = {
  * than half a second after the app is ready. Invite links never mount this.
  */
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
+  const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finished = useRef(false);
   const onDoneRef = useRef(onDone);
@@ -99,7 +100,7 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
           endLaunch();
         }}
       >
-        {copy.skip}
+        {t("skip")}
       </button>
     </div>
   );

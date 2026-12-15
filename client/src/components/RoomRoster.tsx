@@ -1,6 +1,15 @@
 import { useEffect, useId, useState } from "react";
 import type { PublicRoomState } from "@shared/types";
+import PlayerName from "./PlayerName";
+import { useI18n } from "../i18n/I18nProvider";
+import type { MessageKey } from "../copy";
 import { playerPresenceLabel } from "../playerPresence";
+
+const PRESENCE_KEY: Record<string, MessageKey> = {
+  "Waiting in lobby": "presenceLobby",
+  Spectating: "presenceSpectating",
+  Playing: "presencePlaying",
+};
 
 type Props = {
   state: PublicRoomState;
@@ -8,6 +17,7 @@ type Props = {
 };
 
 export default function RoomRoster({ state, playerId }: Props) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const count = state.players.length;
@@ -30,28 +40,30 @@ export default function RoomRoster({ state, playerId }: Props) {
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
       >
-        {count} in room
+        {t("inRoom", { count })}
       </button>
       {open ? (
         <div
           id={panelId}
           className="roster-panel"
           role="region"
-          aria-label="Players in this room"
+          aria-label={t("playersInRoom")}
         >
           <ul className="roster-list">
             {state.players.map((player) => {
-              const label = playerPresenceLabel(player, state.phase);
+              const raw = playerPresenceLabel(player, state.phase);
+              const presenceKey = PRESENCE_KEY[raw];
+              const label = presenceKey ? t(presenceKey) : raw;
               const away = !player.connected && !player.isBot;
               return (
                 <li key={player.id} className="roster-row">
                   <span>
-                    {player.name}
-                    {player.id === playerId ? " (you)" : ""}
+                    <PlayerName name={player.name} bot={player.isBot} />
+                    {player.id === playerId ? t("youParen") : ""}
                   </span>
                   <span className="roster-state">
                     {label}
-                    {away ? " · away" : ""}
+                    {away ? t("awayDot") : ""}
                   </span>
                 </li>
               );

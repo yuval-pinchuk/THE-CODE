@@ -275,7 +275,10 @@ export const hebrew: Record<MessageKey, string> = {
   alreadyInRoom: "כבר בחדר. הצטרפו מחדש עם אסימון המושב.",
   roomPrivate: "החדר פרטי.",
   roomNotFound: "החדר לא נמצא.",
+  roomNotFoundExpired: "החדר לא נמצא. ייתכן שתוקפו פג.",
   roomExists: "החדר הזה כבר קיים.",
+  // Imperative, matching createRoom ("צור חדר") and joinRoom ("הצטרף לחדר").
+  createNewRoom: "צור חדר חדש",
   gameInProgress: "המשחק כבר התחיל.",
   roomFull: "החדר מלא (עד {max} שחקנים).",
   nameTaken: "השם הזה כבר תפוס בחדר.",

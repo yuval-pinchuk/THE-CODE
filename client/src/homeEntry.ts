@@ -23,6 +23,16 @@ export function validateHomeEntry(
   return { nameError, codeError };
 }
 
+/** Server denial for a join when that code is not a live room. */
+export function isMissingRoomMessage(message: string): boolean {
+  return message.toLowerCase().includes("room not found");
+}
+
+/** Server denial for create when that code is already a live room. */
+export function isTakenRoomMessage(message: string): boolean {
+  return message.toLowerCase().includes("already exists");
+}
+
 /** Which home-form control an error belongs under. Unknown copy stays on the form. */
 export function entryErrorField(message: string, code?: string): "name" | "code" | "form" {
   if (code) return errorField(code, message);
@@ -32,9 +42,9 @@ export function entryErrorField(message: string, code?: string): "name" | "code"
   }
   if (
     text.includes("room code") ||
-    text.includes("room not found") ||
+    isMissingRoomMessage(message) ||
     text.includes("room is full") ||
-    text.includes("already exists") ||
+    isTakenRoomMessage(message) ||
     text.includes("already in progress") ||
     text.includes("this room is private")
   ) {

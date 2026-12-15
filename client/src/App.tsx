@@ -34,6 +34,7 @@ import {
 } from "./howToPlay";
 import { releaseNativeSplash } from "./nativeSplash";
 import { type ConfirmLabel } from "./copy";
+import { freshRoomJoin, sessionTokenForRoom } from "./freshRoom";
 import { useI18n } from "./i18n/I18nProvider";
 import { presentError, type AckError } from "./i18n/presentError";
 import { RichText } from "./i18n/RichText";
@@ -455,9 +456,7 @@ export default function App() {
       name,
       roomCode,
       intent,
-      sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
-        ? localStorage.getItem(SESSION_KEY) ?? undefined
-        : undefined,
+      sessionToken: sessionTokenForRoom(localStorage, ROOM_KEY, SESSION_KEY, roomCode),
     });
     setBusy(false);
     if (!res.ok) {
@@ -658,9 +657,24 @@ export default function App() {
   }
 
   function handleGoHome() {
+    linkRoomRef.current = null;
     setError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);
+  }
+
+  function handleCreateNewRoom(name: string) {
+    // Drop the dead invite before create. An empty code asks the server for a new room.
+    // Clear any saved seat first: removing the invite link would otherwise make that
+    // seat look current, and rejoin could land in the old room while this create runs.
+    linkRoomRef.current = null;
+    const next = freshRoomJoin(localStorage, name, ROOM_KEY, SESSION_KEY);
+    setReconnecting(false);
+    setNeedsResync(false);
+    setReconnectError(null);
+    setLinkRoomCode(null);
+    setRoomInUrl(null);
+    void handleJoin(next.name, next.roomCode, next.intent);
   }
 
   function clearGuideHash() {
@@ -894,6 +908,7 @@ export default function App() {
           errorCode={errorAck?.errorCode}
           initialRoomCode={linkRoomCode}
           onJoin={handleJoin}
+          onCreateNewRoom={handleCreateNewRoom}
           onStart={handleStart}
           onKick={handleKick}
           onLeave={handleLeave}

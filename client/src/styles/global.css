@@ -1955,6 +1955,13 @@ html[dir="rtl"] .launch-skip {
   gap: 0.65rem;
 }
 
+/* Dead-invite actions. 48px matches a 48dp touch target in this UI. */
+.invite-missing-actions .btn {
+  width: 100%;
+  min-width: 48px;
+  min-height: 48px;
+}
+
 .restart-actions {
   display: flex;
   flex-direction: column;

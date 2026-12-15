@@ -1,10 +1,17 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
 import type { MessageKey } from "../copy";
-import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../homeEntry";
+import {
+  CODE_INVALID,
+  NAME_REQUIRED,
+  entryErrorField,
+  isMissingRoomMessage,
+  isTakenRoomMessage,
+  validateHomeEntry,
+} from "../homeEntry";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { roomInviteUrl } from "../roomUrl";
@@ -24,6 +31,7 @@ type Props = {
   errorCode?: string;
   initialRoomCode: string | null;
   onJoin: (name: string, roomCode: string, intent: RoomEntryIntent) => void;
+  onCreateNewRoom: (name: string) => void;
   onStart: () => void;
   onKick: (playerId: string, name: string) => void;
   onLeave: () => void;
@@ -43,6 +51,7 @@ export default function Lobby({
   errorCode,
   initialRoomCode,
   onJoin,
+  onCreateNewRoom,
   onStart,
   onKick,
   onLeave,
@@ -71,6 +80,20 @@ export default function Lobby({
   const [vsOpen, setVsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const fromInviteLink = Boolean(initialRoomCode);
+  const inviteRoomMissing =
+    !state &&
+    fromInviteLink &&
+    (errorCode === "ROOM_NOT_FOUND" || isMissingRoomMessage(error ?? ""));
+  const takenRoom =
+    Boolean(error) &&
+    !inviteRoomMissing &&
+    (errorCode === "ROOM_EXISTS" || isTakenRoomMessage(error ?? ""));
+  const missingAlertRef = useRef<HTMLDivElement>(null);
+  const missingWasShown = useRef(false);
+  useEffect(() => {
+    if (inviteRoomMissing && !missingWasShown.current) missingAlertRef.current?.focus();
+    missingWasShown.current = inviteRoomMissing;
+  }, [inviteRoomMissing]);
 
   const inviteUrl = useMemo(
     () => (state ? roomInviteUrl(state.code) : ""),
@@ -86,6 +109,19 @@ export default function Lobby({
     const trimmedName = name.trim();
     safeLocalStorage.setItem("ofiny_name", trimmedName);
     onJoin(trimmedName, code.trim(), intent);
+  }
+
+  function createNewRoom() {
+    const next = validateHomeEntry(name, "", "create");
+    setNameError(next.nameError);
+    if (next.nameError) return;
+    const trimmedName = name.trim();
+    // The invite code stays in state until the parent clears the link. Empty it
+    // here so a failed create does not submit that dead code as the next room.
+    setRoomCode("");
+    setCodeError(null);
+    safeLocalStorage.setItem("ofiny_name", trimmedName);
+    onCreateNewRoom(trimmedName);
   }
 
   function handleSubmit(e: FormEvent) {
@@ -190,9 +226,11 @@ export default function Lobby({
   }
 
   if (!state) {
-    const serverField = error ? entryErrorField(error, errorCode) : null;
+    const serverField = error && !inviteRoomMissing ? entryErrorField(error, errorCode) : null;
     const shownName = localMessage(nameError) ?? (serverField === "name" ? error : null);
-    const shownCode = localMessage(codeError) ?? (serverField === "code" ? error : null);
+    const shownCode =
+      localMessage(codeError) ??
+      (takenRoom ? t("roomExists") : serverField === "code" ? error : null);
     const shownForm = serverField === "form" ? error : null;
     return (
       <div className="panel">
@@ -256,14 +294,41 @@ export default function Lobby({
             <p id="code-error" className="field-error" role="alert">{shownCode}</p>
           ) : null}
           {fromInviteLink ? (
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={busy}
-              aria-describedby={shownCode ? "code-error" : undefined}
-            >
-              {t("joinRoom")}
-            </button>
+            <div className={inviteRoomMissing ? "home-entry-actions invite-missing-actions" : "home-entry-actions"}>
+              {inviteRoomMissing ? (
+                <div
+                  id="invite-room-missing"
+                  className="error"
+                  role="alert"
+                  tabIndex={-1}
+                  ref={missingAlertRef}
+                >
+                  {t("roomNotFoundExpired")}
+                </div>
+              ) : null}
+              {inviteRoomMissing ? (
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={busy}
+                  aria-describedby="invite-room-missing"
+                  onClick={createNewRoom}
+                >
+                  {t("createNewRoom")}
+                </button>
+              ) : null}
+              <button
+                className={inviteRoomMissing ? "btn btn-ghost" : "btn btn-primary"}
+                type="submit"
+                disabled={busy}
+                style={inviteRoomMissing ? { width: "100%" } : undefined}
+                aria-describedby={
+                  inviteRoomMissing ? "invite-room-missing" : shownCode ? "code-error" : undefined
+                }
+              >
+                {t("joinRoom")}
+              </button>
+            </div>
           ) : (
             <div className="home-entry-actions">
               <button

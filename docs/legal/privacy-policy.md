@@ -1,7 +1,6 @@
 # Nine Lock privacy policy / מדיניות הפרטיות של Nine Lock
 
-**Effective date / תאריך תחולה:** the date this page is first published at https://nine-lock.fly.dev/privacy / מיום פרסום דף זה לראשונה בכתובת https://nine-lock.fly.dev/privacy
-<!-- Codemon/Opsmon: on publication, replace the line above with the actual date, e.g. "Effective date / תאריך תחולה: 16 December 2026". -->
+**Effective date / תאריך תחולה:** 15 December 2026 / 15 בדצמבר 2026
 **Publisher and data controller / מפרסם ובעל המאגר:** Yuval Pinchuk (Israel)
 **Contact / יצירת קשר:** ninelock.app@gmail.com (we reply within 30 days / נענה תוך 30 יום)
 **App / אפליקציה:** Nine Lock · Android application id `com.yuvalpinchuk.ninelock`

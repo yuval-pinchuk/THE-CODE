@@ -84,6 +84,10 @@ export default function Lobby({
     setNameError(next.nameError);
     if (next.nameError) return;
     const trimmedName = name.trim();
+    // The invite code stays in state until the parent clears the link. Empty it
+    // here so a failed create does not submit that dead code as the next room.
+    setRoomCode("");
+    setCodeError(null);
     safeLocalStorage.setItem("ofiny_name", trimmedName);
     onCreateNewRoom(trimmedName);
   }

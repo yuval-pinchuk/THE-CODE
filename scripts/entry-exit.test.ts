@@ -527,6 +527,19 @@ test("an expired invite offers a new room, and a taken code says the room exists
       root.render(createElement(Home, lobbyProps((name, code, intent) => {
         joins.push({ name, code, intent });
       }, {
+        error: null,
+        initialRoomCode: null,
+        onCreateNewRoom: (name: string) => {
+          created.push(name);
+        },
+      })));
+    });
+    assert.equal((host.querySelector("#code") as HTMLInputElement).value, "");
+
+    await act(async () => {
+      root.render(createElement(Home, lobbyProps((name, code, intent) => {
+        joins.push({ name, code, intent });
+      }, {
         error: "That room already exists.",
         initialRoomCode: null,
       })));

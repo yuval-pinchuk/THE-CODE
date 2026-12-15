@@ -614,6 +614,7 @@ export default function DeductionMatrix({
   function reset() {
     clearTimer();
     clearLongPress();
+    noAutoLock.current.clear();
     focusReturn.current = null;
     setEditing(null);
     setConfirmReset(false);

@@ -479,6 +479,95 @@ describe("accessibility markup", () => {
     assert.equal(lock()?.getAttribute("aria-disabled"), "true");
   });
 
+  test("reset clears an unlock so a later sole survivor still auto-locks", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-reset-autolock" }));
+    const openCell = () =>
+      [...host.querySelectorAll("button")].find((button) =>
+        button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
+      );
+    await act(async () => {
+      openCell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const digits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    for (let i = 0; i < 8; i++) {
+      await act(async () => {
+        digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+    }
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".deduction-lock-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const locked = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
+    );
+    await act(async () => {
+      locked?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".deduction-reset")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-testid='confirm-yes']")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      openCell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    for (let i = 0; i < 8; i++) {
+      await act(async () => {
+        digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+    }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    });
+    const again = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
+    );
+    assert.ok(again);
+  });
+
+  test("Done after unlocking a cell leaves it pending and does not start the 2s lock", async () => {
+    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-unlock-done" }));
+    const cell = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
+    );
+    await act(async () => {
+      cell?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const digits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    for (let i = 0; i < 8; i++) {
+      await act(async () => {
+        digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      });
+    }
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".deduction-lock-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    const locked = [...host.querySelectorAll("button")].find((button) =>
+      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
+    );
+    await act(async () => {
+      locked?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".deduction-done")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.ok(host.querySelector(".deduction-cell-big.pending"));
+    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    });
+    assert.ok(host.querySelector(".deduction-cell-big.pending"));
+    assert.equal(
+      [...host.querySelectorAll("button")].find((button) =>
+        button.getAttribute("aria-label") === "Cell A X, 9 only left. Tap to edit.",
+      ) != null,
+      true,
+    );
+  });
+
   test("Hebrew notes copy names the bot, a person, and both digit states", async () => {
     win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(I18nProvider, { key: "he-bot", initial: "he" }, createElement(NotesIntro, { name: "Computer", bot: true })));

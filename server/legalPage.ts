@@ -173,6 +173,13 @@ export function renderMarkdown(source: string): string {
       out.push(`<ol>${items.map((item) => `<li>${renderInline(item)}</li>`).join("")}</ol>`);
       continue;
     }
+    if (isBlockStart(line)) {
+      // A marker with no body, such as "## ", matches isBlockStart but none of
+      // the block parsers. Render it as text so the index always moves on.
+      out.push(`<p>${renderInline(line.trim())}</p>`);
+      index += 1;
+      continue;
+    }
     const paragraph: string[] = [];
     while (index < lines.length && lines[index].trim() !== "" && !isBlockStart(lines[index])) {
       paragraph.push(renderInline(lines[index].trim()));
@@ -225,8 +232,14 @@ ${body}
 `;
 }
 
+const renderedPages = new Map<string, string>();
+
 export function legalPageHtml(filename: string): string {
-  return renderLegalDocument(readLegalMarkdown(filename));
+  const cached = renderedPages.get(filename);
+  if (cached !== undefined) return cached;
+  const html = renderLegalDocument(readLegalMarkdown(filename));
+  renderedPages.set(filename, html);
+  return html;
 }
 
 export function sendLegalPage(res: Response, filename: string): void {

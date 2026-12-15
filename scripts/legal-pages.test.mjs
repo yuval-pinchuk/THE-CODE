@@ -64,6 +64,20 @@ test("tsx resolves the legal markdown from docs/legal", () => {
   assert.match(out.stdout, /docs\/legal\/privacy-policy\.md\n$/);
 });
 
+test("a bare heading marker does not stall the renderer", () => {
+  const out = spawnSync(process.execPath, ["--import", "tsx", "-e", `
+    import { renderMarkdown, legalPageHtml } from "./server/legalPage.ts";
+    const html = renderMarkdown("# Title\\n## \\n###\\t\\nStill here\\n");
+    if (!html.includes("Still here") || !html.includes("<p>##</p>")) process.exit(2);
+    const first = legalPageHtml("privacy-policy.md");
+    const second = legalPageHtml("privacy-policy.md");
+    if (first !== second) process.exit(3);
+    console.log("ok");
+  `], { cwd: root, encoding: "utf8", timeout: 5000 });
+  assert.equal(out.status, 0, out.stderr || out.stdout);
+  assert.match(out.stdout, /^ok\n/);
+});
+
 test("dockerignore keeps docs/legal in the Fly image context", () => {
   const ignore = readFileSync(path.join(root, ".dockerignore"), "utf8");
   assert.match(ignore, /^docs\/\*$/m);

@@ -10,6 +10,7 @@ import AssignmentCircle from "../components/AssignmentCircle";
 import Coins from "../components/Coins";
 import DeductionMatrix, {
   deductionSolveSeed,
+  NotesIntro,
   readCrossed,
   type SolvedLine,
 } from "../components/DeductionMatrix";
@@ -406,7 +407,7 @@ export default function Game({
         </button>
       </div>
 
-      <div className="panel">
+      <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (
           <>
             <h2>{t("yourCode")}</h2>
@@ -518,12 +519,10 @@ export default function Game({
         ) : (
           <>
             <h2>{t("deductionBoard")}</h2>
-            <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-              <RichText
-                id="crossOut"
-                values={{ name: state.yourTargetName ?? t("yourTarget") }}
-              />
-            </p>
+            <NotesIntro
+              name={state.yourTargetName}
+              bot={Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot)}
+            />
             <div data-guide="deduction-board">
             <DeductionMatrix
               storageKey={notesStorageKey(

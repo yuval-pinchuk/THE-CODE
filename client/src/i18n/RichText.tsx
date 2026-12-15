@@ -20,6 +20,7 @@ const LTR = new Set([
   "digit",
   "digits",
   "label",
+  "cell",
   "step",
   "total",
   "clock",

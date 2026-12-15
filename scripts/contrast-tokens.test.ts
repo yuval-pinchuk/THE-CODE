@@ -56,6 +56,38 @@ function mutedToken(): string {
   return match[1].toLowerCase();
 }
 
+describe("notes digit contrast", () => {
+  test("possible and crossed digits clear 4.5:1 on white and on the notes panel", () => {
+    const possible = "#0b3d4a";
+    const crossed = "#b3322e";
+    const muted = "#3a5862";
+    const white = "#ffffff";
+    const cream = "#fff8ef";
+    assert.ok(contrastRatio(possible, white) >= 4.5);
+    assert.ok(contrastRatio(crossed, white) >= 6.1);
+    assert.ok(contrastRatio(muted, white) >= 4.5);
+    assert.ok(contrastRatio(muted, cream) >= 4.5);
+    assert.ok(contrastRatio(possible, "#e8faf6") >= 4.5);
+    const tint = blendOver("#1f8a7a", 0.12, white);
+    assert.ok(contrastRatio(possible, tint) >= 4.5, `navy on lock tint ${tint}`);
+    const lightest = BACKGROUNDS.filter((sample) => sample.kind === "lightest");
+    for (const sample of lightest) {
+      const blended = blendOver(cream, 0.92, sample.hex);
+      assert.ok(contrastRatio(possible, blended) >= 4.5, `${possible} on panel over ${sample.hex}`);
+      assert.ok(contrastRatio(crossed, blended) >= 4.5, `${crossed} on panel over ${sample.hex}`);
+      assert.ok(contrastRatio(possible, sample.hex) >= 4.7, `${possible} on ${sample.hex}`);
+      assert.ok(contrastRatio(muted, sample.hex) >= 4.7, `${muted} on ${sample.hex}`);
+    }
+  });
+});
+
+function blendOver(top: string, alpha: number, bottom: string): string {
+  const mix = (offset: number) =>
+    Math.round(channel(top, offset) * alpha + channel(bottom, offset) * (1 - alpha));
+  const hex = (value: number) => value.toString(16).padStart(2, "0");
+  return `#${hex(mix(1))}${hex(mix(3))}${hex(mix(5))}`;
+}
+
 describe("muted text contrast", () => {
   test("clears 4.7:1 on the lightest gradient pixel behind each text", () => {
     const muted = mutedToken();

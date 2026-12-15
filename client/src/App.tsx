@@ -4,6 +4,7 @@ import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { useBackButton } from "./useBackButton";
 import ConfirmDialog from "./components/ConfirmDialog";
+import { cancelOpenNotesReset } from "./components/DeductionMatrix";
 import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
@@ -802,6 +803,8 @@ export default function App() {
       settleConfirm(false);
       return true;
     }
+
+    if (cancelOpenNotesReset()) return true;
 
     if (viewingBoard) {
       setViewingBoard(false);

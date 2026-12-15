@@ -580,4 +580,26 @@ describe("accessibility markup", () => {
     assert.match(css, /clip-path: polygon/);
     assert.match(css, /\.coin\.silver[\s\S]*linear-gradient/);
   });
+
+  test("winning a solo game against the computer hides Continue", async () => {
+    const props = {
+      celebration: { id: "c2", solverId: "p1", solverName: "Ada", targetId: "bot", targetName: "Computer" },
+      viewerId: "p1",
+      busy: false,
+      onContinue: () => {},
+      onRestart: () => {},
+      onLeave: () => {},
+    };
+    const buttons = () => Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    let continued = 0;
+    await render(createElement(SolveCelebration, { ...props, onContinue: () => { continued += 1; }, canContinue: false, soloWin: true }));
+    assert.ok(!buttons().includes("Continue"), String(buttons()));
+    assert.match(host.textContent ?? "", /You beat the computer/);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    assert.equal(continued, 0, "Escape must not dismiss into watching the computer");
+    await render(createElement(SolveCelebration, { ...props, canContinue: true, soloWin: false }));
+    assert.ok(buttons().includes("Continue"), String(buttons()));
+  });
 });

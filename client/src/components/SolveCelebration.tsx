@@ -10,6 +10,8 @@ type Props = {
   busy: boolean;
   /** False when every player still in the round has solved (restart voters ignored). */
   canContinue: boolean;
+  /** True when the viewer beat the computer: Continue is hidden, so say so plainly. */
+  soloWin?: boolean;
   onContinue: () => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -84,13 +86,16 @@ export default function SolveCelebration({
   viewerId,
   busy,
   canContinue,
+  soloWin = false,
   onContinue,
   onRestart,
   onLeave,
 }: Props) {
   const { t } = useI18n();
   const isSolver = celebration.solverId === viewerId;
-  const dialogRef = useDialogA11y(true, onContinue, celebration.id);
+  // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
+  const onEscape = soloWin ? () => {} : onContinue;
+  const dialogRef = useDialogA11y(true, onEscape, celebration.id);
 
   return (
     <div
@@ -118,7 +123,7 @@ export default function SolveCelebration({
           )}
         </h2>
         <p className="celebration-sub">
-          {!canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
+          {soloWin ? t("soloWinNext") : !canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
         </p>
         <div className="celebration-actions">
           {canContinue ? (

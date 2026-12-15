@@ -33,6 +33,7 @@ import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { useDialogA11y } from "../useDialogA11y";
+import { canContinueAfterSolve, isSoloWinOverBots } from "../celebrationContinue";
 
 type Props = {
   state: PublicRoomState;
@@ -824,9 +825,8 @@ export default function Game({
           celebration={state.celebration}
           viewerId={playerId}
           busy={busy}
-          canContinue={state.players.some(
-            (p) => !p.hasSolved && !p.wantsRestart,
-          )}
+          canContinue={canContinueAfterSolve(state.players, playerId)}
+          soloWin={isSoloWinOverBots(state.players, playerId)}
           onContinue={() => setDismissedCelebrationKey(celebrationKey)}
           onRestart={() => {
             setDismissedCelebrationKey(celebrationKey);

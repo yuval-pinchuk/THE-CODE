@@ -3,11 +3,21 @@ import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeChoice } from "@shared/types";
-import { copy, roomPhrase } from "../copy";
-import { entryErrorField, isMissingRoomMessage, isTakenRoomMessage, validateHomeEntry } from "../homeEntry";
+import type { MessageKey } from "../copy";
+import {
+  CODE_INVALID,
+  NAME_REQUIRED,
+  entryErrorField,
+  isMissingRoomMessage,
+  isTakenRoomMessage,
+  validateHomeEntry,
+} from "../homeEntry";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
-import TurnTimeControl, { turnTimeLabel } from "../components/TurnTimeControl";
+import PlayerName from "../components/PlayerName";
+import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
 
@@ -18,6 +28,7 @@ type Props = {
   playerId: string | null;
   busy: boolean;
   error: string | null;
+  errorCode?: string;
   initialRoomCode: string | null;
   onJoin: (name: string, roomCode: string, intent: RoomEntryIntent) => void;
   onCreateNewRoom: (name: string) => void;
@@ -37,6 +48,7 @@ export default function Lobby({
   playerId,
   busy,
   error,
+  errorCode,
   initialRoomCode,
   onJoin,
   onCreateNewRoom,
@@ -50,6 +62,7 @@ export default function Lobby({
   onSetTurnLimit,
   onHowToPlay,
 }: Props) {
+  const { t } = useI18n();
   const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -58,16 +71,23 @@ export default function Lobby({
   useEffect(() => {
     if (initialRoomCode) setRoomCode(initialRoomCode);
   }, [initialRoomCode]);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<MessageKey | null>(null);
+  function localMessage(message: string | null): string | null {
+    if (message === NAME_REQUIRED) return t("nameRequired");
+    if (message === CODE_INVALID) return t("codeInvalid");
+    return message;
+  }
   const [vsOpen, setVsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const fromInviteLink = Boolean(initialRoomCode);
-  const uiLang = typeof document !== "undefined" ? document.documentElement.lang : "";
-  const roomNotFoundExpired = roomPhrase("roomNotFoundExpired", uiLang);
-  const createNewRoomLabel = roomPhrase("createNewRoom", uiLang);
-  const roomAlreadyExistsLabel = roomPhrase("roomAlreadyExists", uiLang);
   const inviteRoomMissing =
-    !state && fromInviteLink && Boolean(error) && isMissingRoomMessage(error ?? "");
+    !state &&
+    fromInviteLink &&
+    (errorCode === "ROOM_NOT_FOUND" || isMissingRoomMessage(error ?? ""));
+  const takenRoom =
+    Boolean(error) &&
+    !inviteRoomMissing &&
+    (errorCode === "ROOM_EXISTS" || isTakenRoomMessage(error ?? ""));
   const missingAlertRef = useRef<HTMLDivElement>(null);
   const missingWasShown = useRef(false);
   useEffect(() => {
@@ -118,9 +138,9 @@ export default function Lobby({
       } else {
         await navigator.clipboard.writeText(inviteUrl);
       }
-      setShareStatus("Link copied");
+      setShareStatus("linkCopied");
     } catch {
-      setShareStatus("Couldn’t copy — select the link instead");
+      setShareStatus("copyFailed");
     }
     window.setTimeout(() => setShareStatus(null), 2000);
   }
@@ -130,21 +150,21 @@ export default function Lobby({
     if (Capacitor.isNativePlatform()) {
       try {
         await Share.share({
-          title: "Nine Lock",
-          text: `Join my Nine Lock room ${state.code}`,
+          title: t("shareTitle"),
+          text: t("shareText", { code: state.code }),
           url: inviteUrl,
         });
         return;
       } catch {
-        setShareStatus("Couldn’t share — use Copy link instead");
+        setShareStatus("shareFailed");
         return;
       }
     }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: "Nine Lock",
-          text: `Join my Nine Lock room ${state.code}`,
+          title: t("shareTitle"),
+          text: t("shareText", { code: state.code }),
           url: inviteUrl,
         });
         return;
@@ -163,7 +183,7 @@ export default function Lobby({
         initialTurnSeconds={0}
         busy={busy}
         error={error}
-        startLabel="Start"
+        startLabel={t("start")}
         onStart={(nextName, difficulty, turnSeconds) => {
           setName(nextName);
           onVsComputer(nextName, difficulty, turnSeconds);
@@ -197,34 +217,33 @@ export default function Lobby({
         lockName
         busy={busy}
         error={error}
-        startLabel="Start"
+        startLabel={t("start")}
         onStart={(_name, difficulty, turnSeconds) => onStartVsRound(difficulty, turnSeconds)}
         onBack={onLeave}
-        backLabel="Leave"
+        backLabel={t("leave")}
       />
     );
   }
 
   if (!state) {
-    const serverField = error && !inviteRoomMissing ? entryErrorField(error) : null;
-    const shownName = nameError ?? (serverField === "name" ? error : null);
+    const serverField = error && !inviteRoomMissing ? entryErrorField(error, errorCode) : null;
+    const shownName = localMessage(nameError) ?? (serverField === "name" ? error : null);
     const shownCode =
-      codeError ??
-      (!inviteRoomMissing && error && isTakenRoomMessage(error) ? roomAlreadyExistsLabel : null) ??
-      (serverField === "code" ? error : null);
+      localMessage(codeError) ??
+      (takenRoom ? t("roomExists") : serverField === "code" ? error : null);
     const shownForm = serverField === "form" ? error : null;
     return (
       <div className="panel">
-        <h2>{fromInviteLink ? `Join room ${initialRoomCode}` : "Enter a room"}</h2>
+        <h2>{fromInviteLink ? <RichText id="joinRoomNamed" values={{ code: initialRoomCode }} /> : t("enterRoom")}</h2>
         {fromInviteLink ? (
-          <p className="lobby-lead">Enter your name to join this room.</p>
+          <p className="lobby-lead">{t("enterNameLead")}</p>
         ) : null}
         {shownForm ? (
           <div className="error" role="alert">{shownForm}</div>
         ) : null}
         <form onSubmit={handleSubmit} noValidate>
           <label className="label" htmlFor="name">
-            Display name
+            {t("displayName")}
           </label>
           <input
             id="name"
@@ -235,7 +254,7 @@ export default function Lobby({
               setName(e.target.value);
               setNameError(null);
             }}
-            placeholder="Your name"
+            placeholder={t("yourName")}
             autoComplete="nickname"
             aria-invalid={shownName ? true : undefined}
             aria-describedby={shownName ? "name-error" : undefined}
@@ -248,14 +267,15 @@ export default function Lobby({
           ) : (
             <>
               <label className="label" htmlFor="code">
-                Room code
+                {t("roomCode")}
               </label>
               <p id="code-hint" className="field-hint">
-                {copy.codeHint}
+                {t("codeHint")}
               </p>
               <input
                 id="code"
                 className="field field-code"
+                dir="ltr"
                 value={roomCode}
                 inputMode="numeric"
                 maxLength={4}
@@ -283,7 +303,7 @@ export default function Lobby({
                   tabIndex={-1}
                   ref={missingAlertRef}
                 >
-                  {roomNotFoundExpired}
+                  {t("roomNotFoundExpired")}
                 </div>
               ) : null}
               {inviteRoomMissing ? (
@@ -294,7 +314,7 @@ export default function Lobby({
                   aria-describedby="invite-room-missing"
                   onClick={createNewRoom}
                 >
-                  {createNewRoomLabel}
+                  {t("createNewRoom")}
                 </button>
               ) : null}
               <button
@@ -306,7 +326,7 @@ export default function Lobby({
                   inviteRoomMissing ? "invite-room-missing" : shownCode ? "code-error" : undefined
                 }
               >
-                {copy.joinRoom}
+                {t("joinRoom")}
               </button>
             </div>
           ) : (
@@ -317,7 +337,7 @@ export default function Lobby({
                 disabled={busy}
                 onClick={() => submit("create")}
               >
-                {copy.createRoom}
+                {t("createRoom")}
               </button>
               <button
                 className="btn btn-primary"
@@ -325,7 +345,7 @@ export default function Lobby({
                 disabled={busy}
                 onClick={() => submit("join")}
               >
-                {copy.joinWithCode}
+                {t("joinWithCode")}
               </button>
             </div>
           )}
@@ -339,7 +359,7 @@ export default function Lobby({
               disabled={busy}
               onClick={() => setVsOpen(true)}
             >
-              VS Computer
+              {t("vsComputer")}
             </button>
             <div style={{ height: "0.65rem" }} />
             <button
@@ -348,11 +368,11 @@ export default function Lobby({
               disabled={busy}
               onClick={() => setFindOpen(true)}
             >
-              Join random game
+              {t("joinRandom")}
             </button>
             <div style={{ height: "0.65rem" }} />
             <button type="button" className="btn btn-ghost" style={{ width: "100%" }} onClick={onHowToPlay}>
-              How to play
+              {t("howToPlay")}
             </button>
           </>
         ) : null}
@@ -361,7 +381,7 @@ export default function Lobby({
             <div style={{ height: "0.65rem" }} />
             <div style={{ display: "flex", justifyContent: "center" }}>
               <button type="button" className="btn btn-ghost" onClick={onGoHome}>
-                Go to home
+                {t("goHome")}
               </button>
             </div>
           </>
@@ -384,37 +404,37 @@ export default function Lobby({
   const roomFull = state.players.length >= capacity;
   const waitingForPlayers = connectedCount < neededToStart;
   const searchingText = target
-    ? `Looking for players… ${connectedCount}/${target}`
-    : `Looking for players… ${connectedCount} so far (need at least 2)`;
+    ? t("lookingExact", { connected: connectedCount, target })
+    : t("lookingAny", { count: connectedCount });
 
   return (
     <div className="panel">
-      <h2>Room {state.code}</h2>
+      <h2><RichText id="roomHeading" values={{ code: state.code }} /></h2>
       {error ? <div className="error">{error}</div> : null}
       <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
         {state.matchmade
           ? target
-            ? `${connectedCount}/${target} players · Manager can start once the room is full.`
-            : `${connectedCount} players · Any number can play, start with 2 or more.`
-          : `${connectedCount}/${MAX_PLAYERS} players · Manager starts with 2 or more.`}
+            ? <RichText id="matchRatio" values={{ connected: connectedCount, target }} />
+            : <RichText id="matchAny" values={{ count: connectedCount }} />
+          : <RichText id="lobbyRatio" values={{ connected: connectedCount, max: MAX_PLAYERS }} />}
       </p>
       <ul className="player-list">
         {state.players.map((p) => (
           <li key={p.id}>
             <span>
-              {p.name}
-              {!p.connected ? " (away)" : ""}
+              <PlayerName name={p.name} bot={p.isBot} />
+              {!p.connected ? t("away") : ""}
             </span>
-            {p.isManager ? <span className="badge">Manager</span> : null}
+            {p.isManager ? <span className="badge">{t("manager")}</span> : null}
             {me?.isManager && !p.isManager ? (
               <button
                 type="button"
                 className="kick-btn"
                 disabled={busy}
-                aria-label={`Remove ${p.name} from the room`}
+                aria-label={t("removePlayer", { name: p.name })}
                 onClick={() => onKick(p.id, p.name)}
               >
-                Remove
+                {t("remove")}
               </button>
             ) : null}
           </li>
@@ -425,23 +445,23 @@ export default function Lobby({
         <div className="banner warn">{searchingText}</div>
       ) : waitingForPlayers ? (
         <div className="share-card">
-          <div className="banner warn">Share this room so friends can join</div>
+          <div className="banner warn">{t("shareRoom")}</div>
           <div className="btn-row share-actions">
             <button type="button" className="btn btn-primary btn-half" onClick={copyInvite}>
-              Copy link
+              {t("copyLink")}
             </button>
             <button type="button" className="btn btn-coral btn-half" onClick={shareInvite}>
-              {canShare ? "Share" : "Copy & share"}
+              {canShare ? t("share") : t("copyAndShare")}
             </button>
           </div>
-          {shareStatus ? <p className="share-status">{shareStatus}</p> : null}
-          <p className="share-code-hint">Or share code {state.code}</p>
+          {shareStatus ? <p className="share-status">{t(shareStatus)}</p> : null}
+          <p className="share-code-hint"><RichText id="shareCode" values={{ code: state.code }} /></p>
         </div>
       ) : (
         <div className="banner">
           {roomFull
-            ? "Room full — manager can start"
-            : `${connectedCount} players ready — manager can start (or invite more)`}
+            ? t("roomFullStart")
+            : t("playersReadyMore", { count: connectedCount })}
         </div>
       )}
 
@@ -449,13 +469,13 @@ export default function Lobby({
         <div className="share-card" style={{ marginTop: "0.65rem" }}>
           <div className="btn-row share-actions">
             <button type="button" className="btn btn-primary btn-half" onClick={copyInvite}>
-              Copy link
+              {t("copyLink")}
             </button>
             <button type="button" className="btn btn-coral btn-half" onClick={shareInvite}>
-              {canShare ? "Share" : "Copy & share"}
+              {canShare ? t("share") : t("copyAndShare")}
             </button>
           </div>
-          {shareStatus ? <p className="share-status">{shareStatus}</p> : null}
+          {shareStatus ? <p className="share-status">{t(shareStatus)}</p> : null}
         </div>
       ) : null}
 
@@ -467,8 +487,13 @@ export default function Lobby({
         />
       ) : (
         <p className="turn-time-readout">
-          Turn time: {turnTimeLabel(state.turnLimitSeconds)}
-          {state.matchmade ? " · set by matchmaking" : ""}
+          <RichText
+            id="turnTimeReadout"
+            values={{
+              label: state.turnLimitSeconds === 0 ? t("noLimit") : t("secondsShort", { n: state.turnLimitSeconds }),
+            }}
+          />
+          {state.matchmade ? t("turnTimeMatch") : ""}
         </p>
       )}
       {me?.isManager ? (
@@ -478,15 +503,15 @@ export default function Lobby({
           disabled={!canStart || busy}
           onClick={onStart}
         >
-          {!canStart && target ? `Start game (${connectedCount}/${target})` : "Start game"}
+          {!canStart && target ? t("startGameCount", { connected: connectedCount, target }) : t("startGame")}
         </button>
       ) : (
-        <div className="banner warn">Waiting for the manager to start…</div>
+        <div className="banner warn">{t("waitingForManager")}</div>
       )}
       <div style={{ height: "0.65rem" }} />
       <div style={{ display: "flex", justifyContent: "center" }}>
         <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
-          Leave room
+          {t("leaveRoom")}
         </button>
       </div>
     </div>

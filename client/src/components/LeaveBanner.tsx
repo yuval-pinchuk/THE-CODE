@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomNotice } from "@shared/types";
+import { RichText } from "../i18n/RichText";
 
 const VISIBLE_MS = 3000;
 const FADE_MS = 350;
@@ -52,7 +53,15 @@ export default function LeaveBanner({ notices }: Props) {
 
   return (
     <div className={`leave-banner ${phase}`} role="status" aria-live="polite">
-      <div className="leave-banner-card">{item.text}</div>
+      <div className="leave-banner-card">
+        {item.code === "leftReturned" && item.name ? (
+          <RichText id="leftRoomReturned" values={{ name: item.name }} />
+        ) : item.code === "left" && item.name ? (
+          <RichText id="leftRoom" values={{ name: item.name }} />
+        ) : (
+          item.text
+        )}
+      </div>
     </div>
   );
 }

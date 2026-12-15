@@ -1,4 +1,5 @@
 import type { RoomEntryIntent } from "@shared/types";
+import { errorField } from "./i18n/presentError";
 
 export const NAME_REQUIRED = "Please enter a display name.";
 export const CODE_INVALID = "Room code must be exactly 4 digits.";
@@ -33,9 +34,12 @@ export function isTakenRoomMessage(message: string): boolean {
 }
 
 /** Which home-form control an error belongs under. Unknown copy stays on the form. */
-export function entryErrorField(message: string): "name" | "code" | "form" {
+export function entryErrorField(message: string, code?: string): "name" | "code" | "form" {
+  if (code) return errorField(code, message);
   const text = message.toLowerCase();
-  if (text.includes("display name") || text.includes("name is already")) return "name";
+  if (text.includes("display name") || text.includes("name is already") || text.includes("name is reserved")) {
+    return "name";
+  }
   if (
     text.includes("room code") ||
     isMissingRoomMessage(message) ||

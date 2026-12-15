@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import type { Axis, LineValues } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import DigitTray from "./DigitTray";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 
 type LineChoice = { axis: Axis; index: number; label: string };
 
@@ -56,6 +58,7 @@ export default function GuessPanel({
   onCancelQueue,
   onOpenSolve,
 }: Props) {
+  const { t } = useI18n();
   const [line, setLine] = useState<LineChoice | null>(null);
   const [values, setValues] = useState<(number | null)[]>([null, null, null]);
 
@@ -126,28 +129,28 @@ export default function GuessPanel({
 
   return (
     <div className="panel" data-guide="guess-panel">
-      <h2>{myTurn ? "Your move" : "Plan your move"}</h2>
+      <h2>{myTurn ? t("yourMove") : t("planMove")}</h2>
       {!myTurn ? (
         <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-          Queue a guess now — it plays automatically on your turn.
+          {t("queueHelp")}
         </p>
       ) : null}
       {queued ? (
         <div className="banner queued-guess">
           <span>
-            Queued · Line {queued.label}: {queued.values.join(" ")}
+            <RichText id="queuedLine" values={{ label: queued.label, digits: queued.values.join(" ") }} />
           </span>
           <span className="queued-guess-actions">
             <button type="button" className="queued-guess-btn" onClick={editQueued}>
-              Edit
+              {t("edit")}
             </button>
             <button type="button" className="queued-guess-btn" onClick={onCancelQueue}>
-              Cancel
+              {t("cancel")}
             </button>
           </span>
         </div>
       ) : null}
-      <div className="line-picker">
+      <div className="line-picker" dir="ltr">
         {LINE_CHOICES.map((choice) => (
           <button
             key={choice.label}
@@ -162,7 +165,7 @@ export default function GuessPanel({
         ))}
       </div>
 
-      <div className="guess-slots">
+      <div className="guess-slots" dir="ltr">
         {values.map((v, i) => (
           <button
             key={i}
@@ -188,13 +191,13 @@ export default function GuessPanel({
         >
           {myTurn
             ? line
-              ? `Guess ${line.label}`
-              : "Guess"
+              ? t("guessLine", { label: line.label })
+              : t("guess")
             : queued
-              ? "Replace queued guess"
+              ? t("replaceQueued")
               : line
-                ? `Queue ${line.label}`
-                : "Queue guess"}
+                ? t("queueLine", { label: line.label })
+                : t("queueGuess")}
         </button>
         {myTurn ? (
           <button
@@ -204,7 +207,7 @@ export default function GuessPanel({
             data-guide="guess-solve"
             onClick={onOpenSolve}
           >
-            Solve 3×3
+            {t("solveGrid")}
           </button>
         ) : null}
       </div>

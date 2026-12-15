@@ -4,6 +4,7 @@ import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { useBackButton } from "./useBackButton";
 import ConfirmDialog from "./components/ConfirmDialog";
+import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
 import { roomCodeFromDeepLink } from "./deepLink";
@@ -32,8 +33,11 @@ import {
   shouldSkipSplash,
 } from "./howToPlay";
 import { releaseNativeSplash } from "./nativeSplash";
-import { copy, type ConfirmLabel } from "./copy";
+import { type ConfirmLabel } from "./copy";
 import { freshRoomJoin, sessionTokenForRoom } from "./freshRoom";
+import { useI18n } from "./i18n/I18nProvider";
+import { presentError, type AckError } from "./i18n/presentError";
+import { RichText } from "./i18n/RichText";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
@@ -42,7 +46,7 @@ import Lobby from "./screens/Lobby";
 import RoundResults from "./screens/RoundResults";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
-import { PLAY_AGAIN_ERROR, showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
+import { showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
@@ -100,6 +104,7 @@ function shouldSkipLaunch(): boolean {
 }
 
 export default function App() {
+  const { t, locale } = useI18n();
   // Call sites in this component keep the name `localStorage`, but it is the
   // wrapper. A blocked WebView throws on the real object before getItem runs,
   // including from the how-to prompt effect after the first paint.
@@ -107,13 +112,15 @@ export default function App() {
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
   const [reconnecting, setReconnecting] = useState(() => hasSavedSession());
-  const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const [reconnectAck, setReconnectError] = useState<AckError | null>(null);
+  const reconnectError = reconnectAck ? presentError(reconnectAck, locale) : null;
   const rejoinRef = useRef<(() => Promise<void>) | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(
     () => localStorage.getItem(PLAYER_KEY),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorAck, setError] = useState<AckError | null>(null);
+  const error = errorAck ? presentError(errorAck, locale) : null;
   const [needsResync, setNeedsResync] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
@@ -137,7 +144,8 @@ export default function App() {
   const resultsBackRef = useRef<(() => boolean) | null>(null);
   const playAgainLock = useRef(false);
   const [viewingBoard, setViewingBoard] = useState(false);
-  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
+  const [playAgainFailed, setPlayAgainFailed] = useState(false);
+  const playAgainError = playAgainFailed ? t("playAgainError") : null;
   const lastRoomStateAt = useRef(Date.now());
   const prevRoomRef = useRef<PublicRoomState | null>(null);
   const [leaveNotices, setLeaveNotices] = useState<RoomNotice[]>([]);
@@ -172,7 +180,10 @@ export default function App() {
     setReconnecting(false);
     setReconnectError(null);
     setState(null);
-    setError("This game is open in another window. Reopen the room to resume.");
+    setError({
+      error: "This game is open in another window. Reopen the room to resume.",
+      errorCode: "SESSION_REPLACED",
+    });
   }), []);
 
   useEffect(
@@ -185,7 +196,10 @@ export default function App() {
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
-        setError("The manager removed you from the room.");
+        setError({
+          error: "The manager removed you from the room.",
+          errorCode: "KICKED_YOU",
+        });
       }),
     [],
   );
@@ -257,7 +271,10 @@ export default function App() {
             setReconnecting(false);
             setReconnectError(null);
             setState(null);
-            setError("This game is open in another window. Reopen the room to resume.");
+            setError({
+      error: "This game is open in another window. Reopen the room to resume.",
+      errorCode: "SESSION_REPLACED",
+    });
             return;
           }
           if (res.errorCode === "INVALID_SESSION") {
@@ -268,10 +285,15 @@ export default function App() {
             setReconnecting(false);
             setNeedsResync(false);
             setReconnectError(null);
-            setError(`Couldn’t rejoin room ${savedRoom}: ${res.error}`);
+            setError({
+              error: `Couldn’t rejoin room ${savedRoom}: ${res.error}`,
+              errorCode: "REJOIN_FAILED",
+              errorParams: { code: savedRoom, detail: res.error },
+              cause: res,
+            });
           } else {
             // Timeouts / offline: keep trying, including when a stale room is on screen.
-            setReconnectError(res.error);
+            setReconnectError(res);
             if (hasStateRef.current) setNeedsResync(true);
           }
           return;
@@ -442,7 +464,7 @@ export default function App() {
         localStorage.removeItem(ROOM_KEY);
         localStorage.removeItem(SESSION_KEY);
       }
-      setError(res.error);
+      setError(res);
       return;
     }
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
@@ -471,7 +493,7 @@ export default function App() {
 
   async function handleSetTurnLimit(turnSeconds: number) {
     const res = await setTurnLimit(turnSeconds);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   function askConfirm(message: string, confirmLabel: ConfirmLabel): Promise<boolean> {
@@ -492,10 +514,10 @@ export default function App() {
   }
 
   async function handleKick(targetId: string, targetName: string) {
-    if (!(await askConfirm(`Remove ${targetName} from the room?`, copy.remove))) return;
+    if (!(await askConfirm(t("removeAsk", { name: targetName }), t("remove")))) return;
     setError(null);
     const res = await kickPlayer(targetId);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleStart() {
@@ -503,7 +525,7 @@ export default function App() {
     setError(null);
     const res = await startGame();
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleVsComputer(name: string, difficulty: Difficulty, turnSeconds: number) {
@@ -512,7 +534,7 @@ export default function App() {
     const res = await startVsComputer({ name, difficulty, turnSeconds });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(res);
       return;
     }
     const roomCode = res.state?.code ?? "";
@@ -538,7 +560,7 @@ export default function App() {
     const res = await findMatch({ name, players, timeChoice });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(res);
       return;
     }
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
@@ -549,7 +571,7 @@ export default function App() {
     setError(null);
     const res = await startGame({ difficulty, turnSeconds });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleSetCode(grid: Grid) {
@@ -557,7 +579,7 @@ export default function App() {
     setError(null);
     const res = await setCode({ grid });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
@@ -565,7 +587,7 @@ export default function App() {
     setError(null);
     const res = await guessLine({ axis, index, values });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
     if (res.ok && Capacitor.isNativePlatform()) {
       void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
     }
@@ -577,14 +599,14 @@ export default function App() {
     setError(null);
     const res = await solveCode({ grid });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   const resultsRoundId = state?.results?.roundId ?? null;
   useEffect(() => {
     setViewingBoard(false);
     playAgainLock.current = false;
-    setPlayAgainError(null);
+    setPlayAgainFailed(false);
   }, [resultsRoundId]);
 
   const bindResultsBack = useCallback((handler: (() => boolean) | null) => {
@@ -594,29 +616,29 @@ export default function App() {
   async function handlePlayAgain() {
     if (playAgainLock.current) return;
     playAgainLock.current = true;
-    setPlayAgainError(null);
+    setPlayAgainFailed(false);
     setBusy(true);
     const res = await requestRestart();
     setBusy(false);
     if (!res.ok) {
       playAgainLock.current = false;
-      setPlayAgainError(PLAY_AGAIN_ERROR);
+      setPlayAgainFailed(true);
     }
   }
 
   async function handleRestart() {
-    if (!(await askConfirm("Restart this game? You’ll wait until everyone restarts or leaves.", copy.restart))) {
+    if (!(await askConfirm(t("restartAsk"), t("restart")))) {
       return;
     }
     setBusy(true);
     setError(null);
     const res = await requestRestart();
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleLeave() {
-    if (!(await askConfirm("Leave this game?", copy.leave))) {
+    if (!(await askConfirm(t("leaveAsk"), t("leave")))) {
       return;
     }
     leavingRef.current = true;
@@ -794,7 +816,7 @@ export default function App() {
     }
 
     if (state && phase === "playing" && !me?.wantsRestart) {
-      void askConfirm("You're in an active game. Are you sure you want to leave the app?", copy.leave).then((ok) => {
+      void askConfirm(t("leaveAppAsk"), t("leave")).then((ok) => {
         if (ok) void NativeApp.exitApp();
       });
       return true;
@@ -806,7 +828,7 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, viewingBoard]);
+  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, viewingBoard, t]);
 
   useBackButton(handleBackButton);
 
@@ -833,7 +855,15 @@ export default function App() {
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
-          <p className="tagline">Crack the 3×3 code</p>
+          <p className="tagline">{t("tagline")}</p>
+          {languagePickerVisible({
+            guide,
+            reconnecting,
+            inRoom: Boolean(state),
+            phase,
+          }) ? (
+            <LanguagePicker />
+          ) : null}
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
@@ -843,9 +873,9 @@ export default function App() {
 
       {!state && reconnecting ? (
         <div className="panel">
-          <h2>Reconnecting…</h2>
+          <h2>{t("reconnecting")}</h2>
           <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-            Getting you back into room {localStorage.getItem(ROOM_KEY) ?? ""}.
+            <RichText id="reconnectingBody" values={{ code: localStorage.getItem(ROOM_KEY) ?? "" }} />
           </p>
           {reconnectError ? <div className="error">{reconnectError}</div> : null}
           <button
@@ -856,12 +886,12 @@ export default function App() {
               void rejoinRef.current?.();
             }}
           >
-            Retry now
+            {t("retryNow")}
           </button>
           <div style={{ height: "0.65rem" }} />
           <div style={{ display: "flex", justifyContent: "center" }}>
             <button type="button" className="btn btn-ghost" onClick={cancelReconnect}>
-              Go to home
+              {t("goHome")}
             </button>
           </div>
         </div>
@@ -875,6 +905,7 @@ export default function App() {
           playerId={playerId}
           busy={busy}
           error={error}
+          errorCode={errorAck?.errorCode}
           initialRoomCode={linkRoomCode}
           onJoin={handleJoin}
           onCreateNewRoom={handleCreateNewRoom}

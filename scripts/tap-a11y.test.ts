@@ -254,7 +254,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         const page = await open(screen, viewport, "reduce");
         try {
           if (screen === "game") {
-            await page.click("[aria-label='Cell A-X: all digits. Tap to edit notes.']");
+            await page.click("[aria-label$='Cell A-X: all digits. Tap to edit notes.']");
             await page.waitForSelector(".deduction-editor-grid .deduction-digit");
             await page.waitForFunction(() => editorInView("A-X"));
           }
@@ -297,7 +297,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
             assert.deepEqual(minis.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
             assert.ok(minis.every((digit) => digit.width > 2));
             for (const id of ["B-X", "C-X", "A-Y", "B-Y", "C-Y", "A-Z", "B-Z", "C-Z"]) {
-              await page.click(`[aria-label^='Cell ${id}:']`);
+              await page.click(`[aria-label*='Cell ${id}:']`);
               await page.waitForFunction((cellId) => editorInView(cellId), {}, id);
             }
           }
@@ -348,7 +348,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       assert.doesNotMatch(shapes.silverImage, /radial-gradient/);
       assert.equal(shapes.silverFill, "rgba(0, 0, 0, 0)");
 
-      await page.click("[aria-label='Cell A-X: all digits. Tap to edit notes.']");
+      await page.click("[aria-label$='Cell A-X: all digits. Tap to edit notes.']");
       await page.waitForSelector("[aria-label='Toggle 1 in A-X. Hold to lock.']");
       await page.click("[aria-label='Toggle 1 in A-X. Hold to lock.']");
       assert.equal(
@@ -399,6 +399,53 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       assert.match(name, /pulse-soft/);
     } finally {
       await moving.close();
+    }
+  });
+
+  test("notes cells match their visible digits", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+      await page.goto(`http://127.0.0.1:${port}/?screen=game`, { waitUntil: "networkidle0" });
+      await page.waitForSelector(".deduction-cell");
+      await page.addScriptTag({ path: axePath });
+      const report = await page.evaluate(async () => {
+        const cells = [...document.querySelectorAll(".deduction-cell")];
+        const names = cells.map((cell) => ({
+          name: cell.getAttribute("aria-label") ?? "",
+          digits: (cell.textContent ?? "").replace(/\D/g, ""),
+        }));
+        const root = document.querySelector(".deduction") ?? document.body;
+        const runner = (window as unknown as {
+          axe: {
+            run: (node: Element, options: unknown) => Promise<{
+              violations: { id: string; nodes: unknown[] }[];
+            }>;
+          };
+        }).axe;
+        const result = await runner.run(root, {
+          runOnly: { type: "rule", values: ["label-content-name-mismatch"] },
+          resultTypes: ["violations"],
+        });
+        return {
+          count: cells.length,
+          names,
+          violations: result.violations.map((violation) => ({
+            id: violation.id,
+            nodes: violation.nodes.length,
+          })),
+        };
+      });
+      assert.equal(report.count, 9);
+      assert.deepEqual(report.violations, []);
+      for (const cell of report.names) {
+        assert.equal(cell.digits, "123456789");
+        assert.ok(cell.name.startsWith("123456789 "));
+        assert.match(cell.name, /Tap to edit notes\.$/);
+      }
+    } finally {
+      await context.close();
     }
   });
 });

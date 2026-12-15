@@ -21,8 +21,10 @@ import {
   splashHoldAfterReady,
   type StorageLike,
 } from "../client/src/howToPlay.ts";
-import { copy, copyHe, roomPhrase } from "../client/src/copy.ts";
+import { copy } from "../client/src/copy.ts";
 import { freshRoomJoin } from "../client/src/freshRoom.ts";
+import { hebrew } from "../client/src/i18n/he.ts";
+import { translate } from "../client/src/i18n/translate.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
 import LaunchSequence from "../client/src/screens/LaunchSequence.tsx";
 import IntroSplash from "../client/src/screens/IntroSplash.tsx";
@@ -35,6 +37,8 @@ import {
 const repoRoot = path.join(import.meta.dirname, "..");
 const lobbyBundle = path.join(repoRoot, "scripts/.entry-exit-lobby.mjs");
 let Lobby: (props: Record<string, unknown>) => unknown;
+let BundleI18n: (props: { children?: unknown; initial?: "en" | "he" }) => unknown;
+let BundleRichText: (props: { id: string; values?: Record<string, string | number> }) => unknown;
 
 after(async () => {
   await rm(lobbyBundle, { force: true });
@@ -44,7 +48,11 @@ async function loadLobby() {
   if (Lobby) return Lobby;
   await build({
     stdin: {
-      contents: `export { default } from "./client/src/screens/Lobby.tsx";`,
+      contents: `
+        export { default } from "./client/src/screens/Lobby.tsx";
+        export { I18nProvider } from "./client/src/i18n/I18nProvider.tsx";
+        export { RichText } from "./client/src/i18n/RichText.tsx";
+      `,
       resolveDir: repoRoot,
       sourcefile: "entry-exit-lobby.tsx",
       loader: "tsx",
@@ -68,6 +76,8 @@ async function loadLobby() {
   });
   const mod = await import(pathToFileURL(lobbyBundle).href + `?t=${Date.now()}`);
   Lobby = mod.default as (props: Record<string, unknown>) => unknown;
+  BundleI18n = mod.I18nProvider as typeof BundleI18n;
+  BundleRichText = mod.RichText as typeof BundleRichText;
   return Lobby;
 }
 
@@ -159,6 +169,8 @@ test("home entry errors stay on the matching field", () => {
   assert.equal(entryErrorField("Room not found."), "code");
   assert.equal(entryErrorField("Room not found. It may have expired."), "code");
   assert.equal(entryErrorField("That room already exists."), "code");
+  assert.equal(entryErrorField("החדר לא נמצא.", "ROOM_NOT_FOUND"), "code");
+  assert.equal(entryErrorField("החדר הזה כבר קיים.", "ROOM_EXISTS"), "code");
   assert.equal(entryErrorField("Room is full (max 8 players)."), "code");
   assert.equal(entryErrorField("Please enter a display name."), "name");
   assert.equal(entryErrorField("Not connected. Try again."), "form");
@@ -245,7 +257,7 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
   assert.match(intro, /splashHoldAfterReady/);
-  assert.match(intro, /copy\.skip/);
+  assert.match(intro, /t\("skip"\)/);
   assert.doesNotMatch(intro, /INTRO_PLACEHOLDER_MS \+ 4000/);
 
   const native = readFileSync(
@@ -488,17 +500,28 @@ test("home form distinguishes create from join and describes inline errors", asy
 test("an expired invite offers a new room, and a taken code says the room exists", async () => {
   assert.equal(copy.roomNotFoundExpired, "Room not found. It may have expired.");
   assert.equal(copy.createNewRoom, "Create a new room");
-  assert.equal(copy.roomAlreadyExists, "That room already exists.");
-  assert.equal(copyHe.roomNotFoundExpired, "החדר לא נמצא. ייתכן שתוקפו פג.");
-  assert.equal(copyHe.createNewRoom, "צור חדר חדש");
-  assert.equal(copyHe.roomAlreadyExists, "החדר הזה כבר קיים.");
-  assert.equal(roomPhrase("createNewRoom", "he"), copyHe.createNewRoom);
-  assert.equal(roomPhrase("createNewRoom", "he-IL"), copyHe.createNewRoom);
-  assert.equal(roomPhrase("roomAlreadyExists", "en"), copy.roomAlreadyExists);
+  assert.equal(copy.roomExists, "That room already exists.");
+  assert.equal(hebrew.roomNotFoundExpired, "החדר לא נמצא. ייתכן שתוקפו פג.");
+  assert.equal(hebrew.createNewRoom, "צור חדר חדש");
+  assert.equal(hebrew.roomExists, "החדר הזה כבר קיים.");
+  assert.equal(hebrew.createRoom, "צור חדר");
+  assert.equal(hebrew.joinRoom, "הצטרף לחדר");
+  assert.equal(hebrew.createNewRoom.startsWith("צור "), true);
+  assert.equal(hebrew.createNewRoom.includes("ליצור"), false);
+  assert.equal(translate("he", "roomNotFoundExpired"), hebrew.roomNotFoundExpired);
+  assert.equal(translate("he", "createNewRoom"), hebrew.createNewRoom);
+  assert.equal(translate("he", "roomExists"), hebrew.roomExists);
+  assert.equal(translate("en", "roomExists"), copy.roomExists);
   const bidi = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
-  assert.doesNotMatch(copyHe.roomNotFoundExpired, bidi);
-  assert.doesNotMatch(copyHe.createNewRoom, bidi);
-  assert.doesNotMatch(copyHe.roomAlreadyExists, bidi);
+  assert.doesNotMatch(hebrew.roomNotFoundExpired, bidi);
+  assert.doesNotMatch(hebrew.createNewRoom, bidi);
+  assert.doesNotMatch(hebrew.roomExists, bidi);
+  const lri = "\u2066";
+  const pdi = "\u2069";
+  assert.equal(
+    translate("he", "lobbyRatio", { connected: 2, max: 8 }),
+    `2/8 שחקנים · המנהל מתחיל מ-2 ומעלה.`.replace("2/8", `${lri}2/8${pdi}`),
+  );
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
   const inviteActions = cssBlock(css, ".invite-missing-actions .btn {");
   assert.match(inviteActions, /min-height:\s*48px/);
@@ -507,7 +530,7 @@ test("an expired invite offers a new room, and a taken code says the room exists
   const Home = await loadLobby();
   const joins: Array<{ name: string; code: string; intent: string }> = [];
   const created: string[] = [];
-  await withDom(async ({ host, root, typeInto, click }) => {
+  await withDom(async ({ host, root, win, typeInto, click }) => {
     await act(async () => {
       root.render(createElement(Home, lobbyProps((name, code, intent) => {
         joins.push({ name, code, intent });
@@ -546,6 +569,15 @@ test("an expired invite offers a new room, and a taken code says the room exists
     const labels = [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
     assert.ok(labels.indexOf("Create a new room") < labels.indexOf("Join room"));
     assert.equal(host.querySelector("#name")?.getAttribute("aria-invalid"), null);
+    assert.equal(host.querySelectorAll(".invite-missing-actions .btn-primary").length, 1);
+    const style = win.document.createElement("style");
+    style.textContent = `.invite-missing-actions .btn {${inviteActions}}`;
+    win.document.head.appendChild(style);
+    for (const button of [createButton, joinButton]) {
+      const box = win.getComputedStyle(button);
+      assert.ok(Number.parseFloat(box.minHeight) >= 48, button.textContent ?? "");
+      assert.ok(Number.parseFloat(box.minWidth) >= 48, button.textContent ?? "");
+    }
 
     await click("Create a new room");
     assert.deepEqual(created, []);
@@ -585,42 +617,65 @@ test("an expired invite offers a new room, and a taken code says the room exists
       false,
     );
     assert.equal(host.querySelector("#code")?.getAttribute("aria-invalid"), "true");
+    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "ltr");
 
-    host.ownerDocument.documentElement.lang = "he";
     await act(async () => {
-      root.render(createElement(Home, lobbyProps(() => {}, {
-        error: "Room not found.",
-        initialRoomCode: "9191",
-      })));
+      root.render(createElement(BundleI18n, { initial: "he" }, createElement("div", null,
+        createElement(Home, lobbyProps(() => {}, {
+          error: "החדר לא נמצא.",
+          errorCode: "ROOM_NOT_FOUND",
+          initialRoomCode: "9191",
+        })),
+        createElement(BundleRichText, { id: "lobbyRatio", values: { connected: 2, max: 8 } }),
+        createElement(BundleRichText, { id: "guideKicker", values: { step: 1, total: 8 } }),
+      )));
     });
-    assert.equal(host.querySelector("#invite-room-missing")?.textContent, "החדר לא נמצא. ייתכן שתוקפו פג.");
+    assert.equal(win.document.documentElement.lang, "he");
+    assert.equal(win.document.documentElement.dir, "rtl");
+    assert.equal(host.querySelector("#invite-room-missing")?.textContent, hebrew.roomNotFoundExpired);
+    const ratioText = [...host.querySelectorAll("bdi[dir='ltr']")]
+      .map((node) => node.textContent)
+      .filter((text) => text?.includes("/"));
+    assert.deepEqual(ratioText, ["2/8", "1/8"]);
+    assert.equal([...host.querySelectorAll("bdi")].some((node) => node.textContent === "2"), false);
+    assert.equal([...host.querySelectorAll("bdi")].some((node) => node.textContent === "8"), false);
     const hebrewCreate = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "צור חדר חדש",
+      (button) => button.textContent?.trim() === hebrew.createNewRoom,
     );
     const hebrewJoin = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Join room",
+      (button) => button.textContent?.trim() === hebrew.joinRoom,
     );
     assert.ok(hebrewCreate);
     assert.ok(hebrewJoin);
     assert.match(hebrewCreate.className, /btn-primary/);
     assert.match(hebrewJoin.className, /btn-ghost/);
+    assert.doesNotMatch(hebrewJoin.className, /btn-primary/);
+    assert.equal(host.querySelectorAll(".invite-missing-actions .btn-primary").length, 1);
+    for (const button of [hebrewCreate, hebrewJoin]) {
+      const box = win.getComputedStyle(button);
+      assert.ok(Number.parseFloat(box.minHeight) >= 48, button.textContent ?? "");
+      assert.ok(Number.parseFloat(box.minWidth) >= 48, button.textContent ?? "");
+    }
     const hebrewOrder = [...host.querySelectorAll(".invite-missing-actions > *")].map(
       (el) => el.textContent?.trim(),
     );
     assert.deepEqual(hebrewOrder, [
-      "החדר לא נמצא. ייתכן שתוקפו פג.",
-      "צור חדר חדש",
-      "Join room",
+      hebrew.roomNotFoundExpired,
+      hebrew.createNewRoom,
+      hebrew.joinRoom,
     ]);
 
     await act(async () => {
-      root.render(createElement(Home, lobbyProps(() => {}, {
+      root.render(createElement(BundleI18n, { initial: "he" }, createElement(Home, lobbyProps(() => {}, {
         error: "That room already exists.",
+        errorCode: "ROOM_EXISTS",
         initialRoomCode: null,
-      })));
+      }))));
     });
-    assert.equal(host.querySelector("#code-error")?.textContent, "החדר הזה כבר קיים.");
-    host.ownerDocument.documentElement.lang = "en";
+    assert.equal(host.querySelector("#code-error")?.textContent, hebrew.roomExists);
+    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "ltr");
+    assert.equal(win.document.documentElement.dir, "rtl");
+    assert.equal(host.querySelector("#invite-room-missing"), null);
   });
 
   const seat = memoryStorage({
@@ -665,12 +720,12 @@ test("client source has no window confirm or alert, and Android Back closes the 
   const back = app.slice(app.indexOf("const handleBackButton"), app.indexOf("useBackButton(handleBackButton)"));
   const confirmAt = back.indexOf("if (confirmRef.current)");
   assert.ok(confirmAt >= 0);
-  assert.ok(confirmAt < back.indexOf("leave the app"));
+  assert.ok(confirmAt < back.indexOf("leaveAppAsk"));
   assert.ok(confirmAt < back.indexOf("handleLeave"));
-  assert.match(app, /askConfirm\(`Remove [^`]+`, copy\.remove\)/);
-  assert.match(app, /askConfirm\("Restart this game\?[^"]*", copy\.restart\)/);
-  assert.match(app, /askConfirm\("Leave this game\?", copy\.leave\)/);
-  assert.match(app, /leave the app\?", copy\.leave\)/);
+  assert.match(app, /askConfirm\(t\("removeAsk"/);
+  assert.match(app, /askConfirm\(t\("restartAsk"\)/);
+  assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
+  assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
   assert.match(skip, /shouldSkipSplash/);
   assert.match(skip, /readRoomFromUrl\(\)/);
@@ -684,16 +739,17 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.match(app, /intent: "create" \| "join" = "join"/);
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
-  const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf("Leave room"));
-  assert.match(restart, /copy\.restartNote/);
+  const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf('t("leaveRoom")'));
+  assert.match(restart, /t\("restartNote"\)/);
   const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
   assert.match(strings, /Everyone needs to agree\./);
   assert.match(strings, /Leave the code empty to create a new room/);
   const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
-  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf("Leave room"));
+  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf('t("leaveRoom")'));
   assert.match(celebrationRestart, /btn-ghost/);
   assert.doesNotMatch(celebrationRestart, /btn-coral/);
-  assert.match(celebration, /Continue/);
+  assert.match(celebration, /t\("continue"\)/);
+  assert.match(strings, /continue: "Continue"/);
   assert.match(restart, /btn-ghost restart-btn/);
   assert.doesNotMatch(restart, /btn-coral/);
 

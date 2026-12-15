@@ -28,8 +28,13 @@ export function noticesForTransition(
   const returnedToRoom =
     prev.phase !== "lobby" && next.phase === "lobby" && next.players.length < 2;
   const serial = ++leaveSerial;
-  return removed.map((player, index) => ({
-    id: `leave:${next.code}:${player.id}:${serial}`,
-    text: leaveBannerText(player.name, returnedToRoom && index === removed.length - 1),
-  }));
+  return removed.map((player, index) => {
+    const returned = returnedToRoom && index === removed.length - 1;
+    return {
+      id: `leave:${next.code}:${player.id}:${serial}`,
+      text: leaveBannerText(player.name, returned),
+      code: returned ? ("leftReturned" as const) : ("left" as const),
+      name: player.name,
+    };
+  });
 }

@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import Coins from "../components/Coins";
 import LabeledGrid from "../components/LabeledGrid";
+import PlayerName from "../components/PlayerName";
 import { ConfettiBurst } from "../components/SolveCelebration";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 import {
-  HIDDEN_CODE,
   rankAriaLabel,
   roundAnnounce,
-  statsLine,
   winnerName,
-  winnerSubtitle,
   winnerTarget,
-  winnerTitle,
 } from "../roundResultsCopy";
 
 type Props = {
@@ -67,12 +66,17 @@ export default function RoundResults({
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const [openCodeId, setOpenCodeId] = useState<string | null>(null);
   const roundId = results?.roundId ?? null;
+  const { t, locale } = useI18n();
+
+  const announcedWinner = state.results ? winnerName(state) : "";
+  useEffect(() => {
+    if (!state.results) return;
+    setAnnounce(roundAnnounce(announcedWinner, locale));
+  }, [roundId, locale, announcedWinner, state.results]);
 
   useEffect(() => {
     if (!results) return;
     // A later vote updates `state` but must not collapse codes or close history.
-    const name = winnerName(state);
-    setAnnounce(roundAnnounce(name));
     headingRef.current?.focus();
     const mine = results.entries.find(
       (entry) => entry.playerId === playerId && entry.solveOrder != null,
@@ -162,14 +166,14 @@ export default function RoundResults({
             🏆
           </span>
           <h2 ref={headingRef} className="results-kicker" tabIndex={-1}>
-            Round over
+            {t("roundOver")}
           </h2>
           <p className="results-winner-title">
             {viewerWon ? (
-              winnerTitle(true, name)
+              t("youWon")
             ) : (
               <>
-                <span className="results-winner-label">Winner:</span>{" "}
+                <span className="results-winner-label">{t("winnerLabel")}</span>{" "}
                 <span className="results-winner-name">
                   <bdi>{name}</bdi>
                 </span>
@@ -177,22 +181,31 @@ export default function RoundResults({
             )}
           </p>
           {target.name ? (
-            <p className="results-winner-sub">{winnerSubtitle(target.name, target.guesses)}</p>
+            <p className="results-winner-sub">
+              <RichText
+                id={target.guesses === 1 ? "winnerSub1" : "winnerSub"}
+                values={{ target: target.name, n: target.guesses }}
+              />
+            </p>
           ) : null}
         </div>
 
-        <h3 className="results-section-title">Ranking</h3>
+        <h3 className="results-section-title">{t("ranking")}</h3>
         <ul className="player-list">
           {ranking.map((entry) => (
             <RankRow key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
           ))}
         </ul>
 
-        <h3 className="results-section-title">Revealed codes</h3>
+        <h3 className="results-section-title">{t("revealedCodes")}</h3>
         {codeCards.map((entry) => {
           const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
           const solver = playerName(state, entry.playerId) || entry.targetName || "";
-          const targetLabel = entry.targetName ? `${entry.targetName}’s code` : "Code";
+          const targetLabel = entry.targetName ? (
+            <RichText id="codeOf" values={{ target: entry.targetName }} />
+          ) : (
+            t("codeWord")
+          );
           return (
             <div key={`${entry.playerId}:${entry.targetId ?? "code"}`} className="results-code">
               <button
@@ -204,7 +217,13 @@ export default function RoundResults({
                 <span className="results-chevron" aria-hidden="true" />
                 <span className="results-code-copy">
                   <span>{targetLabel}</span>
-                  <span>{entry.targetGrid ? `Solved by ${solver}` : HIDDEN_CODE}</span>
+                  <span>
+                    {entry.targetGrid ? (
+                      <RichText id="solvedBy" values={{ solver }} />
+                    ) : (
+                      t("hiddenCode")
+                    )}
+                  </span>
                 </span>
               </button>
               {open ? (
@@ -214,7 +233,7 @@ export default function RoundResults({
                       <LabeledGrid values={entry.targetGrid} readOnly announceCells />
                     </div>
                   ) : (
-                    <p className="results-hidden-code">{HIDDEN_CODE}</p>
+                    <p className="results-hidden-code">{t("hiddenCode")}</p>
                   )}
                 </div>
               ) : null}
@@ -228,7 +247,7 @@ export default function RoundResults({
           className="btn results-history-btn"
           onClick={() => setHistoryOpen(true)}
         >
-          Guess history
+          {t("guessHistory")}
         </button>
       </div>
 
@@ -239,7 +258,7 @@ export default function RoundResults({
           disabled={waiting || busy}
           onClick={playAgain}
         >
-          {waiting ? "Waiting for others…" : "Play again"}
+          {waiting ? t("playAgainWait") : t("playAgain")}
           {waiting ? <span className="results-spinner" aria-hidden="true" /> : null}
         </button>
         {playAgainError ? (
@@ -249,10 +268,10 @@ export default function RoundResults({
         ) : null}
         <div className="results-actions-row">
           <button type="button" className="btn btn-ghost" onClick={onViewBoard}>
-            View board
+            {t("viewBoard")}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onLeave}>
-            Leave
+            {t("leave")}
           </button>
         </div>
       </div>
@@ -269,7 +288,7 @@ export default function RoundResults({
             className="modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Guess history"
+            aria-label={t("guessHistory")}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();
@@ -291,9 +310,9 @@ export default function RoundResults({
               }
             }}
           >
-            <h2>Guess history</h2>
+            <h2>{t("guessHistory")}</h2>
             {history.length === 0 ? (
-              <p className="results-hidden-code">No guesses yet.</p>
+              <p className="results-hidden-code">{t("noGuesses")}</p>
             ) : (
               <ul className="history">
                 {history.map((entry) => (
@@ -307,12 +326,29 @@ export default function RoundResults({
               className="btn results-modal-close"
               onClick={closeHistory}
             >
-              Close
+              {t("close")}
             </button>
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+function StatPhrase({ text }: { text: string }) {
+  const parts = text.split(/(\d+)/);
+  return (
+    <bdi>
+      {parts.map((part, index) =>
+        /^\d+$/.test(part) ? (
+          <bdi key={index} dir="ltr">
+            {part}
+          </bdi>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+    </bdi>
   );
 }
 
@@ -325,55 +361,71 @@ function RankRow({
   entry: RoundResultEntry;
   viewerId: string;
 }) {
+  const { t, locale } = useI18n();
   const player = state.players.find((item) => item.id === entry.playerId);
-  const name = player?.name || entry.playerName || playerName(state, entry.playerId);
+  const raw = player?.name || entry.playerName || playerName(state, entry.playerId);
   const solved = entry.solveOrder != null;
+  const shown = player?.isBot || raw === "Computer" ? t("computer") : raw;
   const label = rankAriaLabel({
     place: entry.solveOrder,
-    name,
+    name: shown,
     solved,
     guesses: entry.guessCount,
     wrongSolves: entry.wrongSolves,
+    locale,
   });
+  const guess = entry.guessCount === 1 ? t("guessOne") : t("guessMany", { n: entry.guessCount });
+  const wrong = entry.wrongSolves === 1 ? t("wrongOne") : t("wrongMany", { n: entry.wrongSolves });
   return (
-    <li
-      className="results-rank"
-      aria-label={entry.left ? `${label}, Left` : label}
-    >
+    <li className="results-rank" aria-label={entry.left ? `${label}, ${t("leftBadge")}` : label}>
       <div className="results-rank-top">
-        <span className={`results-place${solved ? "" : " unranked"}`} aria-hidden="true">
+        <span className={`results-place${solved ? "" : " unranked"}`} dir="ltr" aria-hidden="true">
           {solved ? entry.solveOrder : "–"}
         </span>
         <span className="results-name">
-          <bdi>{name}</bdi>
+          <PlayerName name={raw} bot={player?.isBot} />
         </span>
         <span className="results-badges">
-          {entry.playerId === viewerId ? <span className="results-badge">You</span> : null}
-          {player?.isManager ? <span className="results-badge">Manager</span> : null}
-          {player?.isBot ? <span className="results-badge">Computer</span> : null}
-          {entry.left ? <span className="results-badge left">Left</span> : null}
+          {entry.playerId === viewerId ? <span className="results-badge">{t("you")}</span> : null}
+          {player?.isManager ? <span className="results-badge">{t("manager")}</span> : null}
+          {player?.isBot ? <span className="results-badge">{t("computer")}</span> : null}
+          {entry.left ? <span className="results-badge left">{t("leftBadge")}</span> : null}
           <span className={`results-badge${solved ? "" : " quiet"}`}>
-            {solved ? "Solved" : "Did not solve"}
+            {solved ? t("solved") : t("notSolved")}
           </span>
         </span>
       </div>
-      <p className="results-stats">{statsLine(entry.guessCount, entry.wrongSolves)}</p>
+      <p className="results-stats">
+        <StatPhrase text={guess} />
+        {" · "}
+        <StatPhrase text={wrong} />
+      </p>
     </li>
   );
 }
 
 function HistoryRow({ entry }: { entry: HistoryEntry }) {
+  const { t } = useI18n();
   if (entry.kind !== "guess") {
     return (
       <li>
-        <bdi>{entry.playerName}</bdi> tried to solve <bdi>{entry.targetName}</bdi>’s code —{" "}
-        {entry.correct ? "correct!" : "wrong"}
+        <RichText
+          id="triedSolve"
+          values={{
+            name: entry.playerName,
+            target: entry.targetName,
+            result: entry.correct ? t("correctBang") : t("wrong"),
+          }}
+        />
       </li>
     );
   }
   return (
     <li>
-      <bdi>{entry.playerName}</bdi> · {entry.label}: {entry.values.join(" ")}{" "}
+      <PlayerName name={entry.playerName} /> ·{" "}
+      <span dir="ltr">
+        {entry.label}: {entry.values.join(" ")}
+      </span>{" "}
       <Coins gold={entry.gold} silver={entry.silver} />
     </li>
   );

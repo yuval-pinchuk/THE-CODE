@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { safeLocalStorage } from "./safeStorage";
+import type { AckError } from "./i18n/presentError";
 import { getPushKey, removePushSubscription, savePushSubscription } from "./socket";
 
 const FLAG_KEY = "ofiny_turn_alerts";
@@ -60,9 +61,9 @@ function sameAppServerKey(sub: PushSubscription, key: Uint8Array): boolean {
 }
 
 /** Make sure this browser has a subscription the server knows about. */
-async function ensureSubscription(): Promise<string | null> {
+async function ensureSubscription(): Promise<AckError | null> {
   const keyRes = await getPushKey();
-  if (!keyRes.ok) return keyRes.error;
+  if (!keyRes.ok) return keyRes;
 
   const appKey = urlBase64ToUint8Array(keyRes.publicKey);
   const reg = await readyRegistration();
@@ -80,23 +81,25 @@ async function ensureSubscription(): Promise<string | null> {
   }
 
   const saved = await savePushSubscription(sub.toJSON());
-  return saved.ok ? null : saved.error;
+  return saved.ok ? null : saved;
 }
 
 /** Turn on alerts. Must be called from a user tap (asks for permission). */
-export async function enableAlerts(): Promise<string | null> {
-  if (!alertsSupported()) return "Turn alerts aren’t supported in this browser.";
+export async function enableAlerts(): Promise<AckError | null> {
+  if (!alertsSupported()) {
+    return { error: "Turn alerts aren’t supported in this browser.", errorCode: "ALERTS_UNSUPPORTED" };
+  }
   try {
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
-      return "Allow notifications for this site to get turn alerts.";
+      return { error: "Allow notifications for this site to get turn alerts.", errorCode: "ALERTS_DENIED" };
     }
     const error = await ensureSubscription();
     if (error) return error;
-    localStorage.setItem(FLAG_KEY, "1");
+    safeLocalStorage.setItem(FLAG_KEY, "1");
     return null;
   } catch {
-    return "Couldn’t turn on alerts. Try again.";
+    return { error: "Couldn’t turn on alerts. Try again.", errorCode: "ALERTS_FAILED" };
   }
 }
 

@@ -422,4 +422,8 @@ export const hebrew: Record<MessageKey, string> = {
   denyNamed: "דחו את {name}",
   cancelRequest: "ביטול הבקשה",
   requestDeclined: "המנהל דחה את הבקשה.",
+  updateAvailable: "גרסה חדשה זמינה",
+  updateDownloaded: "העדכון הורד. להפעיל מחדש כדי להתקין?",
+  updateNotNow: "לא עכשיו",
+  updateRestart: "הפעלה מחדש",
 };

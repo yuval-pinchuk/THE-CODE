@@ -48,9 +48,11 @@ import { RichText } from "./i18n/RichText";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
+import UpdateRestartPrompt from "./components/UpdateRestartPrompt";
 import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
 import RoundResults from "./screens/RoundResults";
+import { usePlayUpdate, type UpdateSurface } from "./usePlayUpdate";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
 import { showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
@@ -901,10 +903,19 @@ export default function App() {
   const showResults = showsResultsScreen(state, playerId, viewingBoard);
   const showWaiting = showsRestartWaitingRoom(state, playerId);
   const inWaitingRoom = showWaiting;
+  // A room, including its lobby, and the how-to prompt defer the update UI.
+  const updateSurface: UpdateSurface =
+    launchDone && !guide && !reconnecting && !learnPrompt && !state ? "home" : "away";
+  const playUpdate = usePlayUpdate(updateSurface);
 
   const handleBackButton = useCallback(() => {
     if (!launchDone) {
       finishLaunch();
+      return true;
+    }
+
+    if (updateSurface === "home" && playUpdate.restartVisible) {
+      playUpdate.dismissRestart();
       return true;
     }
 
@@ -961,7 +972,22 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, viewingBoard, roomEndedCode, joinWait, launchDone, t]);
+  }, [
+    guide,
+    reconnecting,
+    state,
+    phase,
+    me?.wantsRestart,
+    inWaitingRoom,
+    viewingBoard,
+    roomEndedCode,
+    joinWait,
+    launchDone,
+    t,
+    updateSurface,
+    playUpdate.restartVisible,
+    playUpdate.dismissRestart,
+  ]);
 
   useBackButton(handleBackButton);
 
@@ -1137,6 +1163,12 @@ export default function App() {
             }
             setLearnPrompt(false);
           }}
+        />
+      ) : null}
+      {updateSurface === "home" && playUpdate.restartVisible ? (
+        <UpdateRestartPrompt
+          onRestart={playUpdate.restartAndInstall}
+          onDismiss={playUpdate.dismissRestart}
         />
       ) : null}
       </div>

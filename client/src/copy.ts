@@ -425,6 +425,10 @@ export const copy = {
   denyNamed: "Deny {name}",
   cancelRequest: "Cancel request",
   requestDeclined: "The manager declined the request.",
+  updateAvailable: "New version available",
+  updateDownloaded: "The update has downloaded. Restart to install it?",
+  updateNotNow: "Not now",
+  updateRestart: "Restart",
 } as const;
 
 export type MessageKey = keyof typeof copy;

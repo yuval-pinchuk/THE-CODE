@@ -395,4 +395,8 @@ export const hebrew: Record<MessageKey, string> = {
   elimCoinsBody: "{head} — {gold} זהב, {silver} כסף. הזהב נשאר.",
   elimCoinsSilverBody: "{head} — {gold} זהב, {silver} כסף. הזהב נשאר. {note}",
   silverMedal: "מדליית כסף אומרת שהספרה בקוד אבל לא במקום הזה, אז מחקו אותה מהתא.",
+  updateAvailable: "גרסה חדשה זמינה",
+  updateDownloaded: "העדכון הורד. להפעיל מחדש כדי להתקין?",
+  updateNotNow: "לא עכשיו",
+  updateRestart: "הפעלה מחדש",
 };

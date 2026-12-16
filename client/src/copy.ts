@@ -398,6 +398,10 @@ export const copy = {
   elimCoinsSilverBody: "{head} — {gold} gold, {silver} silver. Gold stays. {note}",
   silverMedal:
     "A silver medal means that digit is in the code but not in this position, so cross it out of that cell.",
+  updateAvailable: "New version available",
+  updateDownloaded: "The update has downloaded. Restart to install it?",
+  updateNotNow: "Not now",
+  updateRestart: "Restart",
 } as const;
 
 export type MessageKey = keyof typeof copy;

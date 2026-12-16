@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { isComputerName, shownPlayerName } from "./PlayerName";
@@ -31,6 +32,8 @@ export default function AssignmentCircle({
 }: Props) {
   const { t } = useI18n();
   const [peekId, setPeekId] = useState<string | null>(null);
+  useBackHandler(onClose, true, BackPriority.assignment);
+  useBackHandler(() => setPeekId(null), peekId !== null, BackPriority.assignmentPeek);
   const dialogRef = useDialogA11y(true, onClose, peekId);
   const size = 300;
   const cx = size / 2;

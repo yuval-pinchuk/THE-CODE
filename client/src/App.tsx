@@ -27,16 +27,21 @@ import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
   HOW_TO_PROMPT_DELAY_MS,
-  hasSeenIntro,
   markHowToFinished,
   markIntroSeen,
   readGuideHash,
   shouldOfferHowTo,
-  shouldSkipSplash,
 } from "./howToPlay";
 import { releaseNativeSplash } from "./nativeSplash";
 import { type ConfirmLabel } from "./copy";
+import { getDeviceId } from "./deviceId";
 import { freshRoomJoin, sessionTokenForRoom } from "./freshRoom";
+import {
+  SESSION_SEEN_KEY,
+  readSessionSeenAt,
+  shouldColdRejoin,
+  shouldShowRoomEnded,
+} from "./sessionFreshness";
 import { useI18n } from "./i18n/I18nProvider";
 import { presentError, type AckError } from "./i18n/presentError";
 import { RichText } from "./i18n/RichText";
@@ -59,11 +64,18 @@ import {
   findMatch,
   forceReconnect,
   guessLine,
+  approvePending,
+  cancelPendingJoin,
+  denyPending,
   joinRoom,
   kickPlayer,
   leaveRoom,
+  onApproved,
   onConnect,
+  onJoinDenied,
   onKicked,
+  onPending,
+  onPendingExpired,
   onRoomState,
   onSessionReplaced,
   pingServer,
@@ -72,6 +84,7 @@ import {
   solveCode,
   startGame,
   startVsComputer,
+  setRoomLocked,
   setTurnLimit,
 } from "./socket";
 
@@ -79,6 +92,22 @@ const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
 const ROOM_KEY = "ofiny_room_code";
 const NAME_KEY = "ofiny_name";
+
+function clearSeatStorage() {
+  safeLocalStorage.removeItem(ROOM_KEY);
+  safeLocalStorage.removeItem(SESSION_KEY);
+  safeLocalStorage.removeItem(SESSION_SEEN_KEY);
+}
+
+function touchSessionSeen() {
+  if (!safeLocalStorage.getItem(SESSION_KEY)) return;
+  safeLocalStorage.setItem(SESSION_SEEN_KEY, String(Date.now()));
+}
+
+function savedSessionIsRecent(): boolean {
+  if (!hasSavedSession()) return false;
+  return shouldColdRejoin(readSessionSeenAt(safeLocalStorage.getItem(SESSION_SEEN_KEY)), Date.now());
+}
 /** Pull room state on a live socket only after this long with no update. */
 const ROOM_STATE_STALE_MS = 60_000;
 
@@ -93,18 +122,8 @@ function hasSavedSession(): boolean {
 }
 
 function shouldSkipLaunch(): boolean {
-  let session: Storage | null = null;
-  try {
-    session = window.sessionStorage;
-  } catch {
-    return true;
-  }
-  return shouldSkipSplash({
-    roomCode: readRoomFromUrl(),
-    savedSession: hasSavedSession(),
-    guide: Boolean(readGuideHash(window.location.hash)),
-    seenIntro: hasSeenIntro(safeLocalStorage, session),
-  });
+  // Every cold start plays the intro. This component stays mounted on resume.
+  return false;
 }
 
 export default function App() {
@@ -115,7 +134,11 @@ export default function App() {
   const localStorage = safeLocalStorage;
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
-  const [reconnecting, setReconnecting] = useState(() => hasSavedSession());
+  const [reconnecting, setReconnecting] = useState(false);
+  const [roomEndedCode, setRoomEndedCode] = useState<string | null>(null);
+  const [joinWait, setJoinWait] = useState<{ roomCode: string; name: string } | null>(null);
+  const [pendingJoins, setPendingJoins] = useState<{ id: string; name: string }[]>([]);
+  const [kickWarning, setKickWarning] = useState(false);
   const [reconnectAck, setReconnectError] = useState<AckError | null>(null);
   const reconnectError = reconnectAck ? presentError(reconnectAck, locale) : null;
   const rejoinRef = useRef<(() => Promise<void>) | null>(null);
@@ -135,6 +158,11 @@ export default function App() {
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
   const hasStateRef = useRef(false);
+  const reconnectingRef = useRef(false);
+  const coldStartRef = useRef(true);
+  const launchDoneRef = useRef(false);
+  const pendingInviteRef = useRef<{ name: string; code: string } | null>(null);
+  const joinWaitRef = useRef<{ roomCode: string; name: string } | null>(null);
   const linkRoomRef = useRef<string | null>(null);
   const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
   const [confirmRequest, setConfirmRequest] = useState<{
@@ -156,8 +184,55 @@ export default function App() {
 
   useEffect(() => onRoomState((next) => {
     lastRoomStateAt.current = Date.now();
+    touchSessionSeen();
     setState(next);
   }), []);
+  useEffect(() => {
+    if (state) touchSessionSeen();
+  }, [state]);
+  useEffect(() => {
+    return onPending((payload) => {
+      setPendingJoins(payload.pending);
+      setKickWarning(Boolean(payload.kickedRecently));
+    });
+  }, []);
+  useEffect(() => {
+    return onApproved((payload) => {
+      const waited = joinWaitRef.current;
+      setJoinWait(null);
+      setPendingJoins([]);
+      rememberSession(
+        payload.playerId,
+        payload.sessionToken,
+        payload.state.code,
+        waited?.name || safeLocalStorage.getItem(NAME_KEY) || "",
+        payload.state,
+      );
+    });
+  }, []);
+  useEffect(() => {
+    return onJoinDenied((payload) => {
+      setJoinWait(null);
+      setError({
+        error: "The manager declined the request.",
+        errorCode: payload?.errorCode === "REMOVED_BY_MANAGER" ? "REMOVED_BY_MANAGER" : "REQUEST_DECLINED",
+      });
+    });
+  }, []);
+  useEffect(() => {
+    return onPendingExpired(() => {
+      setJoinWait(null);
+      setError({ error: "The join request expired.", errorCode: "PENDING_EXPIRED" });
+    });
+  }, []);
+  const localeSeen = useRef(false);
+  useEffect(() => {
+    if (!localeSeen.current) {
+      localeSeen.current = true;
+      return;
+    }
+    setRoomEndedCode(null);
+  }, [locale]);
   useEffect(() => {
     if (prevRoomRef.current === state) return;
     const notices = noticesForTransition(prevRoomRef.current, state);
@@ -173,6 +248,8 @@ export default function App() {
     });
   }, [state]);
   hasStateRef.current = state !== null;
+  reconnectingRef.current = reconnecting;
+  joinWaitRef.current = joinWait;
   useEffect(() => onSessionReplaced(() => {
     // Another connection took the seat. Do not open a new socket here:
     // a visible client that reclaims immediately will retire the other
@@ -195,8 +272,7 @@ export default function App() {
       onKicked(() => {
         const roomCode = localStorage.getItem(ROOM_KEY);
         if (roomCode) clearRoomNotes(roomCode);
-        localStorage.removeItem(ROOM_KEY);
-        localStorage.removeItem(SESSION_KEY);
+        clearSeatStorage();
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
@@ -240,19 +316,31 @@ export default function App() {
       const savedName = localStorage.getItem(NAME_KEY);
       const savedToken = localStorage.getItem(SESSION_KEY);
       const linked = linkRoomRef.current;
-      if (linked && savedRoom && linked !== savedRoom) {
+      const otherRoom =
+        (linked && savedRoom && linked !== savedRoom) ||
+        (urlRoom && savedRoom && urlRoom !== savedRoom);
+      if (otherRoom) {
+        clearSeatStorage();
         setReconnecting(false);
-        return;
-      }
-
-      if (urlRoom && savedRoom && urlRoom !== savedRoom) {
-        setReconnecting(false);
+        setNeedsResync(false);
+        coldStartRef.current = false;
         return;
       }
       if (!savedRoom || !savedName || !savedToken) {
         setReconnecting(false);
         setNeedsResync(false);
         return;
+      }
+      if (coldStartRef.current) {
+        coldStartRef.current = false;
+        const seenAt = readSessionSeenAt(localStorage.getItem(SESSION_SEEN_KEY));
+        if (!shouldColdRejoin(seenAt, Date.now())) {
+          clearSeatStorage();
+          setReconnecting(false);
+          setNeedsResync(false);
+          setReconnectError(null);
+          return;
+        }
       }
 
       if (!hasStateRef.current) setReconnecting(true);
@@ -263,6 +351,7 @@ export default function App() {
           name: savedName,
           roomCode: savedRoom,
           sessionToken: savedToken,
+          deviceId: getDeviceId(),
         });
         if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
         if (replacedRef.current) return;
@@ -282,19 +371,20 @@ export default function App() {
             return;
           }
           if (res.errorCode === "INVALID_SESSION") {
-            // The seat is really gone: forget it and tell the player why.
-            localStorage.removeItem(ROOM_KEY);
-            localStorage.removeItem(SESSION_KEY);
+            const seenAt = readSessionSeenAt(localStorage.getItem(SESSION_SEEN_KEY));
+            const show = shouldShowRoomEnded({
+              seenAt,
+              now: Date.now(),
+              onReconnectPanel: reconnectingRef.current,
+              inRoomOnScreen: hasStateRef.current,
+            });
+            clearSeatStorage();
             setState(null);
             setReconnecting(false);
             setNeedsResync(false);
             setReconnectError(null);
-            setError({
-              error: `Couldn’t rejoin room ${savedRoom}: ${res.error}`,
-              errorCode: "REJOIN_FAILED",
-              errorParams: { code: savedRoom, detail: res.error },
-              cause: res,
-            });
+            setError(null);
+            setRoomEndedCode(show ? savedRoom : null);
           } else {
             // Timeouts / offline: keep trying, including when a stale room is on screen.
             setReconnectError(res);
@@ -320,6 +410,11 @@ export default function App() {
       }
     }
     rejoinRef.current = rejoinFromStorage;
+    if (!launchDone) return;
+
+    const invite = pendingInviteRef.current;
+    pendingInviteRef.current = null;
+    if (invite) void joinRef.current(invite.name, invite.code);
 
     let lastHeal = 0;
     const pageHidden = () => document.visibilityState === "hidden";
@@ -351,13 +446,24 @@ export default function App() {
       void rejoinFromStorage();
     });
 
+    function noteHidden() {
+      if (document.visibilityState === "hidden") touchSessionSeen();
+    }
     document.addEventListener("visibilitychange", resumeSession);
+    document.addEventListener("visibilitychange", noteHidden);
     window.addEventListener("pageshow", resumeSession);
+    window.addEventListener("pagehide", touchSessionSeen);
     window.addEventListener("focus", resumeSession);
 
     const nativeListener = Capacitor.isNativePlatform()
       ? NativeApp.addListener("appStateChange", ({ isActive }) => {
           if (isActive) void healAndResync();
+          else touchSessionSeen();
+        })
+      : null;
+    const pauseListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("pause", () => {
+          touchSessionSeen();
         })
       : null;
     const resumeListener = Capacitor.isNativePlatform()
@@ -392,13 +498,16 @@ export default function App() {
       window.clearInterval(heartbeat);
       void nativeListener?.then((listener) => listener.remove()).catch(() => {});
       void resumeListener?.then((listener) => listener.remove()).catch(() => {});
+      void pauseListener?.then((listener) => listener.remove()).catch(() => {});
 
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
+      document.removeEventListener("visibilitychange", noteHidden);
       window.removeEventListener("pageshow", resumeSession);
+      window.removeEventListener("pagehide", touchSessionSeen);
       window.removeEventListener("focus", resumeSession);
     };
-  }, []);
+  }, [launchDone]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -411,7 +520,9 @@ export default function App() {
       setLinkRoomCode(code);
       setRoomInUrl(code);
       const name = localStorage.getItem(NAME_KEY);
-      if (name) void joinRef.current(name, code);
+      if (!name) return;
+      if (launchDoneRef.current) void joinRef.current(name, code);
+      else pendingInviteRef.current = { name, code };
     };
     void NativeApp.getLaunchUrl().then((launch) => open(launch?.url));
     const listener = NativeApp.addListener("appUrlOpen", (event) => open(event.url));
@@ -439,8 +550,7 @@ export default function App() {
   }, [reconnecting, needsResync]);
 
   function cancelReconnect() {
-    localStorage.removeItem(ROOM_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    clearSeatStorage();
     setReconnecting(false);
     setNeedsResync(false);
     setReconnectError(null);
@@ -456,21 +566,26 @@ export default function App() {
     replacedRef.current = false;
     setBusy(true);
     setError(null);
+    setRoomEndedCode(null);
     const res = await joinRoom({
       name,
       roomCode,
       intent,
       sessionToken: sessionTokenForRoom(localStorage, ROOM_KEY, SESSION_KEY, roomCode),
+      deviceId: getDeviceId(),
     });
     setBusy(false);
     if (!res.ok) {
-      if (res.errorCode === "INVALID_SESSION") {
-        localStorage.removeItem(ROOM_KEY);
-        localStorage.removeItem(SESSION_KEY);
-      }
+      if (res.errorCode === "INVALID_SESSION") clearSeatStorage();
       setError(res);
       return;
     }
+    if (res.pending) {
+      setJoinWait({ roomCode: res.roomCode || roomCode, name });
+      setState(null);
+      return;
+    }
+    setJoinWait(null);
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
   }
 
@@ -486,6 +601,7 @@ export default function App() {
     else localStorage.removeItem(SESSION_KEY);
     localStorage.setItem(ROOM_KEY, roomCode);
     localStorage.setItem(NAME_KEY, name);
+    touchSessionSeen();
     setRoomInUrl(roomCode);
     setLinkRoomCode(roomCode);
     if (next) {
@@ -535,7 +651,7 @@ export default function App() {
   async function handleVsComputer(name: string, difficulty: Difficulty, turnSeconds: number) {
     setBusy(true);
     setError(null);
-    const res = await startVsComputer({ name, difficulty, turnSeconds });
+    const res = await startVsComputer({ name, difficulty, turnSeconds, deviceId: getDeviceId() });
     setBusy(false);
     if (!res.ok) {
       setError(res);
@@ -561,12 +677,18 @@ export default function App() {
   async function handleFindMatch(name: string, players: PlayerChoice, timeChoice: TimeChoice) {
     setBusy(true);
     setError(null);
-    const res = await findMatch({ name, players, timeChoice });
+    setRoomEndedCode(null);
+    const res = await findMatch({ name, players, timeChoice, deviceId: getDeviceId() });
     setBusy(false);
     if (!res.ok) {
       setError(res);
       return;
     }
+    if (res.pending) {
+      setJoinWait({ roomCode: res.roomCode ?? "", name });
+      return;
+    }
+    setJoinWait(null);
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
   }
 
@@ -651,8 +773,7 @@ export default function App() {
     const roomCode = state?.code ?? localStorage.getItem(ROOM_KEY);
     await leaveRoom();
     if (roomCode) clearRoomNotes(roomCode);
-    localStorage.removeItem(ROOM_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    clearSeatStorage();
     setRoomInUrl(null);
     setLinkRoomCode(null);
     setBusy(false);
@@ -710,6 +831,8 @@ export default function App() {
     markIntroSeen(localStorage, session);
     removeBootSplash();
     markAppReady();
+    launchDoneRef.current = true;
+    if (savedSessionIsRecent() && !hasStateRef.current) setReconnecting(true);
     setLaunchDone(true);
   }
 
@@ -722,15 +845,6 @@ export default function App() {
     removeBootSplash();
     markAppReady();
   }, [launchDone]);
-
-  // A room link can arrive after the splash has started (native app link).
-  // Dismiss the overlay without counting it as the once-per-install showing.
-  useEffect(() => {
-    if (!linkRoomCode || launchDone) return;
-    markAppReady();
-    setHomeUnder(true);
-    setLaunchDone(true);
-  }, [linkRoomCode, launchDone]);
 
   useEffect(() => {
     if (!launchDone || guide || state || reconnecting) {
@@ -777,7 +891,6 @@ export default function App() {
     const onHash = () => {
       if (readGuideHash(window.location.hash)) {
         setHomeUnder(true);
-        finishLaunch();
         openGuide();
       }
     };
@@ -796,6 +909,11 @@ export default function App() {
   const playUpdate = usePlayUpdate(updateSurface);
 
   const handleBackButton = useCallback(() => {
+    if (!launchDone) {
+      finishLaunch();
+      return true;
+    }
+
     if (updateSurface === "home" && playUpdate.restartVisible) {
       playUpdate.dismissRestart();
       return true;
@@ -837,6 +955,17 @@ export default function App() {
       return true;
     }
 
+    if (!state && joinWait) {
+      setJoinWait(null);
+      void cancelPendingJoin();
+      return true;
+    }
+
+    if (!state && roomEndedCode) {
+      setRoomEndedCode(null);
+      return true;
+    }
+
     if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
       void handleLeave().then(() => {});
       return true;
@@ -851,6 +980,9 @@ export default function App() {
     me?.wantsRestart,
     inWaitingRoom,
     viewingBoard,
+    roomEndedCode,
+    joinWait,
+    launchDone,
     t,
     updateSurface,
     playUpdate.restartVisible,
@@ -876,8 +1008,8 @@ export default function App() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      {launchDone ? <ConnectionStatus /> : null}
       <div className={`app-shell${showResults ? " results-open" : ""}`}>
+        {launchDone ? <ConnectionStatus /> : null}
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>
@@ -934,6 +1066,30 @@ export default function App() {
           error={error}
           errorCode={errorAck?.errorCode}
           initialRoomCode={linkRoomCode}
+          roomEndedCode={roomEndedCode}
+          onDismissRoomEnded={() => setRoomEndedCode(null)}
+          joinWait={joinWait}
+          onCancelWait={() => {
+            setJoinWait(null);
+            void cancelPendingJoin();
+          }}
+          pendingJoins={pendingJoins}
+          kickWarning={kickWarning}
+          onApprove={(id) => {
+            void approvePending(id).then((res) => {
+              if (!res.ok) setError(res);
+            });
+          }}
+          onDeny={(id) => {
+            void denyPending(id).then((res) => {
+              if (!res.ok) setError(res);
+            });
+          }}
+          onToggleLock={(locked) => {
+            void setRoomLocked(locked).then((res) => {
+              if (!res.ok) setError(res);
+            });
+          }}
           onJoin={handleJoin}
           onCreateNewRoom={handleCreateNewRoom}
           onStart={handleStart}

@@ -329,6 +329,7 @@ describe("storage failures still render the app", { concurrency: 1 }, () => {
       ofiny_room_code: "1234",
       ofiny_name: "Ada",
       ofiny_session_token: "tok",
+      ofiny_session_seen_at: String(Date.now()),
     });
     sessionStorage.clear();
     const view = await mount(appTree());

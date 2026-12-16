@@ -17,6 +17,7 @@ import { RichText } from "../i18n/RichText";
 import { legalPageHref, roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
 import PlayerName, { isComputerName } from "../components/PlayerName";
+import RoomEndedBanner from "../components/RoomEndedBanner";
 import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
@@ -41,6 +42,15 @@ type Props = {
   onStartVsRound: (difficulty: Difficulty, turnSeconds: number) => void;
   onSetTurnLimit: (turnSeconds: number) => void;
   onHowToPlay: () => void;
+  roomEndedCode?: string | null;
+  onDismissRoomEnded?: () => void;
+  joinWait?: { roomCode: string; name: string } | null;
+  onCancelWait?: () => void;
+  pendingJoins?: { id: string; name: string }[];
+  kickWarning?: boolean;
+  onApprove?: (pendingId: string) => void;
+  onDeny?: (pendingId: string) => void;
+  onToggleLock?: (locked: boolean) => void;
 };
 
 export default function Lobby({
@@ -61,6 +71,15 @@ export default function Lobby({
   onStartVsRound,
   onSetTurnLimit,
   onHowToPlay,
+  roomEndedCode,
+  onDismissRoomEnded,
+  joinWait,
+  onCancelWait,
+  pendingJoins = [],
+  kickWarning = false,
+  onApprove,
+  onDeny,
+  onToggleLock,
 }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
@@ -175,6 +194,20 @@ export default function Lobby({
     await copyInvite();
   }
 
+  if (!state && joinWait) {
+    return (
+      <div className="panel">
+        <h2>{t("waitingApproval")}</h2>
+        <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
+          <RichText id="waitingRoomLine" values={{ code: joinWait.roomCode }} />
+        </p>
+        <button type="button" className="btn btn-ghost" onClick={onCancelWait}>
+          {t("cancelRequest")}
+        </button>
+      </div>
+    );
+  }
+
   if (!state && vsOpen && !fromInviteLink) {
     return (
       <VsSetup
@@ -234,6 +267,9 @@ export default function Lobby({
     const shownForm = serverField === "form" ? error : null;
     return (
       <div className="panel">
+        {roomEndedCode && onDismissRoomEnded ? (
+          <RoomEndedBanner code={roomEndedCode} onDismiss={onDismissRoomEnded} />
+        ) : null}
         <h2>{fromInviteLink ? <RichText id="joinRoomNamed" values={{ code: initialRoomCode }} /> : t("enterRoom")}</h2>
         {fromInviteLink ? (
           <p className="lobby-lead">{t("enterNameLead")}</p>
@@ -502,6 +538,43 @@ export default function Lobby({
           {state.matchmade ? t("turnTimeMatch") : ""}
         </p>
       )}
+      {me?.isManager && pendingJoins.length > 0 ? (
+        <div className="banner">
+          <p style={{ margin: "0 0 0.4rem", fontWeight: 800 }}>{t("pendingHeading")}</p>
+          {kickWarning ? <p style={{ marginTop: 0 }}>{t("kickWarning")}</p> : null}
+          {pendingJoins.map((entry) => (
+            <div key={entry.id} className="pending-join">
+              <span>{entry.name}</span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                aria-label={t("approveNamed", { name: entry.name })}
+                onClick={() => onApprove?.(entry.id)}
+              >
+                {t("approvePlayer")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-label={t("denyNamed", { name: entry.name })}
+                onClick={() => onDeny?.(entry.id)}
+              >
+                {t("denyPlayer")}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {me?.isManager ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ width: "100%", minHeight: 48, marginBottom: "0.65rem" }}
+          onClick={() => onToggleLock?.(!state.locked)}
+        >
+          {state.locked ? t("unlockRoom") : t("lockRoom")}
+        </button>
+      ) : null}
       {me?.isManager ? (
         <button
           type="button"

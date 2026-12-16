@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { CelebrationState } from "@shared/types";
 import { isComputerName, shownPlayerName } from "./PlayerName";
 import { useI18n } from "../i18n/I18nProvider";
@@ -96,6 +97,7 @@ export default function SolveCelebration({
   const isSolver = celebration.solverId === viewerId;
   // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
   const onEscape = soloWin ? () => {} : onContinue;
+  useBackHandler(onEscape, true, BackPriority.celebration);
   const dialogRef = useDialogA11y(true, onEscape, celebration.id);
 
   return (

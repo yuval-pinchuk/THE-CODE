@@ -2,34 +2,27 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { socket } from "../socket";
 
+type Phase = "online" | "lost" | "reconnecting" | "unreachable" | "back";
+
 export default function ConnectionStatus() {
   const { t } = useI18n();
-  const [isConnected, setIsConnected] = useState(socket.connected);
-  const [isReconnecting, setIsReconnecting] = useState(false);
-  const [showError, setShowError] = useState(false);
+  const [phase, setPhase] = useState<Phase>(socket.connected ? "online" : "lost");
 
   useEffect(() => {
     function onConnect() {
-      setIsConnected(true);
-      setIsReconnecting(false);
-      setShowError(false);
+      setPhase((prev) => (prev === "online" ? "online" : "back"));
     }
-
     function onDisconnect() {
-      setIsConnected(false);
+      setPhase((prev) => (prev === "online" || prev === "back" ? "lost" : prev));
     }
-
     function onReconnectAttempt() {
-      setIsReconnecting(true);
+      setPhase("reconnecting");
     }
-
     function onReconnectError() {
-      setShowError(true);
+      setPhase("unreachable");
     }
-
     function onReconnectFailed() {
-      setShowError(true);
-      setIsReconnecting(false);
+      setPhase("unreachable");
     }
 
     socket.on("connect", onConnect);
@@ -47,58 +40,48 @@ export default function ConnectionStatus() {
     };
   }, []);
 
-  if (isConnected) {
-    return null;
-  }
+  useEffect(() => {
+    if (phase !== "back") return;
+    const timer = window.setTimeout(() => setPhase("online"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  if (phase === "online") return null;
+
+  const unreachable = phase === "unreachable";
+  const back = phase === "back";
+  const tone = unreachable ? "tone-bad" : back ? "tone-ok" : "tone-gold";
+  const text = unreachable
+    ? t("serverUnreachable")
+    : back
+      ? t("backOnline")
+      : phase === "reconnecting"
+        ? t("reconnectingServer")
+        : t("connectionLost");
 
   return (
     <div
-      className="connection-banner"
-      style={{
-        position: "fixed",
-        top: "env(safe-area-inset-top, 0px)",
-        insetInline: 0,
-        padding: "0.75rem 1rem",
-        textAlign: "center",
-        fontWeight: 700,
-        fontSize: "0.9rem",
-        zIndex: 1000,
-        background: showError ? "#c8391c" : "var(--gold)",
-        color: showError ? "#fff" : "var(--ink)",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-      }}
+      className={`connection-banner ${tone}`}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
     >
-      {showError ? (
-        <>
-          {t("serverUnreachable")}
-          <button
-            type="button"
-            className="connection-retry"
-            onClick={() => {
-              setShowError(false);
-              setIsReconnecting(true);
-              socket.connect();
-            }}
-            style={{
-              marginInlineStart: "0.75rem",
-              padding: "0.3rem 0.85rem",
-              minWidth: 44,
-              minHeight: 44,
-              background: "white",
-              color: "var(--navy)",
-              borderRadius: "999px",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-            }}
-          >
-            {t("retry")}
-          </button>
-        </>
-      ) : isReconnecting ? (
-        t("reconnectingServer")
-      ) : (
-        t("connectionLost")
-      )}
+      <span className="connection-icon" aria-hidden="true">
+        {unreachable ? "⚠" : back ? "✓" : <span className="connection-spinner" />}
+      </span>
+      <span className="connection-text">{text}</span>
+      {unreachable ? (
+        <button
+          type="button"
+          className="connection-retry"
+          onClick={() => {
+            setPhase("reconnecting");
+            socket.connect();
+          }}
+        >
+          {t("retry")}
+        </button>
+      ) : null}
     </div>
   );
 }

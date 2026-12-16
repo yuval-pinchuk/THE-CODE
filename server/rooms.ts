@@ -81,9 +81,19 @@ function lockedBoardsEqual(a: LockedBoard, b: LockedBoard): boolean {
   return true;
 }
 
+export interface PendingJoin {
+  id: string;
+  name: string;
+  socketId: string;
+  /** Install id supplied by the client. Never a public player id or display name. */
+  deviceId: string | null;
+}
+
 interface Player {
   id: string;
   sessionToken: string;
+  /** Install id, when the client sent one. Not a credential by itself. */
+  deviceId: string | null;
   name: string;
   socketId: string | null;
   connected: boolean;
@@ -133,9 +143,20 @@ export interface Room {
   turnTimer: ReturnType<typeof setTimeout> | null;
   botTimer: ReturnType<typeof setTimeout> | null;
   botTurnKey: string | null;
-  /** Players the manager removed; they can't rejoin by id or by (lowercased) name. */
+  /** Legacy public ids. Not used to recognize a kicked player. */
   kickedIds: Set<string>;
+  /** Same display name still cannot walk back in. Identity itself is the token or device id. */
   kickedNames: Set<string>;
+  /** Secret session tokens revoked by a kick. */
+  kickedTokens: Set<string>;
+  /** Device ids revoked by a kick. A new name on the same install still matches. */
+  kickedDeviceIds: Set<string>;
+  /** Manager rejected every join that does not already have a session token. */
+  locked: boolean;
+  /** Set when someone is kicked. Tokenless joins wait for an explicit approval. */
+  approvalRequired: boolean;
+  /** Tokenless joins waiting for the manager. They are not seats and hold no secrets. */
+  pending: PendingJoin[];
   /** Created by "Join random game". */
   matchmade: boolean;
   /** Players needed before Start; null = undecided (or not a matchmade room). */
@@ -478,10 +499,18 @@ function bumpTurn(room: Room): void {
   syncTurnDeadline(room);
 }
 
-function newPlayer(id: string, name: string, socketId: string): Player {
+function normalizeDeviceId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const id = raw.trim();
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return null;
+  return id;
+}
+
+function newPlayer(id: string, name: string, socketId: string, deviceId: string | null = null): Player {
   return {
     id,
     sessionToken: randomBytes(32).toString("hex"),
+    deviceId,
     name,
     socketId,
     connected: true,
@@ -885,6 +914,8 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       .map((orphan) => ({ id: orphan.id, name: orphan.name })),
     matchmade: room.matchmade,
     targetPlayers: room.targetPlayers,
+    locked: room.locked,
+    approvalRequired: room.approvalRequired,
     notices: currentNotices(room, viewer?.name ?? null),
     results,
     resultsWait,
@@ -894,8 +925,68 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
 type Denied = ReturnType<typeof deny>;
 
 export type JoinResult =
-  | { ok: true; playerId: string; sessionToken: string; previousSocketId?: string | null; room: Room; state: PublicRoomState }
+  | {
+      ok: true;
+      pending: true;
+      pendingId: string;
+      room: Room;
+      stalePendingRooms: Room[];
+    }
+  | {
+      ok: true;
+      pending?: false;
+      playerId: string;
+      sessionToken: string;
+      previousSocketId?: string | null;
+      room: Room;
+      state: PublicRoomState;
+      stalePendingRooms?: Room[];
+    }
   | Denied;
+
+export function listPending(room: Room): { id: string; name: string }[] {
+  return room.pending.map((entry) => ({ id: entry.id, name: entry.name }));
+}
+
+export function roomHadKick(room: Room): boolean {
+  return room.kickedTokens.size > 0 || room.kickedDeviceIds.size > 0 || room.kickedNames.size > 0;
+}
+
+/** Drop this socket's waiting requests. Those people never received a seat or a token. */
+export function clearPendingForSocket(socketId: string): Room[] {
+  const touched: Room[] = [];
+  for (const room of rooms.values()) {
+    const next = room.pending.filter((entry) => entry.socketId !== socketId);
+    if (next.length !== room.pending.length) {
+      room.pending = next;
+      touched.push(room);
+    }
+  }
+  return touched;
+}
+
+function pendingNameTaken(room: Room, name: string, exceptSocketId?: string): boolean {
+  return room.pending.some(
+    (entry) => entry.socketId !== exceptSocketId && namesMatch(entry.name, name),
+  );
+}
+
+function kickedDevice(room: Room, deviceId: string | null): boolean {
+  return Boolean(deviceId && room.kickedDeviceIds.has(deviceId));
+}
+
+function queuePending(room: Room, name: string, socketId: string, deviceId: string | null): JoinResult {
+  if (kickedDevice(room, deviceId)) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  if (pendingNameTaken(room, name, socketId) || isNameTaken(room, name)) {
+    return deny("That name is already taken in this room.", "NAME_TAKEN");
+  }
+  const stalePendingRooms = clearPendingForSocket(socketId);
+  const pendingId = randomUUID();
+  room.pending.push({ id: pendingId, name, socketId, deviceId });
+  return { ok: true, pending: true, pendingId, room, stalePendingRooms };
+}
 
 export function joinRoom(
   roomCodeRaw: unknown,
@@ -904,7 +995,9 @@ export function joinRoom(
   sessionToken?: unknown,
   legacyPlayerId?: unknown,
   intent?: RoomEntryIntent,
+  deviceIdRaw?: unknown,
 ): JoinResult {
+  const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -936,12 +1029,20 @@ export function joinRoom(
     if (room.players.some((p) => p !== player && p.socketId === socketId)) {
       return deny("Leave your current seat before rejoining another.", "LEAVE_CURRENT_SEAT");
     }
+    if (deviceId) player.deviceId = deviceId;
     const previousSocketId = claimSocket(player, socketId);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
-      previousSocketId, room, state: toPublicState(room, player.id) };
+      previousSocketId, room, state: toPublicState(room, player.id),
+      stalePendingRooms: clearPendingForSocket(socketId) };
   }
 
+  if (room && kickedDevice(room, deviceId)) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  if (room?.locked) {
+    return deny("This room is locked.", "ROOM_LOCKED");
+  }
   if (room?.kickedNames.has(name.toLowerCase())) {
     return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
   }
@@ -961,7 +1062,7 @@ export function joinRoom(
 
   if (!room) {
     const playerId = randomUUID();
-    const player = newPlayer(playerId, name, socketId);
+    const player = newPlayer(playerId, name, socketId, deviceId);
     room = {
       code: roomCode,
       managerId: playerId,
@@ -986,6 +1087,11 @@ export function joinRoom(
       botTurnKey: null,
       kickedIds: new Set(),
       kickedNames: new Set(),
+      kickedTokens: new Set(),
+      kickedDeviceIds: new Set(),
+      locked: false,
+      approvalRequired: false,
+      pending: [],
       matchmade: false,
       targetPlayers: null,
       timeChoice: "any",
@@ -1005,6 +1111,7 @@ export function joinRoom(
       sessionToken: player.sessionToken,
       room,
       state: toPublicState(room, playerId),
+      stalePendingRooms: clearPendingForSocket(socketId),
     };
   }
 
@@ -1020,12 +1127,17 @@ export function joinRoom(
     return deny(`Room is full (max ${cap} players).`, "ROOM_FULL", { max: cap });
   }
 
-  if (isNameTaken(room, name)) {
+  if (isNameTaken(room, name) || pendingNameTaken(room, name, socketId)) {
     return deny("That name is already taken in this room.", "NAME_TAKEN");
   }
 
+  if (room.approvalRequired) {
+    return queuePending(room, name, socketId, deviceId);
+  }
+
   const playerId = randomUUID();
-  const player = newPlayer(playerId, name, socketId);
+  const player = newPlayer(playerId, name, socketId, deviceId);
+  const stalePendingRooms = clearPendingForSocket(socketId);
   room.players.push(player);
 
   return {
@@ -1034,6 +1146,7 @@ export function joinRoom(
     sessionToken: player.sessionToken,
     room,
     state: toPublicState(room, playerId),
+    stalePendingRooms,
   };
 }
 
@@ -1068,9 +1181,12 @@ function matchLocks(
   name: string,
   players: PlayerChoice,
   time: TimeChoice,
+  deviceId: string | null,
 ): number | null {
   if (!room.matchmade || room.vsComputer || room.phase !== "lobby") return null;
-  if (room.kickedNames.has(name.toLowerCase()) || isNameTaken(room, name)) return null;
+  if (room.locked || room.approvalRequired) return null;
+  if (kickedDevice(room, deviceId)) return null;
+  if (room.kickedNames.has(name.toLowerCase()) || isNameTaken(room, name) || pendingNameTaken(room, name)) return null;
 
   const count = room.players.length;
   if (count >= (room.targetPlayers ?? MATCH_MAX_PLAYERS)) return null;
@@ -1098,7 +1214,9 @@ export function findMatch(
   playersRaw: unknown,
   timeRaw: unknown,
   socketId: string,
+  deviceIdRaw?: unknown,
 ): JoinResult {
+  const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -1118,7 +1236,7 @@ export function findMatch(
   let best: { room: Room; locks: number } | null = null;
   for (const room of rooms.values()) {
     if (room.players.some((p) => p.socketId === socketId)) continue;
-    const locks = matchLocks(room, name, players, time);
+    const locks = matchLocks(room, name, players, time, deviceId);
     if (locks === null) continue;
     if (
       !best ||
@@ -1141,9 +1259,17 @@ export function findMatch(
       room.turnLimitSeconds = timeChoiceSeconds(time) ?? room.turnLimitSeconds;
     }
     const playerId = randomUUID();
-    const player = newPlayer(playerId, name, socketId);
+    const player = newPlayer(playerId, name, socketId, deviceId);
+    const stalePendingRooms = clearPendingForSocket(socketId);
     room.players.push(player);
-    return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
+    return {
+      ok: true,
+      playerId,
+      sessionToken: player.sessionToken,
+      room,
+      state: toPublicState(room, playerId),
+      stalePendingRooms,
+    };
   }
 
   let code = "";
@@ -1155,8 +1281,9 @@ export function findMatch(
     return deny("Couldn’t find or create a game. Try again.", "FIND_FAILED");
   }
 
+  const stalePendingRooms = clearPendingForSocket(socketId);
   const playerId = randomUUID();
-  const player = newPlayer(playerId, name, socketId);
+  const player = newPlayer(playerId, name, socketId, deviceId);
   const room: Room = {
     code,
     managerId: playerId,
@@ -1181,6 +1308,11 @@ export function findMatch(
     botTurnKey: null,
     kickedIds: new Set(),
     kickedNames: new Set(),
+    kickedTokens: new Set(),
+    kickedDeviceIds: new Set(),
+    locked: false,
+    approvalRequired: false,
+    pending: [],
     matchmade: true,
     targetPlayers: players === "any" ? null : players,
     timeChoice: time,
@@ -1194,11 +1326,18 @@ export function findMatch(
     resultsWaitTimer: null,
   };
   rooms.set(code, room);
-  return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
+  return {
+    ok: true,
+    playerId,
+    sessionToken: player.sessionToken,
+    room,
+    state: toPublicState(room, playerId),
+    stalePendingRooms,
+  };
 }
 
 export type ActionResult =
-  | { ok: true; room: Room; states: Map<string, PublicRoomState>; deleteRoom?: boolean }
+  | { ok: true; room: Room; states: Map<string, PublicRoomState>; deleteRoom?: boolean; pendingSocketIds?: string[] }
   | Denied;
 
 export function broadcastStates(room: Room): Map<string, PublicRoomState> {
@@ -1265,7 +1404,9 @@ export function startVsComputer(
   difficulty: unknown,
   turnSeconds: unknown,
   socketId: string,
+  deviceIdRaw?: unknown,
 ): JoinResult {
+  const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -1293,7 +1434,7 @@ export function startVsComputer(
 
   const humanId = randomUUID();
   const botId = randomUUID();
-  const human = newPlayer(humanId, name, socketId);
+  const human = newPlayer(humanId, name, socketId, deviceId);
   const bot = newPlayer(botId, "Computer", "");
   bot.socketId = null;
   bot.isBot = true;
@@ -1323,6 +1464,11 @@ export function startVsComputer(
     botTurnKey: null,
     kickedIds: new Set(),
     kickedNames: new Set(),
+    kickedTokens: new Set(),
+    kickedDeviceIds: new Set(),
+    locked: false,
+    approvalRequired: false,
+    pending: [],
     matchmade: false,
     targetPlayers: null,
     timeChoice: "any",
@@ -1338,6 +1484,7 @@ export function startVsComputer(
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return denyKnown(settingsError);
 
+  const stalePendingRooms = clearPendingForSocket(socketId);
   rooms.set(code, room);
   room.phase = "setup";
   resetRoundState(room);
@@ -1349,6 +1496,7 @@ export function startVsComputer(
     sessionToken: human.sessionToken,
     room,
     state: toPublicState(room, humanId),
+    stalePendingRooms,
   };
 }
 
@@ -1606,7 +1754,7 @@ function noteDisconnect(
   room: Room,
   player: Player,
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
-  onRoomDeleted: (code: string) => void,
+  onRoomDeleted: (code: string, pendingSocketIds?: string[]) => void,
 ): void {
   // Handoff sticks. Reconnecting does not take the room back.
   player.connected = false;
@@ -1634,8 +1782,10 @@ function noteDisconnect(
     current.players = current.players.filter((p) => p.id !== removedId);
 
     if (current.players.length === 0) {
+      const pendingSocketIds = current.pending.map((entry) => entry.socketId);
+      current.pending = [];
       rooms.delete(current.code);
-      onRoomDeleted(current.code);
+      onRoomDeleted(current.code, pendingSocketIds);
       return;
     }
 
@@ -1662,7 +1812,7 @@ function noteDisconnect(
 export function handleDisconnect(
   socketId: string,
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
-  onRoomDeleted: (code: string) => void,
+  onRoomDeleted: (code: string, pendingSocketIds?: string[]) => void,
 ): void {
   for (const room of rooms.values()) {
     const player = room.players.find((p) => p.socketId === socketId);
@@ -1693,8 +1843,10 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   if (room.vsComputer) {
     clearAutomationTimers(room);
     room.automationGen += 1;
+    const pendingSocketIds = room.pending.map((entry) => entry.socketId);
+    room.pending = [];
     rooms.delete(room.code);
-    return { ok: true, room, states: new Map(), deleteRoom: true };
+    return { ok: true, room, states: new Map(), deleteRoom: true, pendingSocketIds };
   }
 
   const phaseBefore = room.phase;
@@ -1708,8 +1860,10 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   room.players = room.players.filter((p) => p.id !== playerId);
 
   if (room.players.length === 0) {
+    const pendingSocketIds = room.pending.map((entry) => entry.socketId);
+    room.pending = [];
     rooms.delete(room.code);
-    return { ok: true, room, states: new Map(), deleteRoom: true };
+    return { ok: true, room, states: new Map(), deleteRoom: true, pendingSocketIds };
   }
 
   afterPlayerRemoved(room, playerId, hadTurn);
@@ -1744,7 +1898,96 @@ export function kickPlayer(roomCode: string, managerId: string, targetId: unknow
 
   room.kickedIds.add(targetId);
   room.kickedNames.add(target.name.trim().toLowerCase());
+  room.kickedTokens.add(target.sessionToken);
+  if (target.deviceId) room.kickedDeviceIds.add(target.deviceId);
+  room.approvalRequired = true;
+  if (kickedSocketId) clearPendingForSocket(kickedSocketId);
   return { ok: true, room, states: result.states, kickedSocketId };
+}
+
+export function setRoomLocked(roomCode: string, playerId: string, locked: unknown): ActionResult {
+  const room = rooms.get(roomCode);
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.managerId !== playerId) return deny("Only the manager can lock the room.", "ONLY_MANAGER_LOCK");
+  if (typeof locked !== "boolean") return deny("Invalid lock setting.", "INVALID_LOCK");
+  room.locked = locked;
+  return { ok: true, room, states: broadcastStates(room) };
+}
+
+export type DecisionResult =
+  | {
+      ok: true;
+      approved: true;
+      room: Room;
+      states: Map<string, PublicRoomState>;
+      socketId: string;
+      playerId: string;
+      sessionToken: string;
+      state: PublicRoomState;
+    }
+  | {
+      ok: true;
+      approved: false;
+      room: Room;
+      states: Map<string, PublicRoomState>;
+      socketId: string;
+    }
+  | (Denied & { socketId?: string; room?: Room });
+
+export function approvePending(roomCode: string, managerId: string, pendingId: unknown): DecisionResult {
+  const room = rooms.get(roomCode);
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.managerId !== managerId) return deny("Only the manager can approve players.", "ONLY_MANAGER_APPROVE");
+  if (typeof pendingId !== "string" || pendingId.length === 0) {
+    return deny("Choose a request.", "CHOOSE_PENDING");
+  }
+  const index = room.pending.findIndex((entry) => entry.id === pendingId);
+  if (index < 0) return deny("That request is no longer waiting.", "REQUEST_GONE");
+  if (room.phase !== "lobby") return deny("Game already in progress.", "GAME_IN_PROGRESS");
+  const cap = room.targetPlayers ?? MAX_PLAYERS;
+  if (room.players.length >= cap) {
+    return deny(`Room is full (max ${cap} players).`, "ROOM_FULL", { max: cap });
+  }
+  const req = room.pending[index];
+  if (kickedDevice(room, req.deviceId) || room.kickedNames.has(req.name.trim().toLowerCase())) {
+    room.pending.splice(index, 1);
+    return {
+      ...deny("The manager removed you from this room.", "REMOVED_BY_MANAGER"),
+      socketId: req.socketId,
+      room,
+    };
+  }
+  if (isNameTaken(room, req.name) || room.players.some((player) => player.socketId === req.socketId)) {
+    return deny("That name is already taken in this room.", "NAME_TAKEN");
+  }
+  room.pending.splice(index, 1);
+  const playerId = randomUUID();
+  const player = newPlayer(playerId, req.name, req.socketId, req.deviceId);
+  room.players.push(player);
+  return {
+    ok: true,
+    approved: true,
+    room,
+    states: broadcastStates(room),
+    socketId: req.socketId,
+    playerId,
+    sessionToken: player.sessionToken,
+    state: toPublicState(room, playerId),
+  };
+}
+
+export function denyPending(roomCode: string, managerId: string, pendingId: unknown): DecisionResult {
+  const room = rooms.get(roomCode);
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.managerId !== managerId) return deny("Only the manager can deny players.", "ONLY_MANAGER_DENY");
+  if (typeof pendingId !== "string" || pendingId.length === 0) {
+    return deny("Choose a request.", "CHOOSE_PENDING");
+  }
+  const index = room.pending.findIndex((entry) => entry.id === pendingId);
+  if (index < 0) return deny("That request is no longer waiting.", "REQUEST_GONE");
+  const req = room.pending[index];
+  room.pending.splice(index, 1);
+  return { ok: true, approved: false, room, states: broadcastStates(room), socketId: req.socketId };
 }
 
 /**

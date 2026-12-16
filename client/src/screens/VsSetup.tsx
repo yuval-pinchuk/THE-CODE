@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { Difficulty } from "@shared/types";
 import type { MessageKey } from "../copy";
 import { useI18n } from "../i18n/I18nProvider";
@@ -42,6 +43,7 @@ export default function VsSetup({
   const [name, setName] = useState(initialName);
   const [difficulty, setDifficulty] = useState<Difficulty>(initialDifficulty);
   const [turnSeconds, setTurnSeconds] = useState(initialTurnSeconds);
+  useBackHandler(() => onBack?.(), Boolean(onBack), BackPriority.screen);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
 import type { GuessHistoryEntry } from "@shared/types";
 import type { CoinMarks } from "../notesStorage";
 import { useDialogA11y } from "../useDialogA11y";
@@ -33,6 +34,7 @@ export default function HistoryCoinMarksModal({
   );
 
   const guessDigits = [...new Set(entry.values)];
+  useBackHandler(onClose, true, BackPriority.coinMarks);
   const dialogRef = useDialogA11y(true, onClose, entry.id);
 
   function setMark(kind: "gold" | "silver", index: number, digit: number | null) {

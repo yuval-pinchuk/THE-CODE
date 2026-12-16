@@ -360,11 +360,6 @@ export default function GuidePlay({ onFinish }: Props) {
           error={hint}
           tour
           tourView={guidePlayingTab(step) ?? "notes"}
-          tourEditorCell={
-            step === "elim" && elimRow >= 0 && elimCol >= 0
-              ? { row: elimRow, col: elimCol }
-              : null
-          }
           onGuess={handleGuess}
           onSolve={() => go("done")}
           onRestart={skip}

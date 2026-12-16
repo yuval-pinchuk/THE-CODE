@@ -23,6 +23,7 @@ type ControlSize = {
   name: string;
   width: number;
   height: number;
+  floor: number;
 };
 
 /** `run` when a browser exists, `skip` on a dev machine, `fail` when CI has none. */
@@ -148,23 +149,6 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
     await page.goto(`http://127.0.0.1:${port}/?screen=${screen}`, { waitUntil: "networkidle0" });
     await page.waitForSelector(".app-shell");
-    await page.evaluate(() => {
-      (window as unknown as { editorInView: (cellId: string) => boolean }).editorInView = (cellId: string) => {
-        const editor = document.getElementById("deduction-editor");
-        const label = document.querySelector(".deduction-editor-label");
-        if (!editor || !label?.textContent?.includes(cellId)) return false;
-        const viewport = window.visualViewport;
-        const top = viewport ? viewport.offsetTop : 0;
-        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-        const labelRect = label.getBoundingClientRect();
-        const digits = [...editor.querySelectorAll(".deduction-digit")].map((node) => node.getBoundingClientRect());
-        return labelRect.height > 0
-          && labelRect.top >= top - 1
-          && labelRect.bottom <= bottom + 1
-          && digits.length === 9
-          && digits.every((digit) => digit.top >= top - 1 && digit.bottom <= bottom + 1 && digit.height >= 48);
-      };
-    });
     return page;
   }
 
@@ -179,13 +163,14 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         const rect = node.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) return [];
         const name = (node.getAttribute("aria-label") || node.textContent || node.tagName).trim().replace(/\s+/g, " ").slice(0, 80);
-        return [{ tag: node.tagName.toLowerCase(), name, width: rect.width, height: rect.height }];
+        const floor = node.classList.contains("deduction-mini-digit") ? 24 : 44;
+        return [{ tag: node.tagName.toLowerCase(), name, width: rect.width, height: rect.height, floor }];
       });
     });
   }
 
   function assertSizes(found: ControlSize[], label: string) {
-    const small = found.filter((item) => item.width < MIN || item.height < MIN);
+    const small = found.filter((item) => item.width < item.floor || item.height < item.floor);
     for (const item of found) {
       console.log(`${label} ${item.width.toFixed(1)}x${item.height.toFixed(1)} ${item.tag} ${item.name}`);
     }
@@ -253,12 +238,13 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       test(`${screen} controls at ${viewport.width}x${viewport.height}`, async () => {
         const page = await open(screen, viewport, "reduce");
         try {
+          if (screen === "home") {
+            const placeholder = await page.$eval("#code", (node) => node.getAttribute("placeholder"));
+            assert.equal(placeholder, "Enter room number");
+          }
           if (screen === "game") {
-            await page.click("[aria-label$='Cell A X: all digits possible. Tap to edit.']");
-            await page.waitForSelector(".deduction-editor-grid .deduction-digit");
-            await page.waitForFunction(() => editorInView("A-X"));
-            assert.match(await page.$eval(".deduction-editor-label", (node) => node.textContent ?? ""), /Cell A-X · 9 left/);
-            const controls = await page.$$eval(".deduction-done, .deduction-lock-digit, .deduction-reset", (nodes) =>
+            await page.waitForSelector("[data-cell='A-X'] .deduction-mini-digit");
+            const controls = await page.$$eval(".deduction-reset", (nodes) =>
               nodes.map((node) => {
                 const rect = node.getBoundingClientRect();
                 return { name: node.textContent?.trim() ?? "", width: rect.width, height: rect.height };
@@ -273,7 +259,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
           assertSizes(found, `${screen}@${viewport.width}`);
           await assertNoOverflow(page, `${screen}@${viewport.width}`);
           if (screen === "game") {
-            const digits = await page.$$eval(".deduction-editor-grid .deduction-digit", (nodes) =>
+            const digits = await page.$$eval("[data-cell='A-X'] .deduction-mini-digit", (nodes) =>
               nodes.map((node) => {
                 const rect = node.getBoundingClientRect();
                 return {
@@ -287,7 +273,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
             );
             assert.deepEqual(digits.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
             for (let i = 0; i < digits.length; i++) {
-              assert.ok(digits[i].width >= 48 && digits[i].height >= 48, `digit ${digits[i].text}`);
+              assert.ok(digits[i].width >= 24 && digits[i].height >= 24, `digit ${digits[i].text} ${digits[i].width}x${digits[i].height}`);
               for (let j = i + 1; j < digits.length; j++) {
                 const overlap = !(
                   digits[i].x + digits[i].width <= digits[j].x + 0.5 ||
@@ -298,14 +284,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
                 assert.equal(overlap, false, `digits ${digits[i].text} and ${digits[j].text} overlap`);
               }
             }
-            const minis = await page.$$eval(".deduction-cell.is-selected .deduction-mini-digit", (nodes) =>
-              nodes.map((node) => {
-                const rect = node.getBoundingClientRect();
-                return { text: node.textContent?.trim() ?? "", x: rect.x, y: rect.y, width: rect.width };
-              }),
-            );
-            assert.deepEqual(minis.map((digit) => digit.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-            assert.ok(minis.every((digit) => digit.width > 2));
+            assert.equal(await page.$(".deduction-editor"), null);
             const cells = await page.$$eval(".deduction-cell", (nodes) =>
               nodes.map((node) => {
                 const rect = node.getBoundingClientRect();
@@ -320,20 +299,17 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
             }
             const widths = cells.map((cell) => cell.width);
             assert.ok(Math.max(...widths) - Math.min(...widths) <= 1);
-            const gaps = await page.$$eval(".deduction-editor-grid .deduction-digit", (nodes) => {
-              const boxes = nodes.map((node) => node.getBoundingClientRect());
-              return {
-                col: boxes[1].x - (boxes[0].x + boxes[0].width),
-                row: boxes[3].y - (boxes[0].y + boxes[0].height),
-              };
-            });
-            assert.ok(gaps.col >= 8, `digit column gap ${gaps.col}`);
-            assert.ok(gaps.row >= 8, `digit row gap ${gaps.row}`);
-            for (const id of ["B-X", "C-X", "A-Y", "B-Y", "C-Y", "A-Z", "B-Z", "C-Z"]) {
-              const spoken = id.replace("-", " ");
-              await page.click(`[aria-label*='Cell ${spoken}:']`);
-              await page.waitForFunction((cellId) => editorInView(cellId), {}, id);
-            }
+            const centers = await page.$$eval(".deduction .grid-row-label", (nodes) =>
+              nodes.map((node, index) => {
+                const row = ["X", "Y", "Z"][index];
+                const cell = document.querySelector(`[data-cell='A-${row}']`);
+                if (!cell) return 99;
+                const labelBox = node.getBoundingClientRect();
+                const cellBox = cell.getBoundingClientRect();
+                return Math.abs((labelBox.top + labelBox.height / 2) - (cellBox.top + cellBox.height / 2));
+              }),
+            );
+            for (const delta of centers) assert.ok(delta <= 2, `row label off center by ${delta}`);
           }
           if (viewport.width === 390) {
             const violations = await axe(page);
@@ -349,41 +325,30 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
   test("hint, coins, marks, and reduced motion", async () => {
     const page = await open("game", { width: 390, height: 844 }, "reduce");
     try {
-      assert.match(await page.$eval("[data-hold-hint='open']", (node) => node.textContent ?? ""), /Long press = lock/);
-      await page.click(".deduction-hint-dismiss");
-      await page.waitForSelector("[data-hold-hint='open']", { hidden: true });
-      assert.equal(await page.evaluate(() => localStorage.getItem("ninelock_hold_lock_hint_dismissed")), "1");
-      await page.reload({ waitUntil: "networkidle0" });
       assert.equal(await page.$("[data-hold-hint='open']"), null);
+      assert.equal(await page.$(".deduction-lock-digit"), null);
+      assert.equal(await page.$(".deduction-editor"), null);
 
       const shapes = await page.evaluate(() => {
-        const gold = document.querySelector(".legend .coin.gold");
-        const silver = document.querySelector(".legend .coin.silver");
-        if (!gold || !silver) return null;
-        const goldStyle = getComputedStyle(gold);
-        const silverStyle = getComputedStyle(silver);
-        const star = getComputedStyle(gold, "::before");
+        const gold = document.querySelector(".legend .coin.gold .medal-svg path");
+        const silver = document.querySelector(".legend .coin.silver .medal-svg path");
+        if (!(gold instanceof SVGPathElement) || !(silver instanceof SVGPathElement)) return null;
         return {
-          goldRadius: goldStyle.borderRadius,
-          goldImage: goldStyle.backgroundImage,
-          star: star.clipPath,
-          silverBorder: silverStyle.borderTopWidth,
-          silverImage: silverStyle.backgroundImage,
-          silverFill: silverStyle.backgroundColor,
+          goldD: gold.getAttribute("d"),
+          silverD: silver.getAttribute("d"),
+          goldFill: gold.getAttribute("fill"),
+          silverFill: silver.getAttribute("fill"),
+          goldStroke: gold.getAttribute("stroke"),
+          silverStroke: silver.getAttribute("stroke"),
         };
       });
       assert.ok(shapes);
-      assert.match(shapes.goldRadius, /%/);
-      assert.match(shapes.goldImage, /radial-gradient/);
-      assert.doesNotMatch(shapes.goldImage, /linear-gradient/);
-      assert.match(shapes.star, /polygon/);
-      assert.notEqual(shapes.silverBorder, "0px");
-      assert.match(shapes.silverImage, /linear-gradient/);
-      assert.doesNotMatch(shapes.silverImage, /radial-gradient/);
-      assert.equal(shapes.silverFill, "rgba(0, 0, 0, 0)");
+      assert.equal(shapes.goldD, shapes.silverD);
+      assert.equal(shapes.goldFill, "#C9A227");
+      assert.equal(shapes.silverFill, "#AEB6BF");
+      assert.equal(shapes.goldStroke, "#8A6D0B");
+      assert.equal(shapes.silverStroke, "#5F6B75");
 
-      await page.click("[aria-label$='Cell A X: all digits possible. Tap to edit.']");
-      await page.waitForSelector("[aria-label='Cross out 1 in cell A X']");
       await page.click("[aria-label='Cross out 1 in cell A X']");
       const crossedLook = await page.$eval("[aria-label='Cross out 1 in cell A X']", (node) => {
         const style = getComputedStyle(node);
@@ -402,39 +367,12 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
       assert.equal(crossedLook.color, "rgb(179, 50, 46)");
       assert.equal(crossedLook.weight, "500");
       assert.equal(crossedLook.decoration, "line-through");
-      assert.equal(crossedLook.borderStyle, "dashed");
-      assert.equal(crossedLook.borderColor, "rgb(179, 50, 46)");
+      assert.equal(crossedLook.borderStyle, "none");
       await page.click("[aria-label='Cross out 1 in cell A X']");
       assert.equal(
         await page.$eval("[aria-label='Cross out 1 in cell A X']", (node) => node.getAttribute("aria-pressed")),
         "false",
       );
-      // Headless Chrome can reject setPointerCapture for a mouse pointer, which
-      // aborts the handler before the hold timer starts, or cancel the pointer
-      // immediately. Neutralize both, then hold until the lock is visible.
-      await page.evaluate(() => {
-        HTMLElement.prototype.setPointerCapture = () => {};
-        for (const type of ["lostpointercapture", "pointercancel"]) {
-          document.addEventListener(type, (event) => event.stopImmediatePropagation(), true);
-        }
-      });
-      const lock = await page.$("[aria-label='Cross out 5 in cell A X']");
-      assert.ok(lock);
-      await page.evaluate((node) => node.scrollIntoView({ block: "center" }), lock);
-      const box = await lock.boundingBox();
-      assert.ok(box);
-      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      const hit = await page.evaluate(({ x, y }) => {
-        const node = document.elementFromPoint(x, y);
-        if (!(node instanceof HTMLElement)) return "none";
-        return `${node.tagName} ${node.getAttribute("aria-label") ?? ""}`.trim();
-      }, point);
-      assert.match(hit, /Cross out 5 in cell A X/, `pointer landed on ${hit}`);
-      await page.mouse.move(point.x, point.y);
-      await page.mouse.down();
-      await page.waitForSelector("[aria-label='Cross out 5 in cell A X'].holding", { timeout: 3000 });
-      await page.waitForSelector("[aria-label='Cell A X, locked 5. Tap to edit.']", { timeout: 5000 });
-      await page.mouse.up();
 
       assert.equal(await page.$eval(".banner", (node) => getComputedStyle(node).animationName), "none");
       await page.evaluate(() => {
@@ -501,82 +439,55 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         };
       });
       assert.equal(report.count, 9);
-      // Painted digits stay in the cell and the spoken name is the spec sentence,
-      // so it does not repeat the glyph run. The mini grid is aria-hidden.
-      assert.deepEqual(
-        report.violations.map((violation) => violation.id),
-        report.violations.length === 0 ? [] : ["label-content-name-mismatch"],
-      );
+      assert.deepEqual(report.violations.map((violation) => violation.id), []);
       for (const cell of report.names) {
         assert.equal(cell.digits, "123456789");
-        assert.match(cell.name, /^Cell [ABC] [XYZ]: all digits possible\. Tap to edit\.$/);
+        assert.equal(cell.name, "");
       }
     } finally {
       await context.close();
     }
   });
 
-  test("editor sits under the tapped row at 360x640 and 200% text does not clip digits", async () => {
+  test("row labels stay centered at 100% and 200% text", async () => {
     const page = await open("game", { width: 360, height: 640 }, "reduce");
     try {
-      await page.click("[aria-label*='Cell B Y:']");
-      await page.waitForFunction(() => editorInView("B-Y"));
-      const placed = await page.evaluate(() => {
-        const cell = document.querySelector("[data-cell='B-Y']");
-        const editor = document.getElementById("deduction-editor");
-        const below = document.querySelector("[data-cell='B-Z']");
-        if (!cell || !editor || !below) return null;
-        const cellBox = cell.getBoundingClientRect();
-        const editorBox = editor.getBoundingClientRect();
-        const belowBox = below.getBoundingClientRect();
-        return {
-          underRow: editorBox.top >= cellBox.bottom - 1,
-          beforeNext: editorBox.bottom <= belowBox.top + 1,
-          spans: editorBox.width >= cellBox.width * 2,
-        };
-      });
-      assert.ok(placed);
-      assert.equal(placed.underRow, true);
-      assert.equal(placed.beforeNext, true);
-      assert.equal(placed.spans, true);
-
+      const centers = () => page.$$eval(".deduction .grid-row-label", (nodes) =>
+        nodes.map((node, index) => {
+          const row = ["X", "Y", "Z"][index];
+          const cell = document.querySelector(`[data-cell='A-${row}']`);
+          if (!cell) return 99;
+          const labelBox = node.getBoundingClientRect();
+          const cellBox = cell.getBoundingClientRect();
+          return Math.abs((labelBox.top + labelBox.height / 2) - (cellBox.top + cellBox.height / 2));
+        }),
+      );
+      for (const delta of await centers()) assert.ok(delta <= 2, `row label off center by ${delta}`);
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "32px";
       });
-      const editorFit = await page.evaluate(() => {
-        const grid = document.querySelector(".deduction-editor-grid");
+      for (const delta of await centers()) assert.ok(delta <= 2, `200% row label off center by ${delta}`);
+      const fit = await page.evaluate(() => {
         const panel = document.querySelector(".notes-panel");
         const instruction = document.querySelector(".notes-instruction");
-        if (!(grid instanceof HTMLElement) || !(panel instanceof HTMLElement)) return null;
-        const digits = [...grid.querySelectorAll(".deduction-digit")].map((node) => {
+        const digits = [...document.querySelectorAll(".deduction-mini-digit")].map((node) => {
           const box = node.getBoundingClientRect();
           return { width: box.width, height: box.height, right: box.right };
         });
-        const panelBox = panel.getBoundingClientRect();
+        const panelBox = panel?.getBoundingClientRect();
         return {
           minDigit: Math.min(...digits.map((digit) => digit.width)),
           minDigitHeight: Math.min(...digits.map((digit) => digit.height)),
-          inside: digits.every((digit) => digit.right <= panelBox.right + 1),
+          inside: panelBox ? digits.every((digit) => digit.right <= panelBox.right + 1) : false,
           instructionClamp: instruction ? getComputedStyle(instruction).webkitLineClamp : "",
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
         };
       });
-      assert.ok(editorFit);
-      assert.ok(editorFit.minDigit >= 44, `digit width ${editorFit.minDigit}`);
-      assert.ok(editorFit.minDigitHeight >= 44);
-      assert.equal(editorFit.inside, true);
-      assert.equal(editorFit.instructionClamp, "none");
-      const clipped = await page.evaluate(() => {
-        const nodes = [...document.querySelectorAll(".deduction-mini-digit, .grid-col-label, .grid-row-label, .deduction-editor-label")];
-        return nodes.flatMap((node) => {
-          if (!(node instanceof HTMLElement)) return [];
-          const style = getComputedStyle(node);
-          if (style.overflow === "hidden" && (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)) {
-            return [node.className];
-          }
-          return [];
-        });
-      });
-      assert.deepEqual(clipped, []);
+      assert.ok(fit.minDigit >= 24, `digit width ${fit.minDigit}`);
+      assert.ok(fit.minDigitHeight >= 24);
+      assert.equal(fit.inside, true);
+      assert.equal(fit.instructionClamp, "none");
     } finally {
       await page.close();
     }
@@ -650,66 +561,24 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         page.$eval(selector, (node) => {
           if (node instanceof HTMLElement) node.click();
         });
-      const crossTo = async (cell: string, keep: number) => {
-        await click(`[data-cell='${cell}']`);
-        await page.waitForSelector("#deduction-editor");
-        for (let digit = 1; digit <= 9; digit += 1) {
-          if (digit === keep) continue;
-          const selector = `.deduction-editor-grid .deduction-digit:nth-child(${digit})`;
-          const pressed = await page.$eval(selector, (node) => node.getAttribute("aria-pressed"));
-          if (pressed === "true") continue;
-          await click(selector);
+      const lockOnNine = async () => {
+        for (let digit = 1; digit <= 8; digit += 1) {
+          await click(`[data-cell='A-X'] .deduction-mini-digit:nth-child(${digit})`);
         }
-        await click(".deduction-lock-digit");
-        await page.waitForSelector(`[aria-label='Cell ${cell.replace("-", " ")}, locked ${keep}. Tap to edit.']`);
+        await page.waitForSelector("[data-cell='A-X'].locked [aria-label='9 locked in cell A X']");
       };
 
-      await crossTo("A-X", 9);
-      await click("[aria-label='Cell A X, locked 9. Tap to edit.']");
-      await page.waitForSelector("#deduction-editor");
-      await click(".deduction-done");
-      await page.waitForSelector("[data-cell='A-X']");
-      const afterDone = await page.$eval("[data-cell='A-X']", (node) => ({
-        className: node.className,
-        label: node.getAttribute("aria-label"),
-      }));
-      assert.equal(afterDone.className.includes("pending"), false);
-      assert.equal(afterDone.className.includes("locked"), false);
-      assert.equal(
-        afterDone.label,
-        "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
-      );
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      assert.equal(
-        await page.$eval("[data-cell='A-X']", (node) => node.getAttribute("aria-label")),
-        "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
-      );
-
-      await click("[data-cell='A-X']");
-      await page.waitForSelector("#deduction-editor");
-      await click(".deduction-lock-digit");
-      await page.waitForSelector("[aria-label='Cell A X, locked 9. Tap to edit.']");
-      await click("[aria-label='Cell A X, locked 9. Tap to edit.']");
-      await page.waitForSelector("#deduction-editor");
+      await lockOnNine();
+      await click("[data-cell='A-X'] .deduction-mini-digit.out");
+      const unlocked = await page.$eval("[data-cell='A-X']", (node) => node.className);
+      assert.equal(unlocked.includes("pending"), false);
+      assert.equal(unlocked.includes("locked"), false);
       await click(".deduction-reset");
       await page.waitForSelector("[data-testid='confirm-yes']");
       await click("[data-testid='confirm-yes']");
-      await page.waitForSelector("[aria-label='Cell A X: all digits possible. Tap to edit.']");
-
-      const others: Array<[string, number]> = [
-        ["B-X", 1],
-        ["C-X", 2],
-        ["A-Y", 3],
-        ["B-Y", 4],
-        ["C-Y", 5],
-        ["A-Z", 6],
-        ["B-Z", 7],
-        ["C-Z", 8],
-      ];
-      for (const [cell, digit] of others) {
-        await crossTo(cell, digit);
-      }
-      await page.waitForSelector("[aria-label='Cell A X, locked 9. Tap to edit.']", { timeout: 4000 });
+      await page.waitForSelector("[data-cell='A-X'] .deduction-mini-digit");
+      assert.equal(await page.$eval("[data-cell='A-X']", (node) => node.className.includes("locked")), false);
+      await lockOnNine();
     } finally {
       await page.close();
     }

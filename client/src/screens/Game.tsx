@@ -10,6 +10,7 @@ import type {
 } from "@shared/types";
 import AssignmentCircle from "../components/AssignmentCircle";
 import Coins from "../components/Coins";
+import Medal from "../components/Medal";
 import DeductionMatrix, {
   deductionSolveSeed,
   NotesIntro,
@@ -55,8 +56,6 @@ type Props = {
   onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
-  /** Pins the deduction editor on this cell during how-to-play. */
-  tourEditorCell?: { row: number; col: number } | null;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -108,7 +107,6 @@ export default function Game({
   onLeave,
   onTourEvent,
   onCrossedChange,
-  tourEditorCell = null,
   boardFromResults = false,
   onBackToResults,
 }: Props) {
@@ -373,10 +371,10 @@ export default function Game({
         ) : null}
         <div className="legend">
           <span>
-            <span className="coin gold" /> {t("goldLegend")}
+            <Medal tone="gold" /> {t("goldLegend")}
           </span>
           <span>
-            <span className="coin silver" /> {t("silverLegend")}
+            <Medal tone="silver" /> {t("silverLegend")}
           </span>
         </div>
         <div style={{ height: "0.65rem" }} />
@@ -580,7 +578,6 @@ export default function Game({
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
-              editorCell={tourEditorCell}
             />
             </div>
           </>
@@ -619,7 +616,6 @@ export default function Game({
 
       {tour || boardFromResults ? null : (
         <div className="restart-actions">
-          <p className="restart-note">{t("restartNote")}</p>
           <button
             type="button"
             className="btn btn-ghost restart-btn"
@@ -776,6 +772,7 @@ export default function Game({
             </div>
             <div className="guess-result-coins">
               <Coins
+                decorative
                 gold={guessPopup.gold}
                 silver={guessPopup.silver}
                 goldMarks={
@@ -799,9 +796,19 @@ export default function Game({
               />
             </div>
             <p className="guess-result-summary">
-              {guessPopup.gold === 0 && guessPopup.silver === 0
-                ? t("goldSilverMiss", { gold: guessPopup.gold, silver: guessPopup.silver })
-                : t("goldSilver", { gold: guessPopup.gold, silver: guessPopup.silver })}
+              {guessPopup.gold <= 0 && guessPopup.silver <= 0 ? (
+                t("miss")
+              ) : (
+                <>
+                  {guessPopup.gold > 0 ? (
+                    <RichText id="goldCount" values={{ gold: guessPopup.gold }} />
+                  ) : null}
+                  {guessPopup.gold > 0 && guessPopup.silver > 0 ? " · " : null}
+                  {guessPopup.silver > 0 ? (
+                    <RichText id="silverCount" values={{ silver: guessPopup.silver }} />
+                  ) : null}
+                </>
+              )}
             </p>
             <button
               type="button"

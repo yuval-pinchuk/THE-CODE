@@ -18,14 +18,16 @@ describe("accessibility markup", () => {
   let root: Root;
   let COL_LABELS: readonly string[];
   let ROW_LABELS: readonly string[];
-  let HOLD_LOCK_HINT_KEY: string;
   let ConfirmDialog: ComponentType<{
     message: string;
     confirmLabel: "Leave" | "Restart" | "Remove";
     onCancel: () => void;
     onConfirm: () => void;
   }>;
-  let DeductionMatrix: ComponentType<{ storageKey: string; editorCell?: { row: number; col: number } | null }>;
+  let DeductionMatrix: ComponentType<{
+    storageKey: string;
+    solvedLines?: { id: string; axis: "row" | "col"; index: number; values: [number, number, number] }[];
+  }>;
   let NotesIntro: ComponentType<{ name: string | null; bot?: boolean }>;
   let I18nProvider: ComponentType<{ initial?: "he" | "en"; children?: unknown }>;
   let cancelOpenNotesReset: () => boolean;
@@ -60,7 +62,7 @@ describe("accessibility markup", () => {
       stdin: {
         contents: `
           export { default as ConfirmDialog } from "./client/src/components/ConfirmDialog.tsx";
-          export { default as DeductionMatrix, HOLD_LOCK_HINT_KEY, NotesIntro, cancelOpenNotesReset } from "./client/src/components/DeductionMatrix.tsx";
+          export { default as DeductionMatrix, NotesIntro, cancelOpenNotesReset } from "./client/src/components/DeductionMatrix.tsx";
           export { I18nProvider } from "./client/src/i18n/I18nProvider.tsx";
           export { default as HistoryCoinMarksModal } from "./client/src/components/HistoryCoinMarksModal.tsx";
           export { default as LabeledGrid } from "./client/src/components/LabeledGrid.tsx";
@@ -86,7 +88,6 @@ describe("accessibility markup", () => {
     const mod = await import(pathToFileURL(bundlePath).href);
     COL_LABELS = mod.COL_LABELS;
     ROW_LABELS = mod.ROW_LABELS;
-    HOLD_LOCK_HINT_KEY = mod.HOLD_LOCK_HINT_KEY;
     ConfirmDialog = mod.ConfirmDialog;
     DeductionMatrix = mod.DeductionMatrix;
     NotesIntro = mod.NotesIntro;
@@ -152,187 +153,57 @@ describe("accessibility markup", () => {
     assert.ok(buttons.every((button) => (button.getAttribute("aria-label") ?? "").length > 0));
   });
 
-  test("hold-to-lock hint dismisses once through safe storage", async () => {
-    win.localStorage.removeItem(HOLD_LOCK_HINT_KEY);
+  test("the notes board has no lock hint, lock button, or lock glyph", async () => {
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes" }));
-    const hint = host.querySelector("[data-hold-hint='open']");
-    assert.ok(hint);
-    assert.match(hint.textContent ?? "", /Long press = lock/);
-    const dismiss = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Dismiss");
-    assert.ok(dismiss);
-    await act(async () => {
-      dismiss.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
     assert.equal(host.querySelector("[data-hold-hint='open']"), null);
-    assert.equal(win.localStorage.getItem(HOLD_LOCK_HINT_KEY), "1");
-    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-2" }));
-    assert.equal(host.querySelector("[data-hold-hint='open']"), null);
-  });
-
-  test("opening a cell keeps mark and does not drop the nine digits", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
-    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-mark" }));
-    const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-    );
-    assert.ok(cell);
-    const minis = cell.querySelectorAll(".deduction-mini-digit");
-    assert.deepEqual([...minis].map((node) => node.textContent), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-    await act(async () => {
-      cell.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const digits = [...host.querySelectorAll(".deduction-editor-grid .deduction-digit")];
-    assert.equal(digits.length, 9);
+    assert.equal(host.querySelector(".deduction-lock-digit"), null);
+    assert.equal(host.querySelector(".deduction-editor"), null);
+    assert.equal(host.querySelector(".deduction-done"), null);
+    assert.equal((host.querySelector(".deduction")?.textContent ?? "").includes("🔒"), false);
+    const digits = [...host.querySelectorAll(".deduction-mini-digit")];
+    assert.equal(digits.length, 81);
     assert.equal(digits[0].getAttribute("aria-label"), "Cross out 1 in cell A X");
     assert.equal(digits[0].getAttribute("aria-pressed"), "false");
+  });
+
+  test("tapping a mini digit crosses it out without an editor", async () => {
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-mark" }));
+    const cell = host.querySelector("[data-cell='A-X']");
+    const minis = [...(cell?.querySelectorAll(".deduction-mini-digit") ?? [])];
+    assert.deepEqual(minis.map((node) => node.textContent), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     await act(async () => {
-      digits[0].dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      minis[0].dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    const crossed = host.querySelector(".deduction-editor-grid .deduction-digit");
+    const crossed = host.querySelector("[data-cell='A-X'] .deduction-mini-digit");
     assert.ok(crossed?.classList.contains("out"));
     assert.equal(crossed?.getAttribute("aria-pressed"), "true");
-    const marked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") ===
-        "Cell A X: possible 2, 3, 4, 5, 6, 7, 8, 9; crossed out 1. Tap to edit.",
-    );
-    assert.ok(marked);
-    assert.equal(host.querySelector("[role='status']")?.textContent, "1 crossed out in A X, 8 left");
+    assert.equal(host.querySelector(".deduction-editor"), null);
+    assert.equal(host.querySelector("[role='status']")?.textContent, "1 crossed out in A X");
   });
 
-  test("a second tap on the selected cell closes the editor", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+  test("a second tap on the same digit restores it", async () => {
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-toggle" }));
-    const cellLabel = "Cell A X: all digits possible. Tap to edit.";
-    const cell = () =>
-      [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
-    assert.ok(cell());
+    const digit = () => host.querySelector<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit");
     await act(async () => {
-      cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      digit()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    assert.equal(host.querySelectorAll(".deduction-editor-grid .deduction-digit").length, 9);
-    assert.equal(document.activeElement, host.querySelector(".deduction-digit"));
-    const done = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Done");
-    assert.ok(done);
     await act(async () => {
-      done.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      digit()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
+    assert.equal(digit()?.classList.contains("out"), false);
+    assert.equal(digit()?.getAttribute("aria-pressed"), "false");
     assert.equal(host.querySelector(".deduction-editor"), null);
-    assert.equal(document.activeElement, cell());
-    await act(async () => {
-      cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    await act(async () => {
-      cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.equal(host.querySelector(".deduction-editor"), null);
-    const closed = cell();
-    assert.ok(closed);
-    assert.equal(document.activeElement, closed);
-    assert.equal(closed.getAttribute("aria-expanded"), "false");
-    assert.equal(closed.querySelectorAll(".deduction-mini-digit.out").length, 0);
   });
 
-  test("opening the digit editor scrolls the minimum and focuses the first digit", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
-    const proto = win.HTMLElement.prototype;
-    const previousScroll = proto.scrollIntoView;
-    const previousRect = proto.getBoundingClientRect;
-    const previousViewport = win.visualViewport;
-    const previousMatch = win.matchMedia;
-    let seen: ScrollIntoViewOptions | undefined;
-    let calls = 0;
-    const queries = { reduce: true };
-    proto.scrollIntoView = function (arg?: boolean | ScrollIntoViewOptions) {
-      if (this.id !== "deduction-editor" || !arg || typeof arg !== "object") return;
-      calls += 1;
-      seen = arg;
-    };
-    proto.getBoundingClientRect = function () {
-      if (this.id === "deduction-editor") return new win.DOMRect(0, 900, 320, 180);
-      return previousRect.call(this);
-    };
-    win.matchMedia = ((query: string) => ({
-      matches: query.includes("reduce") ? queries.reduce : false,
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent() { return false; },
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-    })) as typeof win.matchMedia;
-    Object.defineProperty(win, "visualViewport", {
-      configurable: true,
-      value: { offsetTop: 0, height: 400, addEventListener() {}, removeEventListener() {} },
-    });
-    const cellLabel = "Cell A X: all digits possible. Tap to edit.";
-    try {
-      await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-scroll" }));
-      const cell = () =>
-        [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === cellLabel);
-      assert.ok(cell());
-      cell()?.focus();
-      await act(async () => {
-        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      });
-      assert.equal(seen?.block, "nearest");
-      assert.equal(seen?.behavior, "auto");
-      assert.equal(document.activeElement, host.querySelector(".deduction-digit"));
-
-      queries.reduce = false;
-      calls = 0;
-      seen = undefined;
-      await act(async () => {
-        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      });
-      await act(async () => {
-        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      });
-      assert.equal(seen?.behavior, "smooth");
-      assert.equal(document.activeElement, host.querySelector(".deduction-digit"));
-
-      proto.getBoundingClientRect = function () {
-        if (this.id === "deduction-editor") return new win.DOMRect(0, 40, 320, 180);
-        return previousRect.call(this);
-      };
-      calls = 0;
-      await act(async () => {
-        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      });
-      await act(async () => {
-        cell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      });
-      assert.equal(calls, 0);
-    } finally {
-      proto.scrollIntoView = previousScroll;
-      proto.getBoundingClientRect = previousRect;
-      win.matchMedia = previousMatch;
-      Object.defineProperty(win, "visualViewport", { configurable: true, value: previousViewport });
-    }
-  });
-
-  test("pinned editor cell exposes the guide target", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
-    await render(createElement(DeductionMatrix, {
-      storageKey: "a11y-notes-guide",
-      editorCell: { row: 1, col: 2 },
-    }));
+  test("every mini digit is a guide target without an editor", async () => {
+    await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-guide" }));
     const target = host.querySelector("[data-guide='note-YC-4']");
     assert.ok(target);
     assert.equal(target.getAttribute("aria-label"), "Cross out 4 in cell C Y");
-    const header = host.querySelector(".deduction-editor-label");
-    assert.match(header?.textContent ?? "", /Cell C-Y · 9 left/);
-    const editor = host.querySelector(".deduction-editor");
-    const rowY = host.querySelector("[data-cell='A-Y']");
-    assert.ok(editor && rowY);
-    assert.equal(rowY.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING);
-    const rowZ = host.querySelector("[data-cell='A-Z']");
-    assert.ok(rowZ);
-    assert.equal(editor.compareDocumentPosition(rowZ) & Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(host.querySelector(".deduction-editor"), null);
   });
 
   test("reset confirms, keeps notes on cancel, and is disabled when the board is empty", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     const key = "a11y-notes-reset";
     win.localStorage.setItem(key, JSON.stringify({
       crossed: [
@@ -384,7 +255,7 @@ describe("accessibility markup", () => {
     const cleared = JSON.parse(win.localStorage.getItem(key) ?? "{}") as { crossed: boolean[][][]; appliedSolvedIds: string[]; locked: (number | null)[][] };
     assert.equal(cleared.crossed.flat(2).some(Boolean), false);
     assert.equal(cleared.locked.flat().every((digit) => digit === null), true);
-    assert.deepEqual(cleared.appliedSolvedIds, ["solved-line-1"]);
+    assert.deepEqual(cleared.appliedSolvedIds, []);
     assert.equal(reset()?.getAttribute("aria-disabled"), "true");
     await act(async () => {
       reset()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
@@ -393,185 +264,98 @@ describe("accessibility markup", () => {
   });
 
   test("the same round keeps marks and a new round starts empty", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     const key = "a11y-notes-persist";
     await render(createElement(DeductionMatrix, { storageKey: key }));
-    const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-    );
-    await act(async () => {
-      cell?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const digit = host.querySelector(".deduction-editor-grid .deduction-digit");
+    const digit = host.querySelector("[data-cell='A-X'] .deduction-mini-digit");
     await act(async () => {
       digit?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     await render(createElement("div"));
     await render(createElement(DeductionMatrix, { storageKey: key }));
-    const marked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X: possible 2, 3, 4, 5, 6, 7, 8, 9; crossed out 1. Tap to edit.",
-    );
-    assert.ok(marked);
+    const marked = host.querySelector("[data-cell='A-X'] .deduction-mini-digit");
+    assert.ok(marked?.classList.contains("out"));
+    assert.equal(marked?.getAttribute("aria-pressed"), "true");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-next-round" }));
-    const fresh = [...host.querySelectorAll("button")].filter((button) =>
-      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-    );
-    assert.equal(fresh.length, 1);
     assert.equal(host.querySelectorAll(".deduction-mini-digit.out").length, 0);
   });
 
-  test("lock digit does the same as a long press when one digit is left", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+  test("crossing the last other digit locks immediately and a crossed tap unlocks", async () => {
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-lock-btn" }));
-    const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-    );
-    await act(async () => {
-      cell?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const lock = () => host.querySelector<HTMLButtonElement>(".deduction-lock-digit");
-    assert.equal(lock()?.getAttribute("aria-disabled"), "true");
-    assert.match(lock()?.textContent ?? "", /Lock this digit/);
-    assert.equal(lock()?.querySelector("[aria-hidden='true']")?.textContent, "🔒");
-    assert.equal(host.querySelector("#deduction-lock-hint")?.textContent, "Cross out all but one digit to lock.");
-    assert.equal(lock()?.getAttribute("aria-describedby"), "deduction-lock-hint");
-    const before = host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label");
-    await act(async () => {
-      lock()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.equal(host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label"), before);
-    const digits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    const digits = () => [...host.querySelectorAll<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit")];
     for (let i = 0; i < 8; i++) {
       await act(async () => {
         digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
-    assert.equal(lock()?.getAttribute("aria-disabled"), "false");
-    assert.equal(host.querySelector("#deduction-lock-hint")?.textContent, "9 is the only digit left in A X.");
-    await act(async () => {
-      lock()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const locked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
-    );
-    assert.ok(locked);
-    assert.equal(locked.textContent?.includes("🔒"), true);
-    assert.equal(document.activeElement, locked);
-    assert.equal(host.querySelector("[role='status']")?.textContent, "9 locked in cell A X");
+    const locked = host.querySelector("[data-cell='A-X']");
+    assert.ok(locked?.classList.contains("locked"));
+    assert.equal(digits()[8]?.getAttribute("aria-label"), "9 locked in cell A X");
+    assert.equal(digits()[8]?.getAttribute("aria-disabled"), "true");
+    assert.equal(digits()[8]?.getAttribute("aria-pressed"), "false");
+    assert.equal((locked?.textContent ?? "").includes("🔒"), false);
     assert.equal(host.querySelector(".deduction-editor"), null);
-    const other = host.querySelector("[data-cell='B-X'] .deduction-mini-digit:last-child");
-    assert.ok(other?.classList.contains("out"));
+    assert.equal(host.querySelector(".deduction-lock-digit"), null);
+    assert.equal(host.querySelector("[role='status']")?.textContent, "9 locked in cell A X");
+    assert.ok(host.querySelector("[data-cell='B-X'] .deduction-mini-digit:last-child")?.classList.contains("out"));
     await act(async () => {
-      locked.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      digits()[8]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
+    assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
+    await act(async () => {
+      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
     assert.equal(host.querySelector("[role='status']")?.textContent, "Lock removed from cell A X");
-    assert.ok(host.querySelector(".deduction-editor"));
-    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5200));
-    });
-    assert.ok(host.querySelector(".deduction-editor"));
-    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
-    const restored = host.querySelector<HTMLButtonElement>(".deduction-editor-grid .deduction-digit");
-    await act(async () => {
-      restored?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.equal(lock()?.getAttribute("aria-disabled"), "true");
+    assert.equal(host.querySelector("[data-cell='B-X'] .deduction-mini-digit:last-child")?.classList.contains("out"), false);
   });
 
   test("reset clears an unlock so a later sole survivor still auto-locks", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-reset-autolock" }));
-    const openCell = () =>
-      [...host.querySelectorAll("button")].find((button) =>
-        button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-      );
-    await act(async () => {
-      openCell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const digits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    const digits = () => [...host.querySelectorAll<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit")];
     for (let i = 0; i < 8; i++) {
       await act(async () => {
         digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
+    assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
     await act(async () => {
-      host.querySelector<HTMLButtonElement>(".deduction-lock-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    const locked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
-    );
-    await act(async () => {
-      locked?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
+    assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".deduction-reset")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     await act(async () => {
       host.querySelector<HTMLButtonElement>("[data-testid='confirm-yes']")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    await act(async () => {
-      openCell()?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
     for (let i = 0; i < 8; i++) {
       await act(async () => {
         digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-    });
-    const again = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
-    );
-    assert.ok(again);
+    assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
+    assert.equal(digits()[8]?.getAttribute("aria-label"), "9 locked in cell A X");
   });
 
-  test("Done after unlocking a cell stays a notes cell and does not auto-lock", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+  test("unlocking a sole survivor stays unlocked while two digits are possible", async () => {
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-unlock-done" }));
-    const cell = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X: all digits possible. Tap to edit.",
-    );
-    await act(async () => {
-      cell?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    const digits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    const digits = () => [...host.querySelectorAll<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit")];
     for (let i = 0; i < 8; i++) {
       await act(async () => {
         digits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
     await act(async () => {
-      host.querySelector<HTMLButtonElement>(".deduction-lock-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    const locked = [...host.querySelectorAll("button")].find((button) =>
-      button.getAttribute("aria-label") === "Cell A X, locked 9. Tap to edit.",
-    );
-    await act(async () => {
-      locked?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>(".deduction-done")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.equal(host.querySelector(".deduction-cell-big.pending"), null);
-    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
-    assert.equal(
-      host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label"),
-      "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-    });
-    assert.equal(host.querySelector(".deduction-cell-big.locked"), null);
-    assert.equal(
-      host.querySelector("[data-cell='A-X']")?.getAttribute("aria-label"),
-      "Cell A X: possible 9; crossed out 1, 2, 3, 4, 5, 6, 7, 8. Tap to edit.",
-    );
+    assert.equal(host.querySelector(".deduction-cell.pending"), null);
+    assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
+    assert.equal(digits()[0]?.classList.contains("out"), false);
+    assert.equal(digits()[8]?.classList.contains("out"), false);
+    assert.equal(host.querySelector(".deduction-done"), null);
   });
 
   test("Hebrew notes copy names the bot, a person, and both digit states", async () => {
-    win.localStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
     await render(createElement(I18nProvider, { key: "he-bot", initial: "he" }, createElement(NotesIntro, { name: "Computer", bot: true })));
     assert.equal(
       host.querySelector(".notes-instruction")?.textContent,
@@ -600,39 +384,27 @@ describe("accessibility markup", () => {
       [...host.querySelectorAll(".deduction .grid-row-label")].map((node) => node.textContent),
       ["X", "Y", "Z"],
     );
-    const heCell = [...host.querySelectorAll("button")].find((button) =>
-      (button.getAttribute("aria-label") ?? "").includes("כל הספרות אפשריות"),
-    );
-    assert.equal(heCell?.getAttribute("aria-label"), "תא A X: כל הספרות אפשריות. לחצו לעריכה.");
-    await act(async () => {
-      heCell?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.equal(host.querySelector(".deduction-editor")?.getAttribute("dir"), "rtl");
-    assert.equal(host.querySelector(".deduction-editor-grid")?.getAttribute("dir"), "ltr");
-    assert.match(host.querySelector(".deduction-editor-label")?.textContent ?? "", /תא A-X · נותרו 9/);
-    const heDigit = host.querySelector(".deduction-editor-grid .deduction-digit");
+    assert.equal(host.querySelector(".deduction-editor"), null);
+    assert.equal(host.querySelector(".deduction-lock-digit"), null);
+    const heDigit = host.querySelector("[data-cell='A-X'] .deduction-mini-digit");
     assert.equal(heDigit?.getAttribute("aria-label"), "מחקו את 1 בתא A X");
-    assert.match(host.querySelector(".deduction-lock-digit")?.textContent ?? "", /נעל ספרה זו/);
-    assert.equal(host.querySelector("#deduction-lock-hint")?.textContent, "מחקו את כל הספרות חוץ מאחת כדי לנעול.");
     await act(async () => {
       heDigit?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    assert.equal(host.querySelector("[role='status']")?.textContent, "1 נמחק בתא A X, נותרו 8");
-    assert.equal(
-      [...host.querySelectorAll("button")].find((button) => (button.getAttribute("aria-label") ?? "").startsWith("תא A X:"))?.getAttribute("aria-label"),
-      "תא A X: אפשריות 2, 3, 4, 5, 6, 7, 8, 9. נמחקו 1. לחצו לעריכה.",
-    );
-    const heDigits = () => [...host.querySelectorAll<HTMLButtonElement>(".deduction-editor-grid .deduction-digit")];
+    assert.equal(host.querySelector("[role='status']")?.textContent, "1 נמחק בתא A X");
+    const heDigits = () => [...host.querySelectorAll<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit")];
     for (let i = 1; i < 8; i++) {
       await act(async () => {
         heDigits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
-    const hint = host.querySelector("#deduction-lock-hint");
-    assert.equal(hint?.textContent, "9 היא הספרה היחידה שנותרה בתא A X.");
-    assert.equal(hint?.querySelector("bdi")?.getAttribute("dir"), "ltr");
-    assert.equal(hint?.querySelector("bdi")?.textContent, "9");
-    assert.equal(host.querySelector(".deduction-lock-digit")?.getAttribute("aria-disabled"), "false");
+    assert.equal(heDigits()[8]?.getAttribute("aria-label"), "9 נעול בתא A X");
+    assert.equal(heDigits()[8]?.getAttribute("aria-disabled"), "true");
+    assert.equal(host.querySelector("[role='status']")?.textContent, "9 ננעל בתא A X");
+    await act(async () => {
+      heDigits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(host.querySelector("[role='status']")?.textContent, "הנעילה הוסרה מתא A X");
   });
 
   test("confirm dialog restores focus and closes on Escape", async () => {
@@ -912,8 +684,8 @@ describe("accessibility markup", () => {
     assert.equal(host.querySelector("[role='dialog']")?.getAttribute("aria-labelledby"), "celebration-title");
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
     assert.match(css, /\.confetti-canvas \{\s*display: none !important;/);
-    assert.match(css, /clip-path: polygon/);
-    assert.match(css, /\.coin\.silver[\s\S]*linear-gradient/);
+    assert.match(css, /\.medal-svg/);
+    assert.doesNotMatch(css, /\.coin\.silver[\s\S]*linear-gradient/);
   });
 
   test("Hebrew celebration translates the bot name", async () => {
@@ -932,7 +704,7 @@ describe("accessibility markup", () => {
       onRestart: () => {},
       onLeave: () => {},
     })));
-    assert.equal(host.querySelector("#celebration-title")?.textContent, "פתרת את הקוד של המחשב");
+    assert.equal(host.querySelector("#celebration-title")?.textContent, "הקוד של המחשב נפתר");
     assert.doesNotMatch(host.querySelector("#celebration-title")?.textContent ?? "", /Computer/);
   });
 
@@ -961,7 +733,7 @@ describe("accessibility markup", () => {
       canContinue: false,
       soloWin: true,
     })));
-    assert.equal(host.querySelector("#celebration-title")?.textContent, "פתרת את הקוד של המחשב");
+    assert.equal(host.querySelector("#celebration-title")?.textContent, "הקוד של המחשב נפתר");
     assert.ok(!buttons().includes("המשך"), String(buttons()));
     assert.match(host.textContent ?? "", /המחשב/);
   });

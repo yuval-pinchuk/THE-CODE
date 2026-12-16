@@ -182,23 +182,31 @@ export default function GuessPanel({
       <DigitTray used={used} blocked={blocked} onPick={pickDigit} disabled={disabled} />
 
       <div className="btn-row" style={{ marginTop: "0.9rem" }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={disabled || !canGuess}
-          data-guide="guess-submit"
-          onClick={submit}
-        >
-          {myTurn
-            ? line
-              ? t("guessLine", { label: line.label })
-              : t("guess")
-            : queued
-              ? t("replaceQueued")
+        {queued && !myTurn ? (
+          <p className="guess-pending" role="status">
+            <svg className="guess-pending-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" strokeWidth="2" />
+              <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            {t("guessPending")}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={disabled || !canGuess}
+            data-guide="guess-submit"
+            onClick={submit}
+          >
+            {myTurn
+              ? line
+                ? t("guessLine", { label: line.label })
+                : t("guess")
               : line
                 ? t("queueLine", { label: line.label })
                 : t("queueGuess")}
-        </button>
+          </button>
+        )}
         {myTurn ? (
           <button
             type="button"

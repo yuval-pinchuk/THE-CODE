@@ -1,6 +1,10 @@
 import { useState } from "react";
 import type { AssignmentEdge, LockedBoard, PublicPlayer } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { isComputerName, shownPlayerName } from "./PlayerName";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   players: PublicPlayer[];
@@ -25,7 +29,9 @@ export default function AssignmentCircle({
   playerLockedBoards,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const [peekId, setPeekId] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(true, onClose, peekId);
   const size = 300;
   const cx = size / 2;
   const cy = size / 2;
@@ -51,10 +57,11 @@ export default function AssignmentCircle({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Who solves for whom"
+      aria-labelledby={peekPlayer ? "assignment-peek-title" : "assignment-title"}
       onClick={onClose}
     >
       <div className="modal assignment-modal" onClick={(e) => e.stopPropagation()}>
@@ -63,21 +70,30 @@ export default function AssignmentCircle({
             <button
               type="button"
               className="assignment-peek-close"
-              aria-label="Back to who solves whom"
+              aria-label={t("backWhoSolves")}
               onClick={() => setPeekId(null)}
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
-              {peekPlayer.name}’s board
+            <h2 id="assignment-peek-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+              {isComputerName(peekPlayer.name, peekPlayer.isBot) ? (
+                t("namedBoardBot")
+              ) : (
+                <RichText id="namedBoard" values={{ name: peekPlayer.name }} />
+              )}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>
-              Only digits they’ve locked as large.
+              {t("lockedOnly")}
             </p>
             <div
               className="assignment-peek-grid"
+              dir="ltr"
               role="img"
-              aria-label={`${peekPlayer.name} locked digits`}
+              aria-label={
+                isComputerName(peekPlayer.name, peekPlayer.isBot)
+                  ? t("namedLockedBot")
+                  : t("namedLocked", { name: peekPlayer.name })
+              }
             >
               <div className="assignment-peek-corner" />
               {COL_LABELS.map((label) => (
@@ -102,19 +118,18 @@ export default function AssignmentCircle({
           </div>
         ) : (
           <>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
-              Who solves whom
+            <h2 id="assignment-title" style={{ fontFamily: "var(--font-display)", marginTop: 0 }}>
+              {t("whoSolvesTitle")}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700, marginTop: 0 }}>
-              Arrows point to the code each player is cracking. Tap a player to peek
-              their locked digits.
+              {t("assignmentLead")}
             </p>
             <svg
               className="assignment-svg"
               viewBox={`0 0 ${size} ${size}`}
               width="100%"
               role="img"
-              aria-label="Assignment circle"
+              aria-label={t("assignmentCircle")}
             >
               <defs>
                 <marker
@@ -166,7 +181,11 @@ export default function AssignmentCircle({
                     role={isYou ? undefined : "button"}
                     tabIndex={isYou ? undefined : 0}
                     aria-label={
-                      isYou ? undefined : `View ${player.name}’s locked digits`
+                      isYou
+                        ? undefined
+                        : isComputerName(player.name, player.isBot)
+                          ? t("viewLockedBot")
+                          : t("viewLocked", { name: player.name })
                     }
                     onClick={
                       isYou
@@ -199,18 +218,18 @@ export default function AssignmentCircle({
                       dominantBaseline="middle"
                       className="assignment-label"
                     >
-                      {player.name.slice(0, 8)}
+                      {`\u2068${shownPlayerName(t, player.name, player.isBot).slice(0, 8)}\u2069`}
                     </text>
                   </g>
                 );
               })}
             </svg>
             <div className="assignment-legend">
-              <span><i className="swatch you" /> You</span>
-              <span><i className="swatch target" /> Your target</span>
+              <span><i className="swatch you" /> {t("youLegend")}</span>
+              <span><i className="swatch target" /> {t("yourTargetLegend")}</span>
             </div>
             <button type="button" className="btn btn-primary" onClick={onClose}>
-              Close
+              {t("close")}
             </button>
           </>
         )}

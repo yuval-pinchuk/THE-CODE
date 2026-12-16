@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { GuessHistoryEntry } from "@shared/types";
 import type { CoinMarks } from "../notesStorage";
+import { useDialogA11y } from "../useDialogA11y";
 import Coins from "./Coins";
+import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
   entry: GuessHistoryEntry;
@@ -21,6 +23,7 @@ export default function HistoryCoinMarksModal({
   onChange,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const [focus, setFocus] = useState<SlotFocus>(
     marks.gold.length > 0
       ? { kind: "gold", index: 0 }
@@ -30,6 +33,7 @@ export default function HistoryCoinMarksModal({
   );
 
   const guessDigits = [...new Set(entry.values)];
+  const dialogRef = useDialogA11y(true, onClose, entry.id);
 
   function setMark(kind: "gold" | "silver", index: number, digit: number | null) {
     const next: CoinMarks = {
@@ -50,7 +54,10 @@ export default function HistoryCoinMarksModal({
         type="button"
         className={`coin-mark-slot ${kind} ${selected ? "selected" : ""} ${digit !== null ? "filled" : ""}`}
         onClick={() => setFocus({ kind, index })}
-        aria-label={`${kind} coin ${index + 1}${digit !== null ? `, marked ${digit}` : ", empty"}`}
+        aria-label={t(kind === "gold" ? "goldCoin" : "silverCoin", {
+          n: index + 1,
+          mark: digit !== null ? t("markedDigit", { digit }) : t("emptySlot"),
+        })}
       >
         <span className={`coin ${kind} ${digit !== null ? "marked" : ""}`}>
           {digit ?? "?"}
@@ -61,25 +68,24 @@ export default function HistoryCoinMarksModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Mark coins"
+      aria-labelledby="coin-marks-title"
       onClick={onClose}
     >
       <div
         className="modal guess-result-modal coin-marks-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="guess-result-kicker">Your guess</p>
-        <h2 className="guess-result-title">
-          Line {entry.label}: {entry.values.join(" ")}
+        <p className="guess-result-kicker">{t("yourGuess")}</p>
+        <h2 id="coin-marks-title" className="guess-result-title" dir="ltr">
+          {t("lineLabel", { label: entry.label })}: {entry.values.join(" ")}
         </h2>
-        <p className="coin-marks-lead">
-          Tap a coin, then pick which digit it was.
-        </p>
+        <p className="coin-marks-lead">{t("tapCoin")}</p>
 
-        <div className="coin-marks-slots" aria-label="Coin slots">
+        <div className="coin-marks-slots" aria-label={t("coinSlots")}>
           {marks.gold.map((d, i) => renderSlot("gold", i, d))}
           {marks.silver.map((d, i) => renderSlot("silver", i, d))}
         </div>
@@ -94,7 +100,7 @@ export default function HistoryCoinMarksModal({
         </div>
 
         {focus ? (
-          <div className="line-picker coin-marks-digits">
+          <div className="line-picker coin-marks-digits" dir="ltr">
             {guessDigits.map((d) => (
               <button
                 key={d}
@@ -116,13 +122,13 @@ export default function HistoryCoinMarksModal({
               className="chip"
               onClick={() => setMark(focus.kind, focus.index, null)}
             >
-              Clear
+              {t("clear")}
             </button>
           </div>
         ) : null}
 
         <button type="button" className="btn btn-primary" onClick={onClose}>
-          Done
+          {t("done")}
         </button>
       </div>
     </div>

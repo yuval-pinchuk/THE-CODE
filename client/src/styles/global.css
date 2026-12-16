@@ -8,12 +8,13 @@
   --silver: #c5d0d8;
   --cream: #fff8ef;
   --ink: #12323c;
-  --muted: #5a7a84;
+  /* At least 4.7:1 on the lightest pixel behind the tagline and inactive tabs. */
+  --muted: #3a5862;
   --panel: rgba(255, 248, 239, 0.92);
   --shadow: 0 12px 32px rgba(11, 61, 74, 0.18);
   --radius: 18px;
-  --font-display: "Fredoka", system-ui, sans-serif;
-  --font-body: "Nunito", system-ui, sans-serif;
+  --font-display: "Fredoka", "Heebo", system-ui, sans-serif;
+  --font-body: "Nunito", "Heebo", system-ui, sans-serif;
 }
 
 *,
@@ -83,7 +84,8 @@ button {
 }
 
 .brand span {
-  color: var(--coral);
+  /* Darker than --coral so "Lock" clears 4.5:1 on the page gradient. */
+  color: #b3322e;
 }
 
 .tagline {
@@ -110,7 +112,7 @@ button {
 
 .turn-clock.urgent {
   color: #fff;
-  background: var(--coral-deep);
+  background: #c8391c;
   animation: pulse-soft 0.8s ease infinite;
 }
 
@@ -182,6 +184,11 @@ button {
   border-color: var(--teal-bright);
 }
 
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .field-code {
   letter-spacing: 0.35em;
   text-align: center;
@@ -196,31 +203,38 @@ button {
   justify-content: center;
   gap: 0.4rem;
   width: 100%;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 999px;
   padding: 0.95rem 1.2rem;
   font-weight: 800;
   transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(1px) scale(0.98);
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 1;
   cursor: not-allowed;
+  background: #9bb4bb;
+  color: var(--navy);
+  box-shadow: none;
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--teal-bright), var(--teal));
-  color: white;
-  box-shadow: 0 8px 0 #146357;
+  background-color: #146357;
+  background-image: linear-gradient(135deg, #1a7f6e, #146357);
+  color: #fff;
+  box-shadow: 0 8px 0 #0e4a40;
 }
 
 .btn-coral {
-  background: linear-gradient(135deg, #ff8a6d, var(--coral));
-  color: white;
-  box-shadow: 0 8px 0 var(--coral-deep);
+  background-color: #9a2a14;
+  background-image: linear-gradient(135deg, #c8391c, #9a2a14);
+  color: #fff;
+  box-shadow: 0 8px 0 #7a220f;
 }
 
 .btn-ghost {
@@ -263,7 +277,7 @@ button {
   margin: 0;
   text-align: center;
   font-weight: 800;
-  color: var(--teal);
+  color: #146357;
   font-size: 0.9rem;
 }
 
@@ -277,7 +291,7 @@ button {
 
 .error {
   background: rgba(226, 74, 45, 0.12);
-  color: var(--coral-deep);
+  color: #b3322e;
   border-radius: 12px;
   padding: 0.7rem 0.85rem;
   font-weight: 700;
@@ -339,6 +353,9 @@ button {
   border-radius: 999px;
   padding: 0.35rem 0.9rem;
   box-shadow: none;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 .turn-alerts-btn.on {
@@ -387,20 +404,21 @@ button {
 }
 
 .kick-btn:disabled {
-  opacity: 0.5;
+  opacity: 1;
+  color: var(--muted);
 }
 
 .badge {
   font-size: 0.75rem;
-  background: var(--coral);
-  color: white;
+  background: #c8391c;
+  color: #fff;
   border-radius: 999px;
   padding: 0.2rem 0.55rem;
 }
 
 .grid-wrap {
   display: grid;
-  grid-template-columns: 36px repeat(3, 1fr);
+  grid-template-columns: 36px repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
   align-items: center;
 }
@@ -454,11 +472,11 @@ button {
 }
 
 .digit-chip {
-  width: 2.6rem;
-  height: 2.6rem;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: var(--navy);
-  color: white;
+  color: #fff;
   font-family: var(--font-display);
   font-size: 1.15rem;
   font-weight: 700;
@@ -467,6 +485,7 @@ button {
 
 .digit-chip:disabled {
   background: #9bb4bb;
+  color: var(--navy);
   box-shadow: none;
 }
 
@@ -482,6 +501,7 @@ button {
 .toggle button {
   border-radius: 999px;
   padding: 0.65rem;
+  min-height: 44px;
   font-weight: 800;
   background: transparent;
   color: var(--muted);
@@ -493,46 +513,115 @@ button {
   box-shadow: 0 4px 12px rgba(11, 61, 74, 0.12);
 }
 
+.notes-panel {
+  /* 16px card inset from the spec, tightened so a classic scrollbar still
+     leaves three 80px cells on a 360px screen. */
+  padding-inline: 0.5rem;
+}
+
+.notes-instruction {
+  margin-top: 0;
+  margin-bottom: 0.45rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.notes-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.4;
+}
+
+.notes-legend-possible,
+.notes-legend-crossed {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.notes-legend-possible {
+  color: #0b3d4a;
+  font-weight: 800;
+}
+
+.notes-legend-crossed {
+  color: #b3322e;
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
+}
+
 .deduction {
   display: grid;
-  grid-template-columns: 28px repeat(3, 1fr);
-  gap: 0.35rem;
+  grid-template-columns: minmax(28px, max-content) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
 }
 
-.deduction-cell {
-  background: white;
-  border: 2px solid rgba(11, 61, 74, 0.1);
-  border-radius: 12px;
-  padding: 0.35rem;
-  min-height: 5.6rem;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.15rem;
-}
-
-.deduction-cell-big {
+.deduction .grid-col-label,
+.deduction .grid-row-label {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+  min-width: 28px;
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  grid-template-columns: unset;
-  grid-template-rows: unset;
-  gap: 0;
-  padding: 0;
-  cursor: pointer;
+}
+
+.deduction-cell {
+  background: #fff;
+  border: 2px solid rgba(11, 61, 74, 0.25);
+  border-radius: 12px;
+  padding: 0.2rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 5rem;
+  aspect-ratio: 1;
+  height: auto;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   font: inherit;
   color: inherit;
-  width: 100%;
-  min-height: 5.6rem;
+  position: relative;
+  overflow: visible;
+}
+
+.deduction-cell.is-selected {
+  box-shadow: inset 0 0 0 3px var(--teal);
+}
+
+.deduction-cell-big {
+  align-items: center;
+  cursor: pointer;
+  padding: 0;
 }
 
 .deduction-cell-big.locked {
   background: #e8faf6;
-  border-color: var(--teal);
+  border: 3px solid var(--teal);
 }
 
 .deduction-cell-big.pending {
-  background: #fff8ef;
-  border-color: rgba(245, 197, 24, 0.65);
+  background: #fff;
+  border: 2px dashed #f5c518;
+}
+
+.deduction-lock {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  font-size: 0.875rem;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .deduction-big-digit {
@@ -542,7 +631,7 @@ button {
   font-family: var(--font-display);
   font-size: 2.2rem;
   font-weight: 700;
-  color: var(--navy);
+  color: #0b3d4a;
   line-height: 1;
   width: 100%;
   height: 100%;
@@ -551,37 +640,40 @@ button {
 }
 
 .deduction-digit {
-  border: none;
-  background: transparent;
-  border-radius: 6px;
-  font-size: 0.78rem;
+  border: 2px solid #0b3d4a;
+  background: #fff;
+  border-radius: 12px;
+  font-size: 1.2rem;
   font-weight: 800;
-  color: var(--navy);
-  padding: 0.15rem 0;
+  color: #0b3d4a;
+  padding: 0;
   position: relative;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  transition: transform 100ms ease, background-color 100ms ease;
+}
+
+.deduction-digit:active,
+.deduction-editor .btn:active:not([aria-disabled="true"]) {
+  transform: scale(0.96);
+  background-color: rgba(31, 138, 122, 0.18);
+  background-image: none;
 }
 
 .deduction-digit.holding {
-  background: rgba(45, 184, 162, 0.28);
-  transform: scale(1.12);
+  background: rgba(31, 138, 122, 0.18);
+  transform: scale(0.96);
 }
 
 .deduction-digit.out {
-  color: #b7c5ca;
-}
-
-.deduction-digit.out::after {
-  content: "";
-  position: absolute;
-  left: 15%;
-  right: 15%;
-  top: 50%;
-  height: 2px;
-  background: var(--coral);
-  transform: rotate(-20deg);
+  color: #b3322e;
+  font-weight: 500;
+  background: #fff;
+  border: 2px dashed #b3322e;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
 }
 
 .history-filter {
@@ -603,7 +695,7 @@ button {
   display: inline-grid;
   place-items: center;
   vertical-align: middle;
-  margin-right: 0;
+  margin-inline-end: 0;
   animation: coin-pop 0.45s ease both;
   font-family: var(--font-display);
   font-size: 0.72rem;
@@ -620,12 +712,42 @@ button {
 
 .coin.gold {
   background: radial-gradient(circle at 35% 30%, #ffe56a, var(--gold) 55%, #c49200);
-  box-shadow: 0 0 0 2px rgba(196, 146, 0, 0.25);
+  box-shadow: 0 0 0 2px rgba(196, 146, 0, 0.35);
 }
 
+/* Filled disk plus a star: gold is not identified by color alone. */
+.coin.gold:not(.marked)::before {
+  content: "";
+  display: block;
+  width: 46%;
+  height: 46%;
+  background: var(--navy);
+  clip-path: polygon(
+    50% 0%,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+}
+
+/* Hollow ring plus a diagonal bar: silver is not identified by color alone. */
 .coin.silver {
-  background: radial-gradient(circle at 35% 30%, #fff, var(--silver) 55%, #8a9aa5);
-  box-shadow: 0 0 0 2px rgba(138, 154, 165, 0.25);
+  background-color: transparent;
+  background-image: linear-gradient(
+    135deg,
+    transparent 38%,
+    #3e4e58 38%,
+    #3e4e58 62%,
+    transparent 62%
+  );
+  border: 2px solid #3e4e58;
+  box-shadow: none;
 }
 
 .legend {
@@ -667,7 +789,7 @@ button {
   color: inherit;
   font: inherit;
   font-weight: 700;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -732,8 +854,13 @@ button {
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   padding: 0.45rem 0.8rem;
+  min-width: 44px;
+  min-height: 44px;
   background: rgba(31, 138, 122, 0.12);
   color: var(--navy);
   font-weight: 800;
@@ -755,12 +882,12 @@ button {
 .chip-stacked small {
   font-size: 0.68rem;
   font-weight: 700;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .guess-slots {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
@@ -1036,7 +1163,7 @@ button {
 }
 
 .target-chip strong {
-  color: var(--coral-deep);
+  color: #b3322e;
 }
 
 .celebration-backdrop {
@@ -1139,9 +1266,9 @@ button {
 .solve-modal-close {
   position: absolute;
   top: 0.65rem;
-  right: 0.65rem;
-  width: 2.1rem;
-  height: 2.1rem;
+  inset-inline-end: 0.65rem;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: rgba(11, 61, 74, 0.08);
   color: var(--navy);
@@ -1158,9 +1285,9 @@ button {
 .assignment-peek-close {
   position: absolute;
   top: -0.15rem;
-  right: -0.1rem;
-  width: 2.1rem;
-  height: 2.1rem;
+  inset-inline-end: -0.1rem;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: rgba(11, 61, 74, 0.08);
   color: var(--navy);
@@ -1227,7 +1354,7 @@ button {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
-  margin-right: 0.3rem;
+  margin-inline-end: 0.3rem;
   vertical-align: middle;
   border: 2px solid var(--teal);
 }
@@ -1362,9 +1489,24 @@ button {
   opacity: 1;
 }
 
+/* Tall phones crop a 9:16 frame at the sides with cover, which clips BOTIMON. */
+@media (max-width: 390px) {
+  .intro-video {
+    object-fit: contain;
+    object-position: center center;
+  }
+}
+
 .intro-placeholder {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
   text-align: center;
   padding: 1.5rem;
 }
@@ -1376,6 +1518,12 @@ button {
   font-weight: 800;
   font-size: 0.8rem;
   color: rgba(255, 248, 239, 0.72);
+}
+
+@media (max-width: 390px) {
+  .intro-kicker {
+    letter-spacing: 0.06em;
+  }
 }
 
 .intro-brand {
@@ -1552,4 +1700,494 @@ button {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.confirm-backdrop {
+  z-index: 80;
+  align-items: center;
+}
+
+.confirm-modal {
+  text-align: center;
+  align-self: center;
+  border-radius: 22px;
+}
+
+.confirm-modal h2 {
+  font-family: var(--font-display);
+  margin: 0 0 0.75rem;
+  color: var(--navy);
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+
+.confirm-detail {
+  margin: 0 0 1rem;
+  color: var(--navy);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.btn-outline-danger {
+  background: transparent;
+  color: #b3322e;
+  border: 2px solid #b3322e;
+  box-shadow: none;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.confirm-actions .btn {
+  flex: 1;
+  width: auto;
+  min-height: 48px;
+}
+
+.leave-banner {
+  position: fixed;
+  top: calc(0.55rem + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 45;
+  width: min(420px, calc(100% - 1.5rem));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.leave-banner-card {
+  background: var(--navy);
+  color: var(--cream);
+  font-weight: 800;
+  text-align: center;
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+  box-shadow: var(--shadow);
+  /* Visible even when a WebView never starts the slide animation. */
+  opacity: 1;
+}
+
+.leave-banner.in .leave-banner-card {
+  animation: leave-banner-in 0.35s ease;
+}
+
+.leave-banner.out .leave-banner-card {
+  animation: leave-banner-out 0.35s ease forwards;
+}
+
+@keyframes leave-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-140%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes leave-banner-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-140%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .confetti-canvas {
+    display: none !important;
+  }
+
+  .deduction-digit:active,
+  .deduction-digit.holding,
+  .deduction-editor .btn:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+.roster {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-top: 0.35rem;
+}
+
+.roster-chip {
+  width: auto;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  background: rgba(255, 248, 239, 0.92);
+  color: var(--navy);
+  font-weight: 800;
+  box-shadow: 0 4px 0 rgba(11, 61, 74, 0.08);
+}
+
+.roster-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  z-index: 30;
+  width: min(320px, calc(100vw - 2rem));
+  background: var(--cream);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 0.35rem 0.85rem;
+  text-align: start;
+}
+
+.roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.roster-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  font-weight: 800;
+}
+
+.roster-row + .roster-row {
+  border-top: 1px solid rgba(11, 61, 74, 0.08);
+}
+
+.roster-state {
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.safe-area-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+  background: #0b3d4a;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.deduction-mini {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  pointer-events: none;
+}
+
+.deduction-mini-digit {
+  position: relative;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+  color: #0b3d4a;
+  line-height: 1.1;
+  text-decoration: none;
+  opacity: 1;
+}
+
+.deduction-mini-digit.out {
+  color: #b3322e;
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #b3322e;
+  opacity: 1;
+}
+
+.deduction-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.65rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+  border-radius: 14px;
+  background: rgba(245, 197, 24, 0.35);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.deduction-hint p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.deduction-hint-dismiss {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.deduction-editor {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  scroll-margin-top: 12px;
+  scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.deduction-editor-label {
+  margin: 0 0 0.4rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.deduction-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  direction: ltr;
+}
+
+.deduction-editor-grid .deduction-digit {
+  width: 100%;
+  min-width: 44px;
+  min-height: 3rem;
+  height: auto;
+}
+
+.deduction-editor-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.deduction-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 0.75rem;
+}
+
+.btn-secondary,
+.deduction-actions .btn,
+.deduction-editor-actions .btn {
+  min-height: 48px;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--navy);
+  border: 2px solid var(--navy);
+  box-shadow: none;
+  width: 100%;
+}
+
+.deduction-reset[aria-disabled="true"] {
+  color: #3a5862;
+  border-color: #3a5862;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.deduction-lock-digit {
+  justify-content: center;
+  gap: 0.4rem;
+  font-weight: 800;
+  color: #0b3d4a;
+  background-color: #fff;
+  background-image: linear-gradient(rgba(31, 138, 122, 0.12), rgba(31, 138, 122, 0.12));
+  border: 2px solid #1f8a7a;
+}
+
+.deduction-lock-digit[aria-disabled="true"] {
+  color: #3a5862;
+  font-weight: 700;
+  background: transparent;
+  border: 2px dashed rgba(11, 61, 74, 0.4);
+  cursor: default;
+}
+
+.deduction-lock-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #3a5862;
+  line-height: 1.35;
+}
+
+.deduction-lock-digit[aria-disabled="false"] + .deduction-lock-hint,
+.deduction-editor-actions .deduction-lock-hint.is-ready {
+  color: #0b3d4a;
+}
+
+@media (min-width: 400px) {
+  .deduction-actions {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .deduction-actions .btn {
+    width: auto;
+    flex: 1;
+  }
+}
+
+.kick-btn,
+.turn-alerts-btn,
+.queued-guess-btn,
+.history-row-btn,
+.coin-mark-slot,
+.roster-chip,
+.target-chip,
+.turn-time-row .btn,
+.connection-retry,
+.guess-slot,
+.cell {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.turn-time-slider,
+input[type="range"] {
+  min-height: 44px;
+  height: 44px;
+}
+
+.field-hint {
+  margin: -0.15rem 0 0.45rem;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.field-error {
+  margin: -0.35rem 0 0.85rem;
+  color: #b3322e;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.launch-skip {
+  position: absolute;
+  z-index: 3;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  inset-inline-end: calc(0.75rem + env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  background: rgba(255, 248, 239, 0.94);
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+html[dir="rtl"] .launch-skip {
+  inset-inline-end: calc(0.75rem + env(safe-area-inset-left, 0px));
+}
+
+.home-entry-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.85rem 0 0;
+}
+
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.35rem;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* Dead-invite actions. 48px matches a 48dp touch target in this UI. */
+.invite-missing-actions .btn {
+  width: 100%;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.restart-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.restart-note {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.restart-btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+.lang-picker {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.lang-picker button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: rgba(11, 61, 74, 0.06);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.lang-picker button[aria-pressed="true"] {
+  border-color: var(--teal);
+}
+
+.digit-tray,
+.guess-slots,
+.guess-result-digits,
+.deduction {
+  direction: ltr;
 }

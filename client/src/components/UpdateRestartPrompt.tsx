@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
   onRestart: () => Promise<void>;
@@ -10,6 +11,7 @@ type Props = {
  * Not now leaves the player in the current screen.
  */
 export default function UpdateRestartPrompt({ onRestart, onDismiss }: Props) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
 
   return (
@@ -20,11 +22,11 @@ export default function UpdateRestartPrompt({ onRestart, onDismiss }: Props) {
       aria-labelledby="update-restart-title"
     >
       <div className="modal guess-result-modal">
-        <h2 id="update-restart-title">New version available</h2>
-        <p className="lobby-lead">The update has downloaded. Restart to install it?</p>
+        <h2 id="update-restart-title">{t("updateAvailable")}</h2>
+        <p className="lobby-lead">{t("updateDownloaded")}</p>
         <div className="btn-row">
           <button type="button" className="btn btn-ghost btn-half" onClick={onDismiss}>
-            Not now
+            {t("updateNotNow")}
           </button>
           <button
             type="button"
@@ -35,7 +37,7 @@ export default function UpdateRestartPrompt({ onRestart, onDismiss }: Props) {
               void onRestart().finally(() => setBusy(false));
             }}
           >
-            Restart
+            {t("updateRestart")}
           </button>
         </div>
       </div>

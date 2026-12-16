@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 
 type Props = {
   step: number;
@@ -64,10 +66,27 @@ export default function Coach({
   onSkip,
   onBack,
   onNext,
-  nextLabel = "Next",
+  nextLabel,
 }: Props) {
+  const { t } = useI18n();
   const holeRef = useRef<HTMLDivElement | null>(null);
   const lastBox = useRef<Box | null>(null);
+  const onSkipRef = useRef(onSkip);
+  onSkipRef.current = onSkip;
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      // A real modal handles Escape itself. Skipping the tour as well would
+      // close the window and abandon the tour on one keypress.
+      if (document.querySelector(".modal-backdrop")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onSkipRef.current();
+    }
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
 
   useEffect(() => {
     const hole = holeRef.current;
@@ -177,9 +196,11 @@ export default function Coach({
         aria-labelledby="coach-title"
       >
         <div className="coach-top">
-          <p className="guide-kicker">How to play · {step + 1}/{total}</p>
+          <p className="guide-kicker">
+            <RichText id="guideKicker" values={{ step: step + 1, total }} />
+          </p>
           <button type="button" className="coach-skip" onClick={onSkip}>
-            Skip
+            {t("skip")}
           </button>
         </div>
         <h2 id="coach-title">{title}</h2>
@@ -189,15 +210,15 @@ export default function Coach({
         <div className="btn-row coach-nav">
           {onBack ? (
             <button type="button" className="btn coach-back btn-half" onClick={onBack}>
-              Back
+              {t("back")}
             </button>
           ) : null}
           {onNext ? (
             <button type="button" className="btn btn-primary btn-half" onClick={onNext}>
-              {nextLabel}
+              {nextLabel ?? t("next")}
             </button>
           ) : (
-            <span className="coach-hint">Tap the highlighted control</span>
+            <span className="coach-hint">{t("coachHint")}</span>
           )}
         </div>
       </div>

@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { CelebrationState } from "@shared/types";
+import { isComputerName, shownPlayerName } from "./PlayerName";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
+import { useDialogA11y } from "../useDialogA11y";
 
 type Props = {
   celebration: CelebrationState;
@@ -7,6 +11,8 @@ type Props = {
   busy: boolean;
   /** False when every player still in the round has solved (restart voters ignored). */
   canContinue: boolean;
+  /** True when the viewer beat the computer: Continue is hidden, so say so plainly. */
+  soloWin?: boolean;
   onContinue: () => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -63,39 +69,71 @@ function burstConfetti(canvas: HTMLCanvasElement) {
   return () => cancelAnimationFrame(raf);
 }
 
+export function ConfettiBurst({ burstKey }: { burstKey: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    return burstConfetti(canvas);
+  }, [burstKey]);
+
+  return <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />;
+}
+
 export default function SolveCelebration({
   celebration,
   viewerId,
   busy,
   canContinue,
+  soloWin = false,
   onContinue,
   onRestart,
   onLeave,
 }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { t } = useI18n();
   const isSolver = celebration.solverId === viewerId;
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    return burstConfetti(canvas);
-  }, [celebration.id]);
+  // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
+  const onEscape = soloWin ? () => {} : onContinue;
+  const dialogRef = useDialogA11y(true, onEscape, celebration.id);
 
   return (
-    <div className="modal-backdrop celebration-backdrop" role="dialog" aria-modal="true">
-      <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />
+    <div
+      ref={dialogRef}
+      className="modal-backdrop celebration-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="celebration-title"
+    >
+      <ConfettiBurst burstKey={celebration.id} />
       <div className="modal celebration-modal">
-        <p className="guess-result-kicker">Code cracked!</p>
-        <h2 className="celebration-title">
-          {isSolver ? "You" : celebration.solverName} solved{" "}
-          {celebration.targetId === viewerId ? "your" : `${celebration.targetName}’s`} code
+        <p className="guess-result-kicker">{t("cracked")}</p>
+        <h2 id="celebration-title" className="celebration-title">
+          {isSolver && celebration.targetId === viewerId ? (
+            t("youSolvedYour")
+          ) : isSolver ? (
+            isComputerName(celebration.targetName) ? (
+              t("youSolvedBot")
+            ) : (
+              <RichText id="youSolvedNamed" values={{ name: celebration.targetName }} />
+            )
+          ) : celebration.targetId === viewerId ? (
+            <RichText id="namedSolvedYour" values={{ name: shownPlayerName(t, celebration.solverName) }} />
+          ) : isComputerName(celebration.targetName) ? (
+            <RichText id="namedSolvedBot" values={{ name: shownPlayerName(t, celebration.solverName) }} />
+          ) : (
+            <RichText
+              id="namedSolvedNamed"
+              values={{
+                name: shownPlayerName(t, celebration.solverName),
+                target: celebration.targetName,
+              }}
+            />
+          )}
         </h2>
         <p className="celebration-sub">
-          {!canContinue
-            ? "Everyone left in the round has solved — restart or leave."
-            : isSolver
-              ? "Continue as a spectator, wait to restart, or leave."
-              : "Continue playing, wait to restart, or leave."}
+          {soloWin ? t("soloWinNext") : !canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
         </p>
         <div className="celebration-actions">
           {canContinue ? (
@@ -105,16 +143,17 @@ export default function SolveCelebration({
               disabled={busy}
               onClick={onContinue}
             >
-              Continue
+              {t("continue")}
             </button>
           ) : null}
           <button
             type="button"
-            className="btn btn-coral"
+            className="btn btn-ghost"
+            style={{ width: "100%" }}
             disabled={busy}
             onClick={onRestart}
           >
-            Restart
+            {t("restart")}
           </button>
           <button
             type="button"
@@ -123,7 +162,7 @@ export default function SolveCelebration({
             onClick={onLeave}
             style={{ width: "100%" }}
           >
-            Leave room
+            {t("leaveRoom")}
           </button>
         </div>
       </div>

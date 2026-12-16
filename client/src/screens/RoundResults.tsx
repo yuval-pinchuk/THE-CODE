@@ -1,0 +1,456 @@
+import { useEffect, useRef, useState } from "react";
+import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
+import Coins from "../components/Coins";
+import LabeledGrid from "../components/LabeledGrid";
+import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
+import { ConfettiBurst } from "../components/SolveCelebration";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
+import {
+  rankAriaLabel,
+  roundAnnounce,
+  winnerName,
+  winnerTarget,
+} from "../roundResultsCopy";
+
+type Props = {
+  state: PublicRoomState;
+  playerId: string;
+  busy: boolean;
+  playAgainError: string | null;
+  onPlayAgain: () => void;
+  onViewBoard: () => void;
+  onLeave: () => void;
+  onBindBack?: (handler: (() => boolean) | null) => void;
+};
+
+function playerName(state: PublicRoomState, id: string): string {
+  const seated = state.players.find((player) => player.id === id)?.name;
+  if (seated) return seated;
+  const snap = state.results?.entries.find((entry) => entry.playerId === id)?.playerName;
+  if (snap) return snap;
+  for (const entry of state.history) {
+    if (entry.playerId === id) return entry.playerName;
+  }
+  return "";
+}
+
+function viewerVoted(state: PublicRoomState, playerId: string): boolean {
+  return Boolean(state.players.find((player) => player.id === playerId)?.wantsRestart);
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export default function RoundResults({
+  state,
+  playerId,
+  busy,
+  playAgainError,
+  onPlayAgain,
+  onViewBoard,
+  onLeave,
+  onBindBack,
+}: Props) {
+  const results = state.results;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
+  const closeHistoryRef = useRef<HTMLButtonElement>(null);
+  const [announce, setAnnounce] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const alreadyWaiting = viewerVoted(state, playerId);
+  const [waiting, setWaiting] = useState(alreadyWaiting);
+  const waitingRef = useRef(alreadyWaiting);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const [openCodeId, setOpenCodeId] = useState<string | null>(null);
+  const roundId = results?.roundId ?? null;
+  const { t, locale } = useI18n();
+
+  const announcedWinner = state.results ? winnerName(state) : "";
+  const announcedBot = Boolean(
+    state.players.find((player) => player.id === state.results?.winnerId)?.isBot,
+  );
+  useEffect(() => {
+    if (!state.results) return;
+    setAnnounce(roundAnnounce(shownPlayerName(t, announcedWinner, announcedBot), locale));
+  }, [roundId, locale, announcedWinner, announcedBot, state.results, t]);
+
+  useEffect(() => {
+    if (!results) return;
+    // A later vote updates `state` but must not collapse codes or close history.
+    headingRef.current?.focus();
+    const mine = results.entries.find(
+      (entry) => entry.playerId === playerId && entry.solveOrder != null,
+    );
+    setOpenCodeId(mine ? `${mine.playerId}:${mine.targetId ?? ""}` : null);
+    setHistoryOpen(false);
+    const voted = viewerVoted(state, playerId);
+    waitingRef.current = voted;
+    setWaiting(voted);
+  }, [roundId]);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReduced(media.matches);
+    apply();
+    media.addEventListener?.("change", apply);
+    return () => media.removeEventListener?.("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (!playAgainError || viewerVoted(state, playerId)) return;
+    waitingRef.current = false;
+    setWaiting(false);
+  }, [playAgainError, state, playerId]);
+
+  useEffect(() => {
+    if (!onBindBack) return;
+    onBindBack(() => {
+      if (!historyOpen) return false;
+      setHistoryOpen(false);
+      historyButtonRef.current?.focus();
+      return true;
+    });
+    return () => onBindBack(null);
+  }, [historyOpen, onBindBack]);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    closeHistoryRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setHistoryOpen(false);
+      historyButtonRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [historyOpen]);
+
+  if (!results) return null;
+
+  const name = shownPlayerName(
+    t,
+    winnerName(state),
+    Boolean(state.players.find((player) => player.id === results.winnerId)?.isBot),
+  );
+  const viewerWon = results.winnerId === playerId;
+  const target = winnerTarget(state);
+  const seatedIds = new Set(state.players.map((player) => player.id));
+  const ranking = results.entries.filter(
+    (entry) => seatedIds.has(entry.playerId) || entry.left,
+  );
+  const codeCards = results.entries.filter((entry) => {
+    if (entry.left && entry.solveOrder == null) return false;
+    return entry.solveOrder != null || !seatedIds.has(entry.playerId);
+  });
+  const history = [...state.history].reverse();
+
+  function playAgain() {
+    if (waitingRef.current || busy) return;
+    waitingRef.current = true;
+    setWaiting(true);
+    onPlayAgain();
+  }
+
+  function closeHistory() {
+    setHistoryOpen(false);
+    historyButtonRef.current?.focus();
+  }
+
+  return (
+    <div className="panel results-screen">
+      <p className="results-visually-hidden" role="status" aria-live="polite">
+        {announce}
+      </p>
+      <div className="results-scroll">
+        <div className="banner win results-banner">
+          {viewerWon && !reduced ? <ConfettiBurst burstKey={results.roundId} /> : null}
+          <span className="results-trophy" aria-hidden="true">
+            🏆
+          </span>
+          <h2 ref={headingRef} className="results-kicker" tabIndex={-1}>
+            {t("roundOver")}
+          </h2>
+          <p className="results-winner-title">
+            {viewerWon ? (
+              t("youWon")
+            ) : (
+              <>
+                <span className="results-winner-label">{t("winnerLabel")}</span>{" "}
+                <span className="results-winner-name">
+                  <bdi>{name}</bdi>
+                </span>
+              </>
+            )}
+          </p>
+          {target.name ? (
+            <p className="results-winner-sub">
+              <RichText
+                id={
+                  isComputerName(target.name)
+                    ? target.guesses === 1
+                      ? "winnerSub1Bot"
+                      : "winnerSubBot"
+                    : target.guesses === 1
+                      ? "winnerSub1"
+                      : "winnerSub"
+                }
+                values={{ target: target.name, n: target.guesses }}
+              />
+            </p>
+          ) : null}
+        </div>
+
+        <h3 className="results-section-title">{t("ranking")}</h3>
+        <ul className="player-list">
+          {ranking.map((entry) => (
+            <RankRow key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
+          ))}
+        </ul>
+
+        <h3 className="results-section-title">{t("revealedCodes")}</h3>
+        {codeCards.map((entry) => {
+          const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
+          const solverRaw = playerName(state, entry.playerId) || entry.targetName || "";
+          const solverIsBot = isComputerName(solverRaw);
+          const targetLabel = entry.targetName ? (
+            isComputerName(entry.targetName) ? (
+              t("codeOfBot")
+            ) : (
+              <RichText id="codeOf" values={{ target: entry.targetName }} />
+            )
+          ) : (
+            t("codeWord")
+          );
+          return (
+            <div key={`${entry.playerId}:${entry.targetId ?? "code"}`} className="results-code">
+              <button
+                type="button"
+                className="results-code-toggle"
+                aria-expanded={open}
+                onClick={() => setOpenCodeId(open ? null : `${entry.playerId}:${entry.targetId ?? ""}`)}
+              >
+                <span className="results-chevron" aria-hidden="true" />
+                <span className="results-code-copy">
+                  <span>{targetLabel}</span>
+                  <span>
+                    {entry.targetGrid ? (
+                      solverIsBot ? (
+                        t("solvedByBot")
+                      ) : (
+                        <RichText id="solvedBy" values={{ solver: solverRaw }} />
+                      )
+                    ) : (
+                      t("hiddenCode")
+                    )}
+                  </span>
+                </span>
+              </button>
+              {open ? (
+                <div className="results-code-body">
+                  {entry.targetGrid ? (
+                    <div className="results-grid" dir="ltr">
+                      <LabeledGrid values={entry.targetGrid} readOnly announceCells />
+                    </div>
+                  ) : (
+                    <p className="results-hidden-code">{t("hiddenCode")}</p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+
+        <button
+          ref={historyButtonRef}
+          type="button"
+          className="btn results-history-btn"
+          onClick={() => setHistoryOpen(true)}
+        >
+          {t("guessHistory")}
+        </button>
+      </div>
+
+      <div className="results-actions">
+        <button
+          type="button"
+          className="btn btn-primary results-play"
+          disabled={waiting || busy}
+          onClick={playAgain}
+        >
+          {waiting ? t("playAgainWait") : t("playAgain")}
+          {waiting ? <span className="results-spinner" aria-hidden="true" /> : null}
+        </button>
+        {playAgainError ? (
+          <p className="results-alert" role="alert">
+            {playAgainError}
+          </p>
+        ) : null}
+        <div className="results-actions-row">
+          <button type="button" className="btn btn-ghost" onClick={onViewBoard}>
+            {t("viewBoard")}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onLeave}>
+            {t("leave")}
+          </button>
+        </div>
+      </div>
+
+      {historyOpen ? (
+        <div
+          className="modal-backdrop results-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeHistory();
+          }}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("guessHistory")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeHistory();
+                return;
+              }
+              if (event.key !== "Tab") return;
+              const root = event.currentTarget;
+              const items = [...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea")];
+              const first = items[0];
+              const last = items[items.length - 1];
+              if (!first || !last) return;
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
+          >
+            <h2>{t("guessHistory")}</h2>
+            {history.length === 0 ? (
+              <p className="results-hidden-code">{t("noGuesses")}</p>
+            ) : (
+              <ul className="history">
+                {history.map((entry) => (
+                  <HistoryRow key={entry.id} entry={entry} />
+                ))}
+              </ul>
+            )}
+            <button
+              ref={closeHistoryRef}
+              type="button"
+              className="btn results-modal-close"
+              onClick={closeHistory}
+            >
+              {t("close")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function StatPhrase({ text }: { text: string }) {
+  const parts = text.split(/(\d+)/);
+  return (
+    <bdi>
+      {parts.map((part, index) =>
+        /^\d+$/.test(part) ? (
+          <bdi key={index} dir="ltr">
+            {part}
+          </bdi>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+    </bdi>
+  );
+}
+
+function RankRow({
+  state,
+  entry,
+  viewerId,
+}: {
+  state: PublicRoomState;
+  entry: RoundResultEntry;
+  viewerId: string;
+}) {
+  const { t, locale } = useI18n();
+  const player = state.players.find((item) => item.id === entry.playerId);
+  const raw = player?.name || entry.playerName || playerName(state, entry.playerId);
+  const solved = entry.solveOrder != null;
+  const shown = shownPlayerName(t, raw, player?.isBot);
+  const label = rankAriaLabel({
+    place: entry.solveOrder,
+    name: shown,
+    solved,
+    guesses: entry.guessCount,
+    wrongSolves: entry.wrongSolves,
+    locale,
+  });
+  const guess = entry.guessCount === 1 ? t("guessOne") : t("guessMany", { n: entry.guessCount });
+  const wrong = entry.wrongSolves === 1 ? t("wrongOne") : t("wrongMany", { n: entry.wrongSolves });
+  return (
+    <li className="results-rank" aria-label={entry.left ? `${label}, ${t("leftBadge")}` : label}>
+      <div className="results-rank-top">
+        <span className={`results-place${solved ? "" : " unranked"}`} dir="ltr" aria-hidden="true">
+          {solved ? entry.solveOrder : "–"}
+        </span>
+        <span className="results-name">
+          <PlayerName name={raw} bot={player?.isBot} />
+        </span>
+        <span className="results-badges">
+          {entry.playerId === viewerId ? <span className="results-badge">{t("you")}</span> : null}
+          {player?.isManager ? <span className="results-badge">{t("manager")}</span> : null}
+          {player?.isBot ? <span className="results-badge">{t("computer")}</span> : null}
+          {entry.left ? <span className="results-badge left">{t("leftBadge")}</span> : null}
+          <span className={`results-badge${solved ? "" : " quiet"}`}>
+            {solved ? t("solved") : t("notSolved")}
+          </span>
+        </span>
+      </div>
+      <p className="results-stats">
+        <StatPhrase text={guess} />
+        {" · "}
+        <StatPhrase text={wrong} />
+      </p>
+    </li>
+  );
+}
+
+function HistoryRow({ entry }: { entry: HistoryEntry }) {
+  const { t } = useI18n();
+  if (entry.kind !== "guess") {
+    return (
+      <li>
+        <RichText
+          id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
+          values={{
+            name: shownPlayerName(t, entry.playerName),
+            target: entry.targetName,
+            result: entry.correct ? t("correctBang") : t("wrong"),
+          }}
+        />
+      </li>
+    );
+  }
+  return (
+    <li>
+      <PlayerName name={entry.playerName} /> ·{" "}
+      <span dir="ltr">
+        {entry.label}: {entry.values.join(" ")}
+      </span>{" "}
+      <Coins gold={entry.gold} silver={entry.silver} />
+    </li>
+  );
+}

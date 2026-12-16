@@ -36,7 +36,7 @@ export default function TurnClock({ deadline, urgentAt }: Props) {
   }, [urgent, deadline]);
 
   return (
-    <div className={`turn-clock ${urgent ? "urgent" : ""}`} aria-live="polite">
+    <div className={`turn-clock ${urgent ? "urgent" : ""}`} dir="ltr" aria-live="polite">
       {formatRemaining(remainingMs)}
     </div>
   );

@@ -13,7 +13,12 @@ import type {
 
 export type Ack<T = unknown> =
   | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+  | {
+      ok: false;
+      error: string;
+      errorCode?: string;
+      errorParams?: Record<string, string | number>;
+    };
 
 if (Capacitor.isNativePlatform() && !import.meta.env.VITE_GAME_SERVER_URL) {
   throw new Error("Native game server URL is missing. Run npm run build:mobile before syncing.");
@@ -41,18 +46,42 @@ export function ensureConnected() {
   if (!socket.connected) socket.connect();
 }
 
+/** Drop a zombie WebView socket and open a fresh one. */
+export function forceReconnect() {
+  socket.disconnect();
+  socket.connect();
+}
+
+/** True when the server answers before the timeout. A silent socket is treated as dead. */
+export function pingServer(timeoutMs = 2000): Promise<boolean> {
+  if (!socket.connected) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.timeout(timeoutMs).emit("room:ping", (err: Error | null, res?: { ok?: boolean }) => {
+      clearTimeout(timer);
+      finish(!err && res?.ok === true);
+    });
+  });
+}
+
 function emitAck<T>(event: string, payload?: unknown): Promise<Ack<T>> {
   return new Promise((resolve) => {
     if (!socket.connected) {
-      resolve({ ok: false, error: "Not connected. Try again." });
+      resolve({ ok: false, error: "Not connected. Try again.", errorCode: "NOT_CONNECTED" });
       return;
     }
     const cb = (err: Error | null, res: Ack<T>) => {
       if (err) {
-        resolve({ ok: false, error: "Connection timed out. Try again." });
+        resolve({ ok: false, error: "Connection timed out. Try again.", errorCode: "TIMED_OUT" });
         return;
       }
-      resolve(res ?? { ok: false, error: "No response from server." });
+      resolve(res ?? { ok: false, error: "No response from server.", errorCode: "NO_RESPONSE" });
     };
     if (payload === undefined) {
       socket.timeout(8000).emit(event, cb);
@@ -70,20 +99,22 @@ export function leaveRoom() {
   return emitAck("room:leave", {});
 }
 
-export type PushKeyResult = { ok: true; publicKey: string } | { ok: false; error: string };
+export type PushKeyResult =
+  | { ok: true; publicKey: string }
+  | { ok: false; error: string; errorCode?: string };
 
 export function getPushKey(): Promise<PushKeyResult> {
   return new Promise((resolve) => {
     if (!socket.connected) {
-      resolve({ ok: false, error: "Not connected. Try again." });
+      resolve({ ok: false, error: "Not connected. Try again.", errorCode: "NOT_CONNECTED" });
       return;
     }
     const cb = (err: Error | null, res: PushKeyResult) => {
       if (err) {
-        resolve({ ok: false, error: "Connection timed out. Try again." });
+        resolve({ ok: false, error: "Connection timed out. Try again.", errorCode: "TIMED_OUT" });
         return;
       }
-      resolve(res ?? { ok: false, error: "No response from server." });
+      resolve(res ?? { ok: false, error: "No response from server.", errorCode: "NO_RESPONSE" });
     };
     socket.timeout(8000).emit("push:key", cb);
   });

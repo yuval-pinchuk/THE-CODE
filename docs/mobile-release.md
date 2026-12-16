@@ -48,7 +48,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 - **Display cutouts and safe areas**: Edge-to-edge layout with `windowLayoutInDisplayCutoutMode` and CSS `env(safe-area-inset-*)` already present in global styles.
 - **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
 - **CI signing support**: Pull requests build an unsigned AAB and do not read signing secrets. The manual Android signing workflow signs that bundle in a separate job gated by the `android-signing` environment, using `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. The signing job does not run Gradle. Nothing is uploaded to Play. See `docs/release/android-closed-testing.md`.
-- **Store documentation**: Created privacy policy (`docs/privacy-policy.md`), Google Play Data Safety answers (`docs/play-data-safety-draft.md`), and comprehensive Play Store launch checklist (`docs/play-store-checklist.md`).
+- **Store documentation**: Privacy policy (`docs/legal/privacy-policy.md`), terms (`docs/legal/terms-of-service.md`), Google Play Data Safety answers (`docs/legal/play-data-safety-draft.md`), and the Play Store launch checklist (`docs/play-store-checklist.md`).
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)
 
@@ -63,7 +63,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
   - Add persistent storage for room state recovery (optional but recommended)
   - Implement rate limiting and abuse prevention on server endpoints
 - **Firebase Cloud Messaging (FCM)**: Set up FCM project, download `google-services.json`, configure VAPID keys for push notifications. Update Data Safety form if FCM is enabled.
-- **HTTPS app links**: Configure verified deep links on release domain with `assetlinks.json`.
+- **HTTPS app links**: The server serves `/.well-known/assetlinks.json` for `com.yuvalpinchuk.ninelock`. The upload-key SHA-256 is always included. Play App Signing uses a different certificate: set `PLAY_APP_SIGNING_SHA256` on the server to that SHA-256 (comma-separate extras). The file is read per request, but it only reaches phones after a deploy. Until then, `https://the-code-fs7y.onrender.com/?room=1234` still opens the website. The app also accepts `ninelock://room/1234` without verification. Preview debug APKs are not signed with the upload key, so they will not auto-verify https links.
 - **Device testing**: Test on real Android devices (various API levels, screen sizes, cutouts). Verify back button, offline behavior, reconnection, push notifications, haptics, sharing, clipboard.
 - **Gameplay QA**: End-to-end testing across Android and web: private rooms, 2-8 player matchmaking, bot game, guess/solve, timed turns, notification opt-in, reconnect on background/foreground, network change, server restart.
 - **Store listing content**: Write short description (≤80 chars), full description (≤4000 chars), select category, complete content rating questionnaire, finalize Data Safety form.

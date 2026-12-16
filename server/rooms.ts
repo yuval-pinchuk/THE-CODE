@@ -11,14 +11,20 @@ import type {
   Phase,
   PlayerChoice,
   PublicRoomState,
+  RoomEntryIntent,
+  RoomNotice,
+  RoundResultEntry,
+  RoundResults,
   TimeChoice,
 } from "../shared/types.js";
 import {
+  leaveBannerText,
   lineLabel,
   MATCH_MAX_PLAYERS,
   MATCH_MIN_PLAYERS,
   TIME_CHOICES,
 } from "../shared/types.js";
+import { deny } from "../shared/errorCodes.js";
 import {
   cloneGrid,
   getLine,
@@ -87,6 +93,10 @@ interface Player {
   lockedBoard: LockedBoard;
   isBot: boolean;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
+  /** Epoch ms of the current disconnect, or null while connected. */
+  disconnectedAt: number | null;
+  /** Stopped blocking results after the reconnect countdown. Their code stays hidden. */
+  resultsForfeited: boolean;
 }
 
 export interface OrphanTarget {
@@ -132,15 +142,115 @@ export interface Room {
   targetPlayers: number | null;
   /** Turn-time choice the room was matched on; "any" = undecided. */
   timeChoice: TimeChoice;
+  /** Full leaves still worth showing to clients that resync. */
+  recentNotices: { id: string; text: string; at: number; subjectName: string; code: "left" | "leftReturned" }[];
+  /**
+   * Secret grids of targets solved while the owner was still in the room.
+   * Stays server-side until the round is over, then copied into `results`.
+   */
+  revealedTargets: Map<string, Grid>;
+  /** Players who left this round before their code was solved. Names only; grids stay server-side. */
+  unrevealedDepartures: { id: string; name: string }[];
+  roundEndLogged: boolean;
+  /** First published results. Later leaves do not recompute winner, order, or codes. */
+  frozenResults: RoundResults | null;
+  /** Player ids who left after `frozenResults` was taken. */
+  resultsLeftIds: Set<string>;
+  /** When every remaining blocker was already disconnected. */
+  resultsWaitStartedAt: number | null;
+  resultsWaitTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const rooms = new Map<string, Room>();
+const NOTICE_TTL_MS = 60_000;
+const DEFAULT_RECONNECT_GRACE_MS = RECONNECT_GRACE_MS;
+let reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
+const DEFAULT_RESULTS_WAIT_MS = 60_000;
+
+function defaultResultsWaitMs(): number {
+  const raw = Number(process.env.RESULTS_WAIT_MS);
+  if (Number.isFinite(raw) && raw >= 0) return raw;
+  return DEFAULT_RESULTS_WAIT_MS;
+}
+
+let resultsWaitMs = defaultResultsWaitMs();
+/**
+ * Socket ids that already lost this seat to a newer connection.
+ * A late join/disconnect from one of these must not clobber the newer socket
+ * or mark the player away. Capped so the process cannot grow without bound.
+ */
+const retiredSockets: string[] = [];
+
+function retireSocket(socketId: string | null): void {
+  if (!socketId) return;
+  if (!retiredSockets.includes(socketId)) retiredSockets.push(socketId);
+  if (retiredSockets.length > 200) retiredSockets.splice(0, retiredSockets.length - 200);
+}
+
+function isRetiredSocket(socketId: string): boolean {
+  return retiredSockets.includes(socketId);
+}
+
+/** Point the seat at this socket and clear any away timer from an older one. */
+function claimSocket(player: Player, socketId: string): string | null {
+  const previous = player.socketId && player.socketId !== socketId ? player.socketId : null;
+  if (previous) retireSocket(previous);
+  if (player.disconnectTimer) {
+    clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = null;
+  }
+  player.socketId = socketId;
+  player.connected = true;
+  if (!player.resultsForfeited) player.disconnectedAt = null;
+  return previous;
+}
+
+function pushNotice(
+  room: Room,
+  text: string,
+  subjectName: string,
+  code: "left" | "leftReturned",
+): void {
+  const now = Date.now();
+  room.recentNotices.push({ id: randomUUID(), text, at: now, subjectName, code });
+  room.recentNotices = room.recentNotices.filter((notice) => now - notice.at <= NOTICE_TTL_MS).slice(-6);
+}
+
+/** Other players still see the leave. The person named in it does not. */
+function currentNotices(room: Room, viewerName: string | null): RoomNotice[] {
+  const now = Date.now();
+  return room.recentNotices
+    .filter((notice) => now - notice.at <= NOTICE_TTL_MS)
+    .filter((notice) => !viewerName || !namesMatch(notice.subjectName, viewerName))
+    .map(({ id, text, code, subjectName }) => ({ id, text, code, name: subjectName }));
+}
 
 function normalizeRoomCode(code: unknown): string | null {
   if (typeof code !== "string") return null;
   const trimmed = code.trim();
   if (!/^\d{4}$/.test(trimmed)) return null;
   return trimmed;
+}
+
+function blankRoomCode(code: unknown): boolean {
+  return code == null || (typeof code === "string" && code.trim() === "");
+}
+
+/**
+ * An unused code in 1000–9999, same range as matchmaking.
+ * 0000–0999 stay out: 0000 is the local guide room.
+ * Null only when every code in that range is taken.
+ */
+function allocateRoomCode(): string | null {
+  for (let i = 0; i < 32; i++) {
+    const code = String(randomInt(1000, 10000));
+    if (!rooms.has(code)) return code;
+  }
+  for (let n = 1000; n < 10000; n++) {
+    const code = String(n);
+    if (!rooms.has(code)) return code;
+  }
+  return null;
 }
 
 function validateName(name: unknown): string | null {
@@ -205,9 +315,13 @@ function getTarget(room: Room, playerId: string): TargetRef | undefined {
   return undefined;
 }
 
+function stillTrying(player: Player): boolean {
+  return !player.hasSolved && !player.wantsRestart && !player.resultsForfeited;
+}
+
 /** Players who can still take turns. */
 function activeTurnPlayers(room: Room): Player[] {
-  return room.players.filter((p) => !p.hasSolved && !p.wantsRestart);
+  return room.players.filter(stillTrying);
 }
 
 function nextActiveAfter(room: Room, playerId: string): string | null {
@@ -216,7 +330,7 @@ function nextActiveAfter(room: Room, playerId: string): string | null {
   const idx = room.players.findIndex((p) => p.id === playerId);
   for (let step = 1; step <= room.players.length; step++) {
     const candidate = room.players[(idx + step) % room.players.length];
-    if (!candidate.hasSolved && !candidate.wantsRestart) return candidate.id;
+    if (stillTrying(candidate)) return candidate.id;
   }
   return active[0]?.id ?? null;
 }
@@ -224,7 +338,7 @@ function nextActiveAfter(room: Room, playerId: string): string | null {
 function firstActive(room: Room, preferNonManager = true): string | null {
   if (preferNonManager) {
     const nonManager = room.players.find(
-      (p) => p.id !== room.managerId && !p.hasSolved && !p.wantsRestart,
+      (p) => p.id !== room.managerId && stillTrying(p),
     );
     if (nonManager) return nonManager.id;
   }
@@ -234,14 +348,30 @@ function firstActive(room: Room, preferNonManager = true): string | null {
 export function clearAutomationTimers(room: Room): void {
   if (room.turnTimer) clearTimeout(room.turnTimer);
   if (room.botTimer) clearTimeout(room.botTimer);
+  if (room.resultsWaitTimer) clearTimeout(room.resultsWaitTimer);
   room.turnTimer = null;
   room.botTimer = null;
+  room.resultsWaitTimer = null;
+}
+
+function clearResultsSnapshot(room: Room): void {
+  if (room.resultsWaitTimer) {
+    clearTimeout(room.resultsWaitTimer);
+    room.resultsWaitTimer = null;
+  }
+  room.frozenResults = null;
+  room.resultsLeftIds = new Set();
+  room.resultsWaitStartedAt = null;
 }
 
 function resetRoundState(room: Room): void {
   room.roundId = randomUUID();
   room.assignments = createDerangement(room.players.map((p) => p.id));
   room.orphans = new Map();
+  room.revealedTargets = new Map();
+  room.unrevealedDepartures = [];
+  room.roundEndLogged = false;
+  clearResultsSnapshot(room);
   room.history = [];
   room.celebration = null;
   room.turnPlayerId = null;
@@ -253,6 +383,7 @@ function resetRoundState(room: Room): void {
     p.secretGrid = null;
     p.hasSolved = false;
     p.wantsRestart = false;
+    p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
   }
 }
@@ -266,6 +397,10 @@ function returnToLobby(room: Room): void {
   room.celebration = null;
   room.assignments = new Map();
   room.orphans = new Map();
+  room.revealedTargets = new Map();
+  room.unrevealedDepartures = [];
+  room.roundEndLogged = false;
+  clearResultsSnapshot(room);
   room.turnDeadline = null;
   room.turnClockKey = null;
   room.turnSerial = 0;
@@ -274,15 +409,36 @@ function returnToLobby(room: Room): void {
     p.secretGrid = null;
     p.hasSolved = false;
     p.wantsRestart = false;
+    p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
   }
 }
 
+/**
+ * Pass the room on when the current host is disconnected or already gone.
+ * The next connected player in join order gets it. A host who already
+ * handed off is not moved back ahead of that line.
+ */
 function promoteManager(room: Room): void {
   const connected = room.players.filter((p) => p.connected);
-  if (connected.length === 0) return;
-  if (!connected.some((p) => p.id === room.managerId)) {
+  if (connected.length === 0) {
+    if (room.players.length > 0 && !room.players.some((p) => p.id === room.managerId)) {
+      room.managerId = room.players[0].id;
+    }
+    return;
+  }
+  if (connected.some((p) => p.id === room.managerId)) return;
+  const index = room.players.findIndex((p) => p.id === room.managerId);
+  if (index === -1) {
     room.managerId = connected[0].id;
+    return;
+  }
+  for (let step = 1; step <= room.players.length; step++) {
+    const candidate = room.players[(index + step) % room.players.length];
+    if (candidate?.connected) {
+      room.managerId = candidate.id;
+      return;
+    }
   }
 }
 
@@ -335,6 +491,8 @@ function newPlayer(id: string, name: string, socketId: string): Player {
     lockedBoard: emptyLockedBoard(),
     isBot: false,
     disconnectTimer: null,
+    disconnectedAt: null,
+    resultsForfeited: false,
   };
 }
 
@@ -431,24 +589,262 @@ function afterPlayerRemoved(room: Room, removedId: string, hadTurn: boolean): vo
   maybeReturnToLobbyAfterRestartVotes(room);
 }
 
+function noteUnrevealedDeparture(room: Room, player: Player): void {
+  if (room.phase !== "playing") return;
+  if (room.revealedTargets.has(player.id)) return;
+  if (room.unrevealedDepartures.some((item) => item.id === player.id)) return;
+  room.unrevealedDepartures.push({ id: player.id, name: player.name });
+}
+
+function recordDeparture(room: Room, player: Player): void {
+  if (room.frozenResults) {
+    room.resultsLeftIds.add(player.id);
+    return;
+  }
+  noteUnrevealedDeparture(room, player);
+}
+
+function correctSolves(room: Room): Extract<HistoryEntry, { kind: "solve" }>[] {
+  const out: Extract<HistoryEntry, { kind: "solve" }>[] = [];
+  const seen = new Set<string>();
+  for (const entry of room.history) {
+    if (entry.kind !== "solve" || !entry.correct || seen.has(entry.playerId)) continue;
+    seen.add(entry.playerId);
+    out.push(entry);
+  }
+  return out;
+}
+
+function resultEntry(
+  room: Room,
+  playerId: string,
+  solveOrder: number | null,
+  targetId: string | null,
+  targetName: string | null,
+  grid: Grid | null,
+): RoundResultEntry {
+  const entry: RoundResultEntry = {
+    playerId,
+    solveOrder,
+    guessCount: room.history.filter((item) => item.kind === "guess" && item.playerId === playerId).length,
+    wrongSolves: room.history.filter(
+      (item) => item.kind === "solve" && !item.correct && item.playerId === playerId,
+    ).length,
+    targetId,
+    targetName,
+    playerName: playerDisplayName(room, playerId),
+  };
+  if (grid) entry.targetGrid = cloneGrid(grid);
+  return entry;
+}
+
+function playerDisplayName(room: Room, playerId: string): string {
+  const seated = room.players.find((player) => player.id === playerId);
+  if (seated) return seated.name;
+  for (const item of room.history) {
+    if (item.playerId === playerId && item.playerName) return item.playerName;
+  }
+  return room.unrevealedDepartures.find((item) => item.id === playerId)?.name ?? "";
+}
+
+/**
+ * Round is over when nobody is still trying (every seat has solved or voted
+ * to restart) and somebody still seated did solve. Abandoned rounds stay
+ * without a payload. Winner and solve order count only players still in the
+ * room, so a leaver cannot win and the places start at 1.
+ * That seating rule applies only until the first snapshot. After that,
+ * publishedResults keeps the snapshot and tags later leavers.
+ * Returning to the lobby clears the fields this reads, so results are gone.
+ */
+function roundResultsOrNull(room: Room): RoundResults | null {
+  if (room.phase !== "playing" || !room.roundId) return null;
+  if (room.players.length === 0) return null;
+  if (room.players.some(stillTrying)) return null;
+
+  const seated = new Set(room.players.map((player) => player.id));
+  const solved = correctSolves(room).filter((entry) => seated.has(entry.playerId));
+  if (solved.length === 0) return null;
+
+  const order = new Map(solved.map((entry, index) => [entry.playerId, index + 1]));
+  const ranked = room.players
+    .map((player, index) => ({ player, index }))
+    .sort((a, b) => {
+      const ao = order.get(a.player.id) ?? Number.POSITIVE_INFINITY;
+      const bo = order.get(b.player.id) ?? Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      return a.index - b.index;
+    });
+
+  const entries = ranked.map(({ player }) => {
+    const solve = solved.find((entry) => entry.playerId === player.id) ?? null;
+    const targetId = solve?.targetId ?? room.assignments.get(player.id) ?? null;
+    const targetName = solve
+      ? solve.targetName
+      : targetId
+        ? room.players.find((other) => other.id === targetId)?.name ??
+          room.orphans.get(targetId)?.name ??
+          room.unrevealedDepartures.find((item) => item.id === targetId)?.name ??
+          null
+        : null;
+    const revealed = solve && targetId ? room.revealedTargets.get(targetId) : undefined;
+    return resultEntry(room, player.id, order.get(player.id) ?? null, targetId, targetName, revealed ?? null);
+  });
+
+  const covered = new Set(
+    entries.filter((entry) => entry.solveOrder != null).map((entry) => entry.targetId),
+  );
+  for (const solve of correctSolves(room)) {
+    if (!solve.targetId || covered.has(solve.targetId)) continue;
+    const grid = room.revealedTargets.get(solve.targetId) ?? null;
+    if (!grid) continue;
+    entries.push(resultEntry(room, solve.playerId, null, solve.targetId, solve.targetName, grid));
+    covered.add(solve.targetId);
+  }
+
+  for (const left of room.unrevealedDepartures) {
+    if (seated.has(left.id) || covered.has(left.id)) continue;
+    entries.push(resultEntry(room, left.id, null, left.id, left.name, null));
+  }
+
+  return {
+    roundId: room.roundId,
+    winnerId: solved[0].playerId,
+    entries,
+  };
+}
+
+function resultsWaitClock(remainMs: number): string {
+  const total = Math.max(0, Math.ceil(remainMs / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function withLeftFlags(room: Room): RoundResults | null {
+  const frozen = room.frozenResults;
+  if (!frozen) return null;
+  return {
+    ...frozen,
+    entries: frozen.entries.map((entry) =>
+      room.resultsLeftIds.has(entry.playerId) ? { ...entry, left: true } : entry,
+    ),
+  };
+}
+
+/**
+ * Forfeit disconnected players who have not solved once every connected
+ * player is done. The wait starts at the later of that moment and the
+ * disconnect, and lasts resultsWaitMs (60s unless RESULTS_WAIT_MS is set).
+ * Returns the next countdown, if anyone is still inside the window.
+ */
+function syncResultsForfeits(room: Room): { name: string; deadline: number } | null {
+  if (room.phase !== "playing" || room.frozenResults) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  const blocking = room.players.filter(stillTrying);
+  const connectedBlocking = blocking.filter((player) => player.connected || player.isBot);
+  if (connectedBlocking.length > 0 || blocking.length === 0) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  if (room.resultsWaitStartedAt == null) room.resultsWaitStartedAt = Date.now();
+  const now = Date.now();
+  let next: { name: string; deadline: number } | null = null;
+  for (const player of blocking) {
+    const disconnectedAt = player.disconnectedAt ?? room.resultsWaitStartedAt;
+    const deadline = Math.max(room.resultsWaitStartedAt, disconnectedAt) + resultsWaitMs;
+    if (now >= deadline) {
+      player.resultsForfeited = true;
+      continue;
+    }
+    if (!next || deadline < next.deadline) next = { name: player.name, deadline };
+  }
+  const current = room.players.find((player) => player.id === room.turnPlayerId);
+  if (current?.resultsForfeited) room.turnPlayerId = nextActiveAfter(room, current.id);
+  if (!room.players.some(stillTrying)) {
+    room.resultsWaitStartedAt = null;
+    return null;
+  }
+  return next;
+}
+
+function publishedResults(room: Room): RoundResults | null {
+  if (room.phase !== "playing" || !room.roundId) return null;
+  if (room.frozenResults) return withLeftFlags(room);
+  const live = roundResultsOrNull(room);
+  if (!live) return null;
+  room.frozenResults = structuredClone(live);
+  return withLeftFlags(room);
+}
+
+/**
+ * Arms the results countdown so other clients see the snapshot when it ends.
+ * Called from the room driver on each publish. Tests observe the same deadline
+ * by calling toPublicState after the wait.
+ */
+export function armResultsWait(
+  room: Room,
+  onUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+): void {
+  if (room.resultsWaitTimer) {
+    clearTimeout(room.resultsWaitTimer);
+    room.resultsWaitTimer = null;
+  }
+  const wait = syncResultsForfeits(room);
+  if (!wait) return;
+  const started = room.resultsWaitStartedAt;
+  const delay = Math.max(0, wait.deadline - Date.now());
+  room.resultsWaitTimer = setTimeout(() => {
+    const current = rooms.get(room.code);
+    if (!current || current.resultsWaitStartedAt !== started || current.frozenResults) return;
+    current.resultsWaitTimer = null;
+    armResultsWait(current, onUpdate);
+    onUpdate(current, broadcastStates(current));
+  }, delay);
+}
+
+function noteRoundEnd(room: Room, results: RoundResults | null): void {
+  if (!results || room.roundEndLogged) return;
+  room.roundEndLogged = true;
+  console.log(JSON.stringify({
+    event: "round_end",
+    roomCode: room.code,
+    playerCount: room.players.length,
+    roundId: room.roundId,
+  }));
+}
+
 export function toPublicState(room: Room, viewerId: string): PublicRoomState {
   const viewer = room.players.find((p) => p.id === viewerId);
   const target = getTarget(room, viewerId);
-  const unsolvedInGame = room.players.filter(
-    (p) => !p.wantsRestart && !p.hasSolved,
-  ).length;
+  const unsolvedInGame = room.players.filter(stillTrying).length;
+  const resultsWait = syncResultsForfeits(room);
 
   let message: string | null = null;
-  if (isPaused(room)) {
+  let messageCode: PublicRoomState["messageCode"] = null;
+  let messageName: string | null = null;
+  if (resultsWait) {
+    message = `Waiting for ${resultsWait.name} to reconnect… ${resultsWaitClock(resultsWait.deadline - Date.now())}`;
+    messageCode = "waitReconnectNamed";
+    messageName = resultsWait.name;
+  } else if (isPaused(room)) {
     const waiting = room.players.find((p) => p.id === room.turnPlayerId);
     message = waiting
       ? `Waiting for ${waiting.name} to reconnect…`
       : "Waiting for a player to reconnect…";
+    messageCode = waiting ? "waitReconnectNamed" : "waitReconnect";
+    messageName = waiting?.name ?? null;
   } else if (viewer?.wantsRestart && room.phase === "playing") {
     message = "Waiting for others to restart…";
+    messageCode = "waitRestart";
   } else if (viewer?.hasSolved && room.phase === "playing") {
     message = "You cracked your target’s code — spectating…";
+    messageCode = "spectatingCracked";
   }
+
+  const results = publishedResults(room);
+  noteRoundEnd(room, results);
 
   return {
     code: room.code,
@@ -478,6 +874,8 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
     ),
     paused: isPaused(room),
     message,
+    messageCode,
+    messageName,
     vsComputer: room.vsComputer,
     difficulty: room.difficulty,
     turnLimitSeconds: room.turnLimitSeconds,
@@ -487,12 +885,17 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       .map((orphan) => ({ id: orphan.id, name: orphan.name })),
     matchmade: room.matchmade,
     targetPlayers: room.targetPlayers,
+    notices: currentNotices(room, viewer?.name ?? null),
+    results,
+    resultsWait,
   };
 }
 
+type Denied = ReturnType<typeof deny>;
+
 export type JoinResult =
   | { ok: true; playerId: string; sessionToken: string; previousSocketId?: string | null; room: Room; state: PublicRoomState }
-  | { ok: false; error: string; errorCode?: "INVALID_SESSION" };
+  | Denied;
 
 export function joinRoom(
   roomCodeRaw: unknown,
@@ -500,15 +903,23 @@ export function joinRoom(
   socketId: string,
   sessionToken?: unknown,
   legacyPlayerId?: unknown,
+  intent?: RoomEntryIntent,
 ): JoinResult {
-  const roomCode = normalizeRoomCode(roomCodeRaw);
+  if (isRetiredSocket(socketId)) {
+    return deny("This game is open in another window.", "SESSION_REPLACED");
+  }
+  let roomCode = normalizeRoomCode(roomCodeRaw);
+  if (!roomCode && intent === "create" && blankRoomCode(roomCodeRaw)) {
+    roomCode = allocateRoomCode();
+    if (!roomCode) return deny("Could not create a room. Try again.", "COULD_NOT_CREATE_ROOM");
+  }
   if (!roomCode) {
-    return { ok: false, error: "Room code must be exactly 4 digits." };
+    return deny("Room code must be exactly 4 digits.", "ROOM_CODE");
   }
 
   const name = validateName(nameRaw);
   if (!name) {
-    return { ok: false, error: "Please enter a display name." };
+    return deny("Please enter a display name.", "NAME_REQUIRED");
   }
 
   let room = rooms.get(roomCode);
@@ -520,30 +931,33 @@ export function joinRoom(
       ? room?.players.find((p) => !p.isBot && p.sessionToken === sessionToken)
       : undefined;
     if (!room || !player) {
-      return { ok: false, error: "Session expired or invalid. Please join again.", errorCode: "INVALID_SESSION" };
+      return deny("Session expired or invalid. Please join again.", "INVALID_SESSION");
     }
     if (room.players.some((p) => p !== player && p.socketId === socketId)) {
-      return { ok: false, error: "Leave your current seat before rejoining another." };
+      return deny("Leave your current seat before rejoining another.", "LEAVE_CURRENT_SEAT");
     }
-    const previousSocketId = player.socketId;
-    if (player.disconnectTimer) {
-      clearTimeout(player.disconnectTimer);
-      player.disconnectTimer = null;
-    }
-    player.socketId = socketId;
-    player.connected = true;
+    const previousSocketId = claimSocket(player, socketId);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
       previousSocketId, room, state: toPublicState(room, player.id) };
   }
 
   if (room?.kickedNames.has(name.toLowerCase())) {
-    return { ok: false, error: "The manager removed you from this room." };
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
   }
   if (room?.players.some((p) => p.socketId === socketId)) {
-    return { ok: false, error: "Already in this room. Rejoin with your session token." };
+    return deny("Already in this room. Rejoin with your session token.", "ALREADY_IN_ROOM");
   }
-  if (room?.vsComputer) return { ok: false, error: "This room is private." };
+  if (room?.vsComputer) return deny("This room is private.", "ROOM_PRIVATE");
+
+  // Home "Join" must not mint a room. Home "Create" must not silently take a seat.
+  // Callers that omit intent keep the older create-or-join behavior.
+  if (intent === "join" && !room) {
+    return deny("Room not found.", "ROOM_NOT_FOUND");
+  }
+  if (intent === "create" && room) {
+    return deny("That room already exists.", "ROOM_EXISTS");
+  }
 
   if (!room) {
     const playerId = randomUUID();
@@ -575,6 +989,14 @@ export function joinRoom(
       matchmade: false,
       targetPlayers: null,
       timeChoice: "any",
+      recentNotices: [],
+      revealedTargets: new Map(),
+      unrevealedDepartures: [],
+      roundEndLogged: false,
+      frozenResults: null,
+      resultsLeftIds: new Set(),
+      resultsWaitStartedAt: null,
+      resultsWaitTimer: null,
     };
     rooms.set(roomCode, room);
     return {
@@ -586,17 +1008,20 @@ export function joinRoom(
     };
   }
 
+  // Joining mid-game stays closed. A spectator seat would have to skip codes,
+  // the turn order, and restart votes. The roster shows who is waiting,
+  // spectating, or playing among people already in the room.
   if (room.phase !== "lobby") {
-    return { ok: false, error: "Game already in progress." };
+    return deny("Game already in progress.", "GAME_IN_PROGRESS");
   }
 
   const cap = room.targetPlayers ?? MAX_PLAYERS;
   if (room.players.length >= cap) {
-    return { ok: false, error: `Room is full (max ${cap} players).` };
+    return deny(`Room is full (max ${cap} players).`, "ROOM_FULL", { max: cap });
   }
 
   if (isNameTaken(room, name)) {
-    return { ok: false, error: "That name is already taken in this room." };
+    return deny("That name is already taken in this room.", "NAME_TAKEN");
   }
 
   const playerId = randomUUID();
@@ -674,17 +1099,20 @@ export function findMatch(
   timeRaw: unknown,
   socketId: string,
 ): JoinResult {
+  if (isRetiredSocket(socketId)) {
+    return deny("This game is open in another window.", "SESSION_REPLACED");
+  }
   const name = validateName(nameRaw);
   if (!name) {
-    return { ok: false, error: "Please enter a display name." };
+    return deny("Please enter a display name.", "NAME_REQUIRED");
   }
   const players = normalizePlayerChoice(playersRaw);
   if (players === null) {
-    return { ok: false, error: "Invalid player count choice." };
+    return deny("Invalid player count choice.", "INVALID_PLAYER_COUNT");
   }
   const time = normalizeTimeChoice(timeRaw);
   if (time === null) {
-    return { ok: false, error: "Invalid time choice." };
+    return deny("Invalid time choice.", "INVALID_TIME_CHOICE");
   }
 
   let best: { room: Room; locks: number } | null = null;
@@ -724,7 +1152,7 @@ export function findMatch(
     if (!rooms.has(code)) break;
   }
   if (!code || rooms.has(code)) {
-    return { ok: false, error: "Couldn’t find or create a game. Try again." };
+    return deny("Couldn’t find or create a game. Try again.", "FIND_FAILED");
   }
 
   const playerId = randomUUID();
@@ -756,6 +1184,14 @@ export function findMatch(
     matchmade: true,
     targetPlayers: players === "any" ? null : players,
     timeChoice: time,
+    recentNotices: [],
+    revealedTargets: new Map(),
+    unrevealedDepartures: [],
+    roundEndLogged: false,
+    frozenResults: null,
+    resultsLeftIds: new Set(),
+    resultsWaitStartedAt: null,
+    resultsWaitTimer: null,
   };
   rooms.set(code, room);
   return { ok: true, playerId, sessionToken: player.sessionToken, room, state: toPublicState(room, playerId) };
@@ -763,7 +1199,7 @@ export function findMatch(
 
 export type ActionResult =
   | { ok: true; room: Room; states: Map<string, PublicRoomState>; deleteRoom?: boolean }
-  | { ok: false; error: string };
+  | Denied;
 
 export function broadcastStates(room: Room): Map<string, PublicRoomState> {
   const map = new Map<string, PublicRoomState>();
@@ -771,6 +1207,12 @@ export function broadcastStates(room: Room): Map<string, PublicRoomState> {
     map.set(p.id, toPublicState(room, p.id));
   }
   return map;
+}
+
+function denyKnown(message: string): Denied {
+  if (message.startsWith("Choose easy")) return deny(message, "CHOOSE_DIFFICULTY");
+  if (message.startsWith("Turn limit")) return deny(message, "TURN_LIMIT_RANGE");
+  return deny(message, "TURN_TIME_RANGE");
 }
 
 function applyVsSettings(room: Room, difficulty: unknown, turnSeconds: unknown): string | null {
@@ -803,13 +1245,13 @@ export function setTurnLimit(
   turnSeconds: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.managerId !== playerId) return { ok: false, error: "Only the manager can set the turn time." };
-  if (room.phase !== "lobby") return { ok: false, error: "Turn time can only be changed in the lobby." };
-  if (room.matchmade) return { ok: false, error: "Turn time is fixed for random games." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.managerId !== playerId) return deny("Only the manager can set the turn time.", "TURN_TIME_MANAGER");
+  if (room.phase !== "lobby") return deny("Turn time can only be changed in the lobby.", "TURN_TIME_LOBBY");
+  if (room.matchmade) return deny("Turn time is fixed for random games.", "TURN_TIME_FIXED");
   const turnError = validateTurnSeconds(turnSeconds);
   if (turnError || typeof turnSeconds !== "number") {
-    return { ok: false, error: turnError ?? "Turn time must be between 0 and 240 seconds." };
+    return deny(turnError ?? "Turn time must be between 0 and 240 seconds.", "TURN_TIME_RANGE");
   }
   if (room.turnLimitSeconds === turnSeconds) {
     return { ok: true, room, states: broadcastStates(room) };
@@ -824,19 +1266,22 @@ export function startVsComputer(
   turnSeconds: unknown,
   socketId: string,
 ): JoinResult {
+  if (isRetiredSocket(socketId)) {
+    return deny("This game is open in another window.", "SESSION_REPLACED");
+  }
   const name = validateName(nameRaw);
-  if (!name) return { ok: false, error: "Please enter a display name." };
+  if (!name) return deny("Please enter a display name.", "NAME_REQUIRED");
   if (namesMatch(name, "Computer")) {
-    return { ok: false, error: "That name is reserved." };
+    return deny("That name is reserved.", "NAME_RESERVED");
   }
   
   if (!isValidDifficulty(difficulty)) {
-    return { ok: false, error: "Invalid difficulty. Must be easy, medium, or hard." };
+    return deny("Invalid difficulty. Must be easy, medium, or hard.", "INVALID_DIFFICULTY");
   }
   
   const turnError = validateTurnSeconds(turnSeconds);
   if (turnError || typeof turnSeconds !== "number") {
-    return { ok: false, error: turnError ?? "Turn limit must be a number between 0 and 240." };
+    return deny(turnError ?? "Turn limit must be a number between 0 and 240.", "TURN_LIMIT_RANGE");
   }
 
   let code = "";
@@ -844,7 +1289,7 @@ export function startVsComputer(
     code = String(randomInt(1000, 10000));
     if (!rooms.has(code)) break;
   }
-  if (!code || rooms.has(code)) return { ok: false, error: "Couldn’t start a match. Try again." };
+  if (!code || rooms.has(code)) return deny("Couldn’t start a match. Try again.", "VS_START_FAILED");
 
   const humanId = randomUUID();
   const botId = randomUUID();
@@ -881,9 +1326,17 @@ export function startVsComputer(
     matchmade: false,
     targetPlayers: null,
     timeChoice: "any",
+    recentNotices: [],
+    revealedTargets: new Map(),
+    unrevealedDepartures: [],
+    roundEndLogged: false,
+    frozenResults: null,
+    resultsLeftIds: new Set(),
+    resultsWaitStartedAt: null,
+    resultsWaitTimer: null,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
-  if (settingsError) return { ok: false, error: settingsError };
+  if (settingsError) return denyKnown(settingsError);
 
   rooms.set(code, room);
   room.phase = "setup";
@@ -906,22 +1359,22 @@ export function startGame(
   turnSeconds?: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.managerId !== playerId) return { ok: false, error: "Only the manager can start." };
-  if (room.phase !== "lobby") return { ok: false, error: "Game already started." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.managerId !== playerId) return deny("Only the manager can start.", "ONLY_MANAGER_START");
+  if (room.phase !== "lobby") return deny("Game already started.", "GAME_ALREADY_STARTED");
   const connected = room.players.filter((p) => p.connected).length;
   const needed = room.targetPlayers ?? MIN_PLAYERS;
   if (connected < needed) {
-    return {
-      ok: false,
-      error: room.targetPlayers
-        ? `Waiting for ${needed} players (${connected}/${needed}).`
-        : `Need at least ${MIN_PLAYERS} players to start.`,
-    };
+    return room.targetPlayers
+      ? deny(`Waiting for ${needed} players (${connected}/${needed}).`, "WAITING_FOR_PLAYERS", {
+          needed,
+          connected,
+        })
+      : deny(`Need at least ${MIN_PLAYERS} players to start.`, "NEED_PLAYERS", { min: MIN_PLAYERS });
   }
   if (room.vsComputer) {
     const settingsError = applyVsSettings(room, difficulty ?? room.difficulty, turnSeconds ?? room.turnLimitSeconds);
-    if (settingsError) return { ok: false, error: settingsError };
+    if (settingsError) return denyKnown(settingsError);
   }
 
   clearAutomationTimers(room);
@@ -939,15 +1392,15 @@ export function setCode(
   grid: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.phase !== "setup") return { ok: false, error: "Not in setup phase." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.phase !== "setup") return deny("Not in setup phase.", "NOT_SETUP");
   if (!isValidCode(grid)) {
-    return { ok: false, error: "Code must use each number 1–9 exactly once." };
+    return deny("Code must use each number 1–9 exactly once.", "CODE_DIGITS");
   }
 
   const player = room.players.find((p) => p.id === playerId);
-  if (!player) return { ok: false, error: "Player not in room." };
-  if (player.secretGrid) return { ok: false, error: "Code already locked in." };
+  if (!player) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
+  if (player.secretGrid) return deny("Code already locked in.", "CODE_LOCKED");
 
   player.secretGrid = cloneGrid(grid);
 
@@ -969,27 +1422,27 @@ export function guessLine(
   values: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.phase !== "playing") return { ok: false, error: "Game is not in progress." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.phase !== "playing") return deny("Game is not in progress.", "NOT_PLAYING");
   if (isPaused(room)) {
-    return { ok: false, error: "Waiting for the current player to reconnect." };
+    return deny("Waiting for the current player to reconnect.", "WAIT_RECONNECT_TURN");
   }
-  if (room.turnPlayerId !== playerId) return { ok: false, error: "Not your turn." };
+  if (room.turnPlayerId !== playerId) return deny("Not your turn.", "NOT_YOUR_TURN");
   const self = room.players.find((p) => p.id === playerId);
-  if (!self) return { ok: false, error: "Player not in room." };
-  if (self.hasSolved) return { ok: false, error: "You already solved your target." };
-  if (self.wantsRestart) return { ok: false, error: "You are waiting to restart." };
-  if (axis !== "row" && axis !== "col") return { ok: false, error: "Invalid axis." };
+  if (!self) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
+  if (self.hasSolved) return deny("You already solved your target.", "ALREADY_SOLVED");
+  if (self.wantsRestart) return deny("You are waiting to restart.", "WAITING_RESTART");
+  if (axis !== "row" && axis !== "col") return deny("Invalid axis.", "INVALID_AXIS");
   if (index !== 0 && index !== 1 && index !== 2) {
-    return { ok: false, error: "Invalid row/column." };
+    return deny("Invalid row/column.", "INVALID_LINE");
   }
   if (!isValidLineValues(values)) {
-    return { ok: false, error: "Guess must be 3 different digits from 1–9." };
+    return deny("Guess must be 3 different digits from 1–9.", "GUESS_DIGITS");
   }
 
   const target = getTarget(room, playerId);
   if (!target?.secretGrid) {
-    return { ok: false, error: "Target code missing." };
+    return deny("Target code missing.", "TARGET_MISSING");
   }
 
   const truth = getLine(target.secretGrid, axis, index);
@@ -1020,23 +1473,23 @@ export function solve(
   grid: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.phase !== "playing") return { ok: false, error: "Game is not in progress." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.phase !== "playing") return deny("Game is not in progress.", "NOT_PLAYING");
   if (isPaused(room)) {
-    return { ok: false, error: "Waiting for the current player to reconnect." };
+    return deny("Waiting for the current player to reconnect.", "WAIT_RECONNECT_TURN");
   }
-  if (room.turnPlayerId !== playerId) return { ok: false, error: "Not your turn." };
+  if (room.turnPlayerId !== playerId) return deny("Not your turn.", "NOT_YOUR_TURN");
   const self = room.players.find((p) => p.id === playerId);
-  if (!self) return { ok: false, error: "Player not in room." };
-  if (self.hasSolved) return { ok: false, error: "You already solved your target." };
-  if (self.wantsRestart) return { ok: false, error: "You are waiting to restart." };
+  if (!self) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
+  if (self.hasSolved) return deny("You already solved your target.", "ALREADY_SOLVED");
+  if (self.wantsRestart) return deny("You are waiting to restart.", "WAITING_RESTART");
   if (!isValidCode(grid)) {
-    return { ok: false, error: "Solve must use each number 1–9 exactly once." };
+    return deny("Solve must use each number 1–9 exactly once.", "SOLVE_DIGITS");
   }
 
   const target = getTarget(room, playerId);
   if (!target?.secretGrid) {
-    return { ok: false, error: "Target code missing." };
+    return deny("Target code missing.", "TARGET_MISSING");
   }
 
   const correct = gridsEqual(grid, target.secretGrid);
@@ -1053,6 +1506,10 @@ export function solve(
 
   if (correct) {
     self.hasSolved = true;
+    const ownerStillSeated = room.players.some((player) => player.id === target.id);
+    if (ownerStillSeated && target.secretGrid) {
+      room.revealedTargets.set(target.id, cloneGrid(target.secretGrid));
+    }
     room.celebration = {
       id: randomUUID(),
       solverId: self.id,
@@ -1072,13 +1529,13 @@ export function solve(
 
 export function skipExpiredTurn(roomCode: string): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
   if (room.phase !== "playing" || !room.turnPlayerId) {
-    return { ok: false, error: "No turn to skip." };
+    return deny("No turn to skip.", "NO_TURN_SKIP");
   }
-  if (isPaused(room)) return { ok: false, error: "Game is paused." };
+  if (isPaused(room)) return deny("Game is paused.", "GAME_PAUSED");
   if (!room.turnDeadline || Date.now() + 25 < room.turnDeadline) {
-    return { ok: false, error: "Turn has not expired." };
+    return deny("Turn has not expired.", "TURN_NOT_EXPIRED");
   }
 
   const current = room.turnPlayerId;
@@ -1089,18 +1546,26 @@ export function skipExpiredTurn(roomCode: string): ActionResult {
 
 export function requestRestart(roomCode: string, playerId: string): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
   const player = room.players.find((p) => p.id === playerId);
-  if (!player) return { ok: false, error: "Player not in room." };
+  if (!player) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
   if (room.phase !== "playing" && room.phase !== "setup") {
-    return { ok: false, error: "Cannot restart from lobby." };
+    return deny("Cannot restart from lobby.", "CANNOT_RESTART_LOBBY");
   }
 
+  if (player.wantsRestart) {
+    return { ok: true, room, states: broadcastStates(room) };
+  }
+
+  const playAgain = room.frozenResults != null || roundResultsOrNull(room) !== null;
   player.wantsRestart = true;
   if (room.vsComputer) {
     for (const other of room.players) {
       if (other.isBot) other.wantsRestart = true;
     }
+  }
+  if (playAgain && room.roundId) {
+    console.log(JSON.stringify({ event: "play_again", roundId: room.roundId }));
   }
 
   if (room.turnPlayerId === playerId) {
@@ -1118,14 +1583,14 @@ export function updateLockedBoard(
   lockedRaw: unknown,
 ): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
   if (room.phase !== "playing" && room.phase !== "setup") {
-    return { ok: false, error: "No active round." };
+    return deny("No active round.", "NO_ACTIVE_ROUND");
   }
   const player = room.players.find((p) => p.id === playerId);
-  if (!player) return { ok: false, error: "Player not in room." };
+  if (!player) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
   if (!isValidLockedBoard(lockedRaw)) {
-    return { ok: false, error: "Invalid locked board." };
+    return deny("Invalid locked board.", "INVALID_LOCKED_BOARD");
   }
 
   const next = cloneLockedBoard(lockedRaw);
@@ -1137,6 +1602,63 @@ export function updateLockedBoard(
   return { ok: true, room, states: broadcastStates(room) };
 }
 
+function noteDisconnect(
+  room: Room,
+  player: Player,
+  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomDeleted: (code: string) => void,
+): void {
+  // Handoff sticks. Reconnecting does not take the room back.
+  player.connected = false;
+  player.socketId = null;
+  if (!player.disconnectedAt) player.disconnectedAt = Date.now();
+
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+
+  const graceMs =
+    room.matchmade && room.phase === "lobby" ? MATCH_LOBBY_GRACE_MS : reconnectGraceMs;
+  const removedName = player.name;
+  player.disconnectTimer = setTimeout(() => {
+    const current = rooms.get(room.code);
+    if (!current) return;
+    const still = current.players.find((p) => p.id === player.id);
+    // A newer socket reclaimed the seat. Do not remove them or announce a leave.
+    if (!still || still.connected || still.socketId) return;
+
+    const removedId = still.id;
+    const hadTurn = current.turnPlayerId === removedId;
+    const phaseBefore = current.phase;
+    recordDeparture(current, still);
+    captureOrphanTarget(current, still);
+    promoteManager(current);
+    current.players = current.players.filter((p) => p.id !== removedId);
+
+    if (current.players.length === 0) {
+      rooms.delete(current.code);
+      onRoomDeleted(current.code);
+      return;
+    }
+
+    afterPlayerRemoved(current, removedId, hadTurn);
+    pruneOrphans(current);
+    const returnedToRoom =
+      phaseBefore !== "lobby" && current.phase === "lobby" && current.players.length < MIN_PLAYERS;
+    pushNotice(
+      current,
+      leaveBannerText(removedName, returnedToRoom),
+      removedName,
+      returnedToRoom ? "leftReturned" : "left",
+    );
+    onRoomUpdate(current, broadcastStates(current));
+  }, graceMs);
+
+  promoteManager(room);
+  if (room.turnPlayerId === player.id && room.phase === "playing") {
+    // Keep turn until grace ends; pause handles waiting.
+  }
+  onRoomUpdate(room, broadcastStates(room));
+}
+
 export function handleDisconnect(
   socketId: string,
   onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
@@ -1146,50 +1668,21 @@ export function handleDisconnect(
     const player = room.players.find((p) => p.socketId === socketId);
     if (!player) continue;
 
-    player.connected = false;
-    player.socketId = null;
+    // Only the socket that currently owns the seat can mark it away.
+    // A disconnect from an older socket, after a newer one has connected, is ignored.
+    if (player.socketId !== socketId) continue;
 
-    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-
-    const graceMs =
-      room.matchmade && room.phase === "lobby" ? MATCH_LOBBY_GRACE_MS : RECONNECT_GRACE_MS;
-    player.disconnectTimer = setTimeout(() => {
-      const current = rooms.get(room.code);
-      if (!current) return;
-      const still = current.players.find((p) => p.id === player.id);
-      if (!still || still.connected) return;
-
-      const removedId = still.id;
-      const hadTurn = current.turnPlayerId === removedId;
-      captureOrphanTarget(current, still);
-      current.players = current.players.filter((p) => p.id !== removedId);
-
-      if (current.players.length === 0) {
-        rooms.delete(current.code);
-        onRoomDeleted(current.code);
-        return;
-      }
-
-      afterPlayerRemoved(current, removedId, hadTurn);
-      pruneOrphans(current);
-      onRoomUpdate(current, broadcastStates(current));
-    }, graceMs);
-
-    promoteManager(room);
-    if (room.turnPlayerId === player.id && room.phase === "playing") {
-      // Keep turn until grace ends; pause handles waiting.
-    }
-    onRoomUpdate(room, broadcastStates(room));
+    noteDisconnect(room, player, onRoomUpdate, onRoomDeleted);
     return;
   }
 }
 
 export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
 
   const player = room.players.find((p) => p.id === playerId);
-  if (!player) return { ok: false, error: "Player not in room." };
+  if (!player) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
 
   if (player.disconnectTimer) {
     clearTimeout(player.disconnectTimer);
@@ -1204,7 +1697,14 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
     return { ok: true, room, states: new Map(), deleteRoom: true };
   }
 
+  const phaseBefore = room.phase;
+  const leavingName = player.name;
+  recordDeparture(room, player);
   captureOrphanTarget(room, player);
+  if (room.managerId === playerId) {
+    player.connected = false;
+    promoteManager(room);
+  }
   room.players = room.players.filter((p) => p.id !== playerId);
 
   if (room.players.length === 0) {
@@ -1214,26 +1714,29 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   afterPlayerRemoved(room, playerId, hadTurn);
   pruneOrphans(room);
+  const returnedToRoom =
+    phaseBefore !== "lobby" && room.phase === "lobby" && room.players.length < MIN_PLAYERS;
+  pushNotice(room, leaveBannerText(leavingName, returnedToRoom), leavingName, returnedToRoom ? "leftReturned" : "left");
 
   return { ok: true, room, states: broadcastStates(room) };
 }
 
 export type KickResult =
   | { ok: true; room: Room; states: Map<string, PublicRoomState>; kickedSocketId: string | null }
-  | { ok: false; error: string };
+  | Denied;
 
 /** Manager removes another player from the room (lobby only). */
 export function kickPlayer(roomCode: string, managerId: string, targetId: unknown): KickResult {
   const room = rooms.get(roomCode);
-  if (!room) return { ok: false, error: "Room not found." };
-  if (room.vsComputer) return { ok: false, error: "Can't remove players in a VS Computer match." };
-  if (room.managerId !== managerId) return { ok: false, error: "Only the manager can remove players." };
-  if (room.phase !== "lobby") return { ok: false, error: "Players can only be removed in the lobby." };
-  if (typeof targetId !== "string") return { ok: false, error: "Choose a player to remove." };
-  if (targetId === managerId) return { ok: false, error: "You can't remove yourself." };
+  if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.vsComputer) return deny("Can't remove players in a VS Computer match.", "VS_NO_KICK");
+  if (room.managerId !== managerId) return deny("Only the manager can remove players.", "ONLY_MANAGER_REMOVE");
+  if (room.phase !== "lobby") return deny("Players can only be removed in the lobby.", "REMOVE_LOBBY_ONLY");
+  if (typeof targetId !== "string") return deny("Choose a player to remove.", "CHOOSE_PLAYER");
+  if (targetId === managerId) return deny("You can't remove yourself.", "CANNOT_REMOVE_SELF");
 
   const target = room.players.find((p) => p.id === targetId);
-  if (!target) return { ok: false, error: "Player not in room." };
+  if (!target) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
 
   const kickedSocketId = target.socketId;
   const result = leaveRoom(roomCode, targetId);
@@ -1242,6 +1745,103 @@ export function kickPlayer(roomCode: string, managerId: string, targetId: unknow
   room.kickedIds.add(targetId);
   room.kickedNames.add(target.name.trim().toLowerCase());
   return { ok: true, room, states: result.states, kickedSocketId };
+}
+
+/**
+ * The host's start check reads `connected`. Refresh it from sockets that are
+ * actually still open so a stale away flag cannot block the game, and a dead
+ * socket cannot count as present.
+ */
+export function reconcileRoomPresence(
+  room: Room,
+  isSocketLive: (socketId: string) => boolean,
+  onRoomUpdate?: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomDeleted?: (code: string) => void,
+): boolean {
+  let changed = false;
+  for (const player of room.players) {
+    if (player.isBot) continue;
+    const live = Boolean(player.socketId) && isSocketLive(player.socketId as string);
+    if (live && !player.connected) {
+      player.connected = true;
+      if (player.disconnectTimer) {
+        clearTimeout(player.disconnectTimer);
+        player.disconnectTimer = null;
+      }
+      changed = true;
+    } else if (
+      !live &&
+      player.connected &&
+      player.socketId &&
+      !isSocketLive(player.socketId) &&
+      onRoomUpdate &&
+      onRoomDeleted
+    ) {
+      noteDisconnect(room, player, onRoomUpdate, onRoomDeleted);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export type SocketPresence = {
+  /** Room this socket currently owns, if it still holds a seat. */
+  room: Room | null;
+  /** True only when this call cleared an away flag or a disconnect timer. */
+  changed: boolean;
+};
+
+/**
+ * Heartbeat from the socket that currently owns a seat.
+ * A socket that is already present does not change anything.
+ * A retired socket cannot clear someone else's away flag.
+ */
+export function markSocketPresent(socketId: string): SocketPresence {
+  if (!socketId || isRetiredSocket(socketId)) return { room: null, changed: false };
+  for (const room of rooms.values()) {
+    const player = room.players.find((p) => !p.isBot && p.socketId === socketId);
+    if (!player) continue;
+    if (player.connected && !player.disconnectTimer) return { room, changed: false };
+    player.connected = true;
+    if (!player.resultsForfeited) player.disconnectedAt = null;
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+    return { room, changed: true };
+  }
+  return { room: null, changed: false };
+}
+
+/**
+ * `room:ping` ack. Always ok. `onBroadcast` runs only when presence
+ * actually flipped back to present, so a steady heartbeat does not republish.
+ */
+export function applyRoomPing(socketId: string, onBroadcast?: (room: Room) => void): { ok: true } {
+  const presence = markSocketPresent(socketId);
+  if (presence.changed && presence.room) onBroadcast?.(presence.room);
+  return { ok: true };
+}
+
+export function setReconnectGraceForTests(ms: number): void {
+  reconnectGraceMs = ms;
+}
+
+export function setResultsWaitForTests(ms: number): void {
+  resultsWaitMs = ms;
+}
+
+export function clearRoomsForTests(): void {
+  for (const room of rooms.values()) {
+    clearAutomationTimers(room);
+    for (const player of room.players) {
+      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    }
+  }
+  rooms.clear();
+  retiredSockets.length = 0;
+  reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
+  resultsWaitMs = defaultResultsWaitMs();
 }
 
 export function getRoom(roomCode: string): Room | undefined {

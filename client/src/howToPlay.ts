@@ -1,3 +1,6 @@
+import type { Locale } from "./i18n/locale";
+import { translate } from "./i18n/translate";
+
 export type Axis = "row" | "col";
 export type Grid = [
   [number, number, number],
@@ -47,6 +50,36 @@ export const LAUNCH_FADE_MS = 600;
 export const HOW_TO_PROMPT_DELAY_MS = 1000;
 /** Session-only: intro already played in this tab. */
 export const INTRO_SESSION_KEY = "ninelock_intro_shown";
+/** Survives new sessions. Cleared only when site or app data is cleared. */
+export const INTRO_INSTALL_KEY = "ninelock_intro_seen";
+/** Ceiling for the launch overlay, measured from navigation start (`performance.now()`). */
+export const SPLASH_MAX_MS = 1500;
+/**
+ * How long the splash may remain after home can take a tap.
+ * A slow download already spent the ceiling, so this hold is 0 then.
+ */
+export const SPLASH_HOLD_AFTER_READY_MS = 500;
+
+/** Time since navigation start. Non-document realms (unit tests) report 0. */
+export function launchElapsedMs(): number {
+  try {
+    const entries = performance.getEntriesByType("navigation");
+    if (!entries || entries.length === 0) return 0;
+  } catch {
+    return 0;
+  }
+  const now = performance.now();
+  return Number.isFinite(now) && now > 0 ? now : 0;
+}
+
+/** Splash time still allowed once the app is ready. Never past the ceiling, never over half a second. */
+export function splashHoldAfterReady(elapsedMs: number): number {
+  const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  const untilCap = Math.max(0, SPLASH_MAX_MS - elapsed);
+  return Math.min(SPLASH_HOLD_AFTER_READY_MS, untilCap);
+}
+/** Visible skip control on every splash. */
+export const SKIP_TARGET_PX = 44;
 export const GUIDE_PLAYER_ID = "guide-you";
 export const GUIDE_BOT_ID = "guide-cpu";
 export const GUIDE_ROOM = "0000";
@@ -140,6 +173,46 @@ export function guideHoleTarget(step: GuideStep): string | null {
 }
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** True when this install, or this tab, has already shown the launch splash. */
+export function hasSeenIntro(install: StorageLike, session?: StorageLike | null): boolean {
+  try {
+    if (install.getItem(INTRO_INSTALL_KEY) === "1") return true;
+  } catch {
+    /* blocked install storage still consults the session flag */
+  }
+  if (!session) return false;
+  try {
+    return session.getItem(INTRO_SESSION_KEY) === "1";
+  } catch {
+    // Unreadable session storage must not trap the player on the splash.
+    return true;
+  }
+}
+
+export function markIntroSeen(install: StorageLike, session?: StorageLike | null): void {
+  try {
+    install.setItem(INTRO_INSTALL_KEY, "1");
+  } catch {
+    /* quota or blocked */
+  }
+  if (!session) return;
+  try {
+    session.setItem(INTRO_SESSION_KEY, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Invite links, a saved seat, the guide, and a splash already seen skip the overlay. */
+export function shouldSkipSplash(opts: {
+  roomCode: string | null;
+  savedSession: boolean;
+  guide: boolean;
+  seenIntro: boolean;
+}): boolean {
+  return opts.savedSession || opts.guide || Boolean(opts.roomCode) || opts.seenIntro;
+}
 
 export function hasFinishedHowTo(storage: StorageLike): boolean {
   let seen: string | null;
@@ -319,6 +392,48 @@ function elimCopy(
   };
 }
 
+function isolate(text: string): string {
+  return `\u2066${text}\u2069`;
+}
+
+/** Hebrew coach copy. English elimCopy stays the source of the exact test strings. */
+function elimCopyHe(
+  axis: Axis,
+  index: number,
+  values: LineValues,
+  gold: number,
+  silver: number,
+  tap: ElimMark | null,
+): { title: string; body: string } {
+  const line = isolate(lineLabel(axis, index));
+  const head = isolate(`${lineLabel(axis, index)}: ${values.join(" · ")}`);
+  const tapBit = tap
+    ? ` ${translate("he", "elimTap", { digit: tap.digit, cell: cellName(tap.row, tap.col) })}`
+    : "";
+  const note = translate("he", "silverMedal");
+  if (gold === 3) {
+    return { title: translate("he", "guideElimThree"), body: `${translate("he", "elimThreeBody", { head })}${tapBit}` };
+  }
+  if (gold === 0 && silver === 0) {
+    return {
+      title: translate("he", "guideElimMiss"),
+      body: `${translate("he", "elimMissBody", { head, line })}${tapBit}`,
+    };
+  }
+  if (gold === 0) {
+    return {
+      title: silver === 1 ? translate("he", "guideElimOneSilver") : translate("he", "guideElimSilver", { n: silver }),
+      body: `${translate("he", "elimSilverBody", { head, silver, note })}${tapBit}`,
+    };
+  }
+  const title = gold === 1 && silver === 0 ? translate("he", "guideElimOneGold") : translate("he", "guideElimCoins");
+  const body =
+    silver > 0
+      ? translate("he", "elimCoinsSilverBody", { head, gold, silver, note })
+      : translate("he", "elimCoinsBody", { head, gold, silver });
+  return { title, body: `${body}${tapBit}` };
+}
+
 export function eliminationAdvice(
   axis: Axis,
   index: number,
@@ -355,6 +470,7 @@ export function guideFeedback(
   index: number,
   values: LineValues,
   secret: Grid = GUIDE_SECRET,
+  locale: Locale = "en",
 ): {
   gold: number;
   silver: number;
@@ -367,7 +483,10 @@ export function guideFeedback(
   const coins = scoreLine(values, truth);
   const crosses = marksFromTruth(axis, index, values, truth);
   const tap = crosses[0] ?? null;
-  const copy = elimCopy(axis, index, values, coins.gold, coins.silver, tap);
+  const copy =
+    locale === "he"
+      ? elimCopyHe(axis, index, values, coins.gold, coins.silver, tap)
+      : elimCopy(axis, index, values, coins.gold, coins.silver, tap);
   return { gold: coins.gold, silver: coins.silver, crosses, tap, ...copy };
 }
 

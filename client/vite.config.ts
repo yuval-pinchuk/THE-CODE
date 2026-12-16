@@ -57,6 +57,8 @@ export default defineConfig(({ mode }) => {
           target: "http://localhost:3000",
           ws: true,
         },
+        "/privacy": { target: "http://localhost:3000" },
+        "/terms": { target: "http://localhost:3000" },
       },
     },
     build: {

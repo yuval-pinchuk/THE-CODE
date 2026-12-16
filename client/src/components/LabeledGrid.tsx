@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
   values: (number | null)[][];
@@ -8,6 +9,8 @@ type Props = {
   /** Highlight a whole guessed line (demo / tutorial). */
   highlight?: (row: number, col: number) => boolean;
   readOnly?: boolean;
+  /** Results screen passes this. Every cell is named either way ("Cell A-X: 5" or "Cell A-X, empty"). */
+  announceCells?: boolean;
 };
 
 export default function LabeledGrid({
@@ -17,8 +20,9 @@ export default function LabeledGrid({
   highlight,
   readOnly,
 }: Props) {
+  const { t } = useI18n();
   return (
-    <div className="grid-wrap" aria-label="3 by 3 code grid">
+    <div className="grid-wrap" dir="ltr" aria-label={t("gridLabel")}>
       <div className="grid-corner" />
       {COL_LABELS.map((label) => (
         <div key={label} className="grid-col-label">
@@ -39,6 +43,11 @@ export default function LabeledGrid({
                 className={`cell ${value ? "filled" : ""} ${isSelected || isHighlight ? "active" : ""} ${
                   !readOnly ? "selectable" : ""
                 }`}
+                aria-label={
+                  value === null
+                    ? t("cellEmpty", { cell: `${colLabel}-${rowLabel}` })
+                    : t("cellFilled", { cell: `${colLabel}-${rowLabel}`, digit: value })
+                }
                 onClick={() => onCellClick?.(r, c)}
                 disabled={readOnly}
               >

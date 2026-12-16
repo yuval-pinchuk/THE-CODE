@@ -10,6 +10,7 @@ import AssignmentCircle from "../components/AssignmentCircle";
 import Coins from "../components/Coins";
 import DeductionMatrix, {
   deductionSolveSeed,
+  NotesIntro,
   readCrossed,
   type SolvedLine,
 } from "../components/DeductionMatrix";
@@ -27,6 +28,12 @@ import {
   type CoinMarksMap,
 } from "../notesStorage";
 import { updateLockedBoard } from "../socket";
+import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
+import StatusText from "../i18n/StatusText";
+import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
+import { useDialogA11y } from "../useDialogA11y";
+import { canContinueAfterSolve, isSoloWinOverBots } from "../celebrationContinue";
 
 type Props = {
   state: PublicRoomState;
@@ -41,8 +48,13 @@ type Props = {
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
   onLeave: () => void;
+  /** Results screen opened the board. Show Spectating and Back to results. */
+  boardFromResults?: boolean;
+  onBackToResults?: () => void;
   onTourEvent?: (event: string) => void;
   onCrossedChange?: (crossed: boolean[][][]) => void;
+  /** Pins the deduction editor on this cell during how-to-play. */
+  tourEditorCell?: { row: number; col: number } | null;
 };
 
 /** Next empty cell after `from` in reading order, wrapping around; stays put if the grid is full. */
@@ -60,6 +72,27 @@ function nextEmptyCell(
   return from;
 }
 
+function ResultsReconnectWait({ name, deadline }: { name: string; deadline: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  const total = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const { t } = useI18n();
+  return (
+    <div className="banner warn" role="status">
+      {isComputerName(name) ? (
+        t("waitReconnectBot")
+      ) : (
+        <RichText id="waitReconnectNamed" values={{ name }} />
+      )}{" "}
+      <bdi dir="ltr">{clock}</bdi>
+    </div>
+  );
+}
+
 export default function Game({
   state,
   playerId,
@@ -73,7 +106,11 @@ export default function Game({
   onLeave,
   onTourEvent,
   onCrossedChange,
+  tourEditorCell = null,
+  boardFromResults = false,
+  onBackToResults,
 }: Props) {
+  const { t } = useI18n();
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   useEffect(() => {
     if (tourView) setView(tourView);
@@ -130,6 +167,12 @@ export default function Game({
     !me?.wantsRestart &&
     !showCelebration;
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
+  const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
+  const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
+  const guessDialogRef = useDialogA11y(Boolean(guessPopup) && !showCelebration, () => {
+    dismissGuessPopup();
+    onTourEvent?.("guess-result-dismissed");
+  }, guessPopup?.id ?? null);
 
   const solvedLines = useMemo<SolvedLine[]>(
     () =>
@@ -280,6 +323,14 @@ export default function Game({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+      {boardFromResults ? (
+        <div className="results-spectate-bar">
+          <p className="results-spectate-label">{t("spectating")}</p>
+          <button type="button" className="btn btn-primary" onClick={onBackToResults}>
+            {t("backToResults")}
+          </button>
+        </div>
+      ) : null}
       <div className="panel">
         {state.yourTargetName ? (
           <button
@@ -287,29 +338,57 @@ export default function Game({
             className="target-chip"
             onClick={() => setCircleOpen(true)}
           >
-            <strong>{state.yourTargetName}</strong> is your target
+            <RichText
+              id="isYourTarget"
+              values={{
+                name: shownPlayerName(
+                  t,
+                  state.yourTargetName,
+                  Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+                ),
+              }}
+            />
           </button>
         ) : null}
         <div className="legend">
           <span>
-            <span className="coin gold" /> Gold = right spot
+            <span className="coin gold" /> {t("goldLegend")}
           </span>
           <span>
-            <span className="coin silver" /> Silver = wrong spot
+            <span className="coin silver" /> {t("silverLegend")}
           </span>
         </div>
         <div style={{ height: "0.65rem" }} />
-        {state.paused ? (
-          <div className="banner warn">{state.message}</div>
-        ) : hasSolved ? (
-          <div className="banner win">
-            {state.message ?? "You solved your target — waiting for others…"}
-          </div>
-        ) : myTurn ? (
-          <div className="banner">Your turn — guess a line or try to solve</div>
+        {state.resultsWait ? (
+          <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
         ) : (
-          <div className="banner warn">
-            Waiting for {turnPlayer?.name ?? "next player"}…
+          <div
+            className={
+              state.paused
+                ? "banner warn"
+                : hasSolved
+                  ? "banner win"
+                  : myTurn
+                    ? "banner"
+                    : "banner warn"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {state.paused ? (
+              <StatusText state={state} />
+            ) : hasSolved ? (
+              state.messageCode ? <StatusText state={state} /> : state.message ?? t("solvedWaiting")
+            ) : myTurn ? (
+              t("yourTurn")
+            ) : turnPlayer && isComputerName(turnPlayer.name, turnPlayer.isBot) ? (
+              t("waitingForBot")
+            ) : (
+              <RichText
+                id="waitingForNamed"
+                values={{ name: turnPlayer?.name ?? t("nextPlayer") }}
+              />
+            )}
           </div>
         )}
         {error ? (
@@ -327,7 +406,7 @@ export default function Game({
           data-guide="tab-notes"
           onClick={() => setView("notes")}
         >
-          Notes
+          {t("notes")}
         </button>
         <button
           type="button"
@@ -335,34 +414,34 @@ export default function Game({
           data-guide="tab-history"
           onClick={() => setView("history")}
         >
-          History
+          {t("history")}
         </button>
         <button
           type="button"
           className={view === "code" ? "active" : ""}
           onClick={() => setView("code")}
         >
-          My code
+          {t("myCode")}
         </button>
       </div>
 
-      <div className="panel">
+      <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (
           <>
-            <h2>Your code</h2>
+            <h2>{t("yourCode")}</h2>
             {state.yourGrid ? (
               <LabeledGrid values={state.yourGrid} readOnly />
             ) : (
-              <p>No code</p>
+              <p>{t("noCode")}</p>
             )}
           </>
         ) : view === "history" ? (
           <>
             <div data-guide="history-panel">
-            <h2>History</h2>
+            <h2>{t("history")}</h2>
             {state.history.length === 0 ? (
               <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
-                No guesses yet.
+                {t("noGuesses")}
               </p>
             ) : (
               <>
@@ -372,7 +451,7 @@ export default function Game({
                     className={`chip ${historyFilter === "all" ? "selected" : ""}`}
                     onClick={() => setHistoryFilter("all")}
                   >
-                    All
+                    {t("all")}
                   </button>
                   {state.players.map((p) => (
                     <button
@@ -381,13 +460,13 @@ export default function Game({
                       className={`chip ${historyFilter === p.id ? "selected" : ""}`}
                       onClick={() => setHistoryFilter(p.id)}
                     >
-                      {p.id === playerId ? "You" : p.name}
+                      {p.id === playerId ? t("you") : <PlayerName name={p.name} bot={p.isBot} />}
                     </button>
                   ))}
                 </div>
                 {filteredHistory.length === 0 ? (
                   <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
-                    No moves for this filter.
+                    {t("noMovesFilter")}
                   </p>
                 ) : (
                   <ul className="history">
@@ -395,9 +474,14 @@ export default function Game({
                       if (entry.kind !== "guess") {
                         return (
                           <li key={entry.id}>
-                            <strong>{entry.playerName}</strong> tried to solve{" "}
-                            {entry.targetName}’s code —{" "}
-                            {entry.correct ? "correct!" : "wrong"}
+                            <RichText
+                              id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
+                              values={{
+                                name: shownPlayerName(t, entry.playerName),
+                                target: entry.targetName,
+                                result: entry.correct ? t("correctBang") : t("wrong"),
+                              }}
+                            />
                           </li>
                         );
                       }
@@ -413,8 +497,10 @@ export default function Game({
 
                       const body = (
                         <>
-                          <strong>{entry.playerName}</strong> · {entry.label}:{" "}
-                          {entry.values.join(" ")}{" "}
+                          <PlayerName name={entry.playerName} /> ·{" "}
+                          <span dir="ltr">
+                            {entry.label}: {entry.values.join(" ")}
+                          </span>{" "}
                           <Coins
                             gold={entry.gold}
                             silver={entry.silver}
@@ -450,11 +536,11 @@ export default function Game({
           </>
         ) : (
           <>
-            <h2>Deduction board</h2>
-            <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-              Cross out numbers that can’t fit {state.yourTargetName ?? "your target"}’s
-              cells.
-            </p>
+            <h2>{t("deductionBoard")}</h2>
+            <NotesIntro
+              name={state.yourTargetName}
+              bot={Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot)}
+            />
             <div data-guide="deduction-board">
             <DeductionMatrix
               storageKey={notesStorageKey(
@@ -473,6 +559,7 @@ export default function Game({
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
+              editorCell={tourEditorCell}
             />
             </div>
           </>
@@ -509,38 +596,56 @@ export default function Game({
         />
       ) : null}
 
-      {tour ? null : (
-        <>
-      <button
-        type="button"
-        className="btn btn-coral"
-        disabled={busy || me?.wantsRestart}
-        onClick={onRestart}
-      >
-        Restart
-      </button>
-      <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
-        Leave room
-      </button>
-        </>
+      {tour || boardFromResults ? null : (
+        <div className="restart-actions">
+          <p className="restart-note">{t("restartNote")}</p>
+          <button
+            type="button"
+            className="btn btn-ghost restart-btn"
+            disabled={busy || me?.wantsRestart}
+            onClick={onRestart}
+          >
+            {t("restart")}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
+            {t("leaveRoom")}
+          </button>
+        </div>
       )}
 
       {solveOpen ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          ref={solveDialogRef}
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="solve-dialog-title"
+        >
           <div className="modal solve-modal">
             <button
               type="button"
               className="solve-modal-close"
-              aria-label="Cancel solve"
+              aria-label={t("cancelSolve")}
               onClick={() => setSolveOpen(false)}
             >
               ×
             </button>
-            <h2 style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingRight: "2.5rem" }}>
-              Solve {state.yourTargetName ?? "target"}’s code
+            <h2
+              id="solve-dialog-title"
+              style={{ fontFamily: "var(--font-display)", marginTop: 0, paddingInlineEnd: "2.5rem" }}
+            >
+              {state.yourTargetName &&
+              isComputerName(
+                state.yourTargetName,
+                Boolean(state.players.find((player) => player.id === state.yourTargetId)?.isBot),
+              ) ? (
+                t("solveTitleBot")
+              ) : (
+                <RichText id="solveTitle" values={{ name: state.yourTargetName ?? t("target") }} />
+              )}
             </h2>
             <p style={{ color: "var(--muted)", fontWeight: 700 }}>
-              Fill the full 3×3. A wrong solve ends your turn.
+              {t("solveHelp")}
             </p>
             <LabeledGrid
               values={solveGrid}
@@ -565,7 +670,7 @@ export default function Game({
                   setSolveOpen(false);
                 }}
               >
-                Submit solve
+                {t("submitSolve")}
               </button>
             </div>
           </div>
@@ -574,10 +679,11 @@ export default function Game({
 
       {wrongSolveFlash ? (
         <div
+          ref={wrongSolveRef}
           className="modal-backdrop wrong-solve-backdrop"
           role="status"
           aria-live="assertive"
-          aria-label="Wrong solve"
+          aria-label={t("wrongSolve")}
           onClick={() => setWrongSolveFlash(false)}
         >
           <div className="wrong-solve-burst">
@@ -589,7 +695,7 @@ export default function Game({
               <path className="wrong-solve-arm wrong-solve-arm-a" d="M22 22 L78 78" />
               <path className="wrong-solve-arm wrong-solve-arm-b" d="M78 22 L22 78" />
             </svg>
-            <p className="wrong-solve-label">Wrong</p>
+            <p className="wrong-solve-label">{t("wrong")}</p>
           </div>
         </div>
       ) : null}
@@ -616,10 +722,11 @@ export default function Game({
       {guessPopup && !showCelebration ? (
         <div
           key={guessPopup.id}
+          ref={guessDialogRef}
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Guess result"
+          aria-labelledby="guess-result-title"
           onClick={() => {
             dismissGuessPopup();
             onTourEvent?.("guess-result-dismissed");
@@ -630,12 +737,16 @@ export default function Game({
             onClick={(e) => e.stopPropagation()}
           >
             <p className="guess-result-kicker">
-              {guessPopup.playerId === playerId ? "Your guess" : `${guessPopup.playerName} guessed`}
+              {guessPopup.playerId === playerId ? (
+                t("yourGuess")
+              ) : (
+                <RichText id="namedGuessed" values={{ name: shownPlayerName(t, guessPopup.playerName) }} />
+              )}
             </p>
-            <h2 className="guess-result-title">
-              Line {guessPopup.label}
+            <h2 id="guess-result-title" className="guess-result-title">
+              <span dir="ltr">{t("lineLabel", { label: guessPopup.label })}</span>
             </h2>
-            <div className="guess-result-digits" aria-label={`Guess ${guessPopup.values.join(" ")}`}>
+            <div className="guess-result-digits" dir="ltr" aria-label={t("guessDigits", { digits: guessPopup.values.join(" ") })}>
               {guessPopup.values.map((v, i) => (
                 <span key={i} className="guess-result-digit">
                   {v}
@@ -667,8 +778,9 @@ export default function Game({
               />
             </div>
             <p className="guess-result-summary">
-              {guessPopup.gold} gold · {guessPopup.silver} silver
-              {guessPopup.gold === 0 && guessPopup.silver === 0 ? " · miss" : ""}
+              {guessPopup.gold === 0 && guessPopup.silver === 0
+                ? t("goldSilverMiss", { gold: guessPopup.gold, silver: guessPopup.silver })
+                : t("goldSilver", { gold: guessPopup.gold, silver: guessPopup.silver })}
             </p>
             <button
               type="button"
@@ -679,7 +791,7 @@ export default function Game({
                 onTourEvent?.("guess-result-dismissed");
               }}
             >
-              Continue
+              {t("continue")}
             </button>
           </div>
         </div>
@@ -708,14 +820,13 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}
           busy={busy}
-          canContinue={state.players.some(
-            (p) => !p.hasSolved && !p.wantsRestart,
-          )}
+          canContinue={canContinueAfterSolve(state.players, playerId)}
+          soloWin={isSoloWinOverBots(state.players, playerId)}
           onContinue={() => setDismissedCelebrationKey(celebrationKey)}
           onRestart={() => {
             setDismissedCelebrationKey(celebrationKey);

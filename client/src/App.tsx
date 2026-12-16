@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
-import { confirmExitApp, useBackButton } from "./useBackButton";
+import { useBackButton } from "./useBackButton";
+import ConfirmDialog from "./components/ConfirmDialog";
+import { isComputerName } from "./components/PlayerName";
+import { cancelOpenNotesReset } from "./components/DeductionMatrix";
+import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
+import LeaveBanner from "./components/LeaveBanner";
+import RoomRoster from "./components/RoomRoster";
+import { roomCodeFromDeepLink } from "./deepLink";
+import { noticesForTransition } from "@shared/leaveNotice";
 import type {
   Axis,
   Difficulty,
@@ -10,6 +18,7 @@ import type {
   LineValues,
   PlayerChoice,
   PublicRoomState,
+  RoomNotice,
   TimeChoice,
 } from "@shared/types";
 import ConnectionStatus from "./components/ConnectionStatus";
@@ -18,26 +27,37 @@ import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
   HOW_TO_PROMPT_DELAY_MS,
-  INTRO_SESSION_KEY,
+  hasSeenIntro,
   markHowToFinished,
+  markIntroSeen,
   readGuideHash,
   shouldOfferHowTo,
+  shouldSkipSplash,
 } from "./howToPlay";
+import { releaseNativeSplash } from "./nativeSplash";
+import { type ConfirmLabel } from "./copy";
+import { freshRoomJoin, sessionTokenForRoom } from "./freshRoom";
+import { useI18n } from "./i18n/I18nProvider";
+import { presentError, type AckError } from "./i18n/presentError";
+import { RichText } from "./i18n/RichText";
 import Game from "./screens/Game";
 import GuidePlay from "./screens/GuidePlay";
 import LaunchSequence from "./screens/LaunchSequence";
 import UpdateRestartPrompt from "./components/UpdateRestartPrompt";
 import LearnPrompt from "./screens/LearnPrompt";
 import Lobby from "./screens/Lobby";
+import RoundResults from "./screens/RoundResults";
 import { usePlayUpdate, type UpdateSurface } from "./usePlayUpdate";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
+import { showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
   findMatch,
+  forceReconnect,
   guessLine,
   joinRoom,
   kickPlayer,
@@ -46,6 +66,7 @@ import {
   onKicked,
   onRoomState,
   onSessionReplaced,
+  pingServer,
   requestRestart,
   setCode,
   solveCode,
@@ -58,6 +79,8 @@ const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
 const ROOM_KEY = "ofiny_room_code";
 const NAME_KEY = "ofiny_name";
+/** Pull room state on a live socket only after this long with no update. */
+const ROOM_STATE_STALE_MS = 60_000;
 
 /** True when this device remembers a room it should be rejoining. */
 function hasSavedSession(): boolean {
@@ -70,16 +93,22 @@ function hasSavedSession(): boolean {
 }
 
 function shouldSkipLaunch(): boolean {
-  if (hasSavedSession()) return true;
-  if (readGuideHash(window.location.hash)) return true;
+  let session: Storage | null = null;
   try {
-    return sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+    session = window.sessionStorage;
   } catch {
     return true;
   }
+  return shouldSkipSplash({
+    roomCode: readRoomFromUrl(),
+    savedSession: hasSavedSession(),
+    guide: Boolean(readGuideHash(window.location.hash)),
+    seenIntro: hasSeenIntro(safeLocalStorage, session),
+  });
 }
 
 export default function App() {
+  const { t, locale } = useI18n();
   // Call sites in this component keep the name `localStorage`, but it is the
   // wrapper. A blocked WebView throws on the real object before getItem runs,
   // including from the how-to prompt effect after the first paint.
@@ -87,13 +116,16 @@ export default function App() {
   const [state, setState] = useState<PublicRoomState | null>(null);
   // Shown instead of the home form while we're getting back into a saved room.
   const [reconnecting, setReconnecting] = useState(() => hasSavedSession());
-  const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const [reconnectAck, setReconnectError] = useState<AckError | null>(null);
+  const reconnectError = reconnectAck ? presentError(reconnectAck, locale) : null;
   const rejoinRef = useRef<(() => Promise<void>) | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(
     () => localStorage.getItem(PLAYER_KEY),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorAck, setError] = useState<AckError | null>(null);
+  const error = errorAck ? presentError(errorAck, locale) : null;
+  const [needsResync, setNeedsResync] = useState(false);
   const [linkRoomCode, setLinkRoomCode] = useState(() => readRoomFromUrl());
   const [launchDone, setLaunchDone] = useState(shouldSkipLaunch);
   const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
@@ -102,17 +134,60 @@ export default function App() {
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
+  const hasStateRef = useRef(false);
+  const linkRoomRef = useRef<string | null>(null);
+  const joinRef = useRef<(name: string, roomCode: string) => Promise<void>>(async () => {});
+  const [confirmRequest, setConfirmRequest] = useState<{
+    message: string;
+    confirmLabel: ConfirmLabel;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  const confirmRef = useRef<typeof confirmRequest>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<string | null>(null);
+  const resultsBackRef = useRef<(() => boolean) | null>(null);
+  const playAgainLock = useRef(false);
+  const [viewingBoard, setViewingBoard] = useState(false);
+  const [playAgainFailed, setPlayAgainFailed] = useState(false);
+  const playAgainError = playAgainFailed ? t("playAgainError") : null;
+  const lastRoomStateAt = useRef(Date.now());
+  const prevRoomRef = useRef<PublicRoomState | null>(null);
+  const [leaveNotices, setLeaveNotices] = useState<RoomNotice[]>([]);
 
-  useEffect(() => onRoomState(setState), []);
+  useEffect(() => onRoomState((next) => {
+    lastRoomStateAt.current = Date.now();
+    setState(next);
+  }), []);
+  useEffect(() => {
+    if (prevRoomRef.current === state) return;
+    const notices = noticesForTransition(prevRoomRef.current, state);
+    prevRoomRef.current = state;
+    setLeaveNotices((current) => {
+      if (
+        current.length === notices.length &&
+        current.every((notice, index) => notice.id === notices[index]?.id && notice.text === notices[index]?.text)
+      ) {
+        return current;
+      }
+      return notices;
+    });
+  }, [state]);
+  hasStateRef.current = state !== null;
   useEffect(() => onSessionReplaced(() => {
-    // Do not clear shared localStorage: another tab may now own this session.
+    // Another connection took the seat. Do not open a new socket here:
+    // a visible client that reclaims immediately will retire the other
+    // window, which then does the same, forever. Foreground (resume /
+    // visibility) is what takes the seat back. Leave storage alone so
+    // that other window can keep the session.
     replacedRef.current = true;
-    setState(null);
+    setNeedsResync(false);
     setReconnecting(false);
     setReconnectError(null);
-    setError("This game is open in another window. Reopen the room to resume.");
+    setState(null);
+    setError({
+      error: "This game is open in another window. Reopen the room to resume.",
+      errorCode: "SESSION_REPLACED",
+    });
   }), []);
 
   useEffect(
@@ -125,7 +200,10 @@ export default function App() {
         setRoomInUrl(null);
         setLinkRoomCode(null);
         setState(null);
-        setError("The manager removed you from the room.");
+        setError({
+          error: "The manager removed you from the room.",
+          errorCode: "KICKED_YOU",
+        });
       }),
     [],
   );
@@ -161,6 +239,11 @@ export default function App() {
       const savedRoom = localStorage.getItem(ROOM_KEY);
       const savedName = localStorage.getItem(NAME_KEY);
       const savedToken = localStorage.getItem(SESSION_KEY);
+      const linked = linkRoomRef.current;
+      if (linked && savedRoom && linked !== savedRoom) {
+        setReconnecting(false);
+        return;
+      }
 
       if (urlRoom && savedRoom && urlRoom !== savedRoom) {
         setReconnecting(false);
@@ -168,10 +251,11 @@ export default function App() {
       }
       if (!savedRoom || !savedName || !savedToken) {
         setReconnecting(false);
+        setNeedsResync(false);
         return;
       }
 
-      setReconnecting(true);
+      if (!hasStateRef.current) setReconnecting(true);
       ensureConnected();
       rejoinInFlight.current = true;
       try {
@@ -180,19 +264,41 @@ export default function App() {
           roomCode: savedRoom,
           sessionToken: savedToken,
         });
-        if (leavingRef.current || replacedRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
+        if (replacedRef.current) return;
         if (!res.ok) {
+          if (res.errorCode === "SESSION_REPLACED") {
+            // This socket already lost the seat. Stop, same as room:sessionReplaced.
+            // A new socket here would take the seat back and bounce forever.
+            replacedRef.current = true;
+            setNeedsResync(false);
+            setReconnecting(false);
+            setReconnectError(null);
+            setState(null);
+            setError({
+      error: "This game is open in another window. Reopen the room to resume.",
+      errorCode: "SESSION_REPLACED",
+    });
+            return;
+          }
           if (res.errorCode === "INVALID_SESSION") {
             // The seat is really gone: forget it and tell the player why.
             localStorage.removeItem(ROOM_KEY);
             localStorage.removeItem(SESSION_KEY);
             setState(null);
             setReconnecting(false);
+            setNeedsResync(false);
             setReconnectError(null);
-            setError(`Couldn’t rejoin room ${savedRoom}: ${res.error}`);
+            setError({
+              error: `Couldn’t rejoin room ${savedRoom}: ${res.error}`,
+              errorCode: "REJOIN_FAILED",
+              errorParams: { code: savedRoom, detail: res.error },
+              cause: res,
+            });
           } else {
-            // Timeouts / offline: keep trying (see the retry loop below).
-            setReconnectError(res.error);
+            // Timeouts / offline: keep trying, including when a stale room is on screen.
+            setReconnectError(res);
+            if (hasStateRef.current) setNeedsResync(true);
           }
           return;
         }
@@ -201,8 +307,12 @@ export default function App() {
           setPlayerId(res.playerId);
         }
         setRoomInUrl(savedRoom);
-        if (res.state) setState(res.state);
+        if (res.state) {
+          lastRoomStateAt.current = Date.now();
+          setState(res.state);
+        }
         setReconnecting(false);
+        setNeedsResync(false);
         setReconnectError(null);
         void syncAlerts();
       } finally {
@@ -211,10 +321,29 @@ export default function App() {
     }
     rejoinRef.current = rejoinFromStorage;
 
+    let lastHeal = 0;
+    const pageHidden = () => document.visibilityState === "hidden";
+    async function healAndResync() {
+      if (pageHidden() || leavingRef.current) return;
+      const now = Date.now();
+      if (now - lastHeal < 800) return;
+      lastHeal = now;
+      // Foreground means this device should be present, even after another window took the seat.
+      replacedRef.current = false;
+      const alive = await pingServer(2000);
+      if (pageHidden() || leavingRef.current) return;
+      if (!alive) {
+        // State can still be on screen from before the socket died. Mark a
+        // resync so the retry loop below does not wait for an empty room.
+        if (hasSavedSession()) setNeedsResync(true);
+        forceReconnect();
+      }
+      await rejoinFromStorage();
+    }
+
     function resumeSession() {
       if (document.visibilityState && document.visibilityState !== "visible") return;
-      ensureConnected();
-      void rejoinFromStorage();
+      void healAndResync();
     }
 
     void rejoinFromStorage();
@@ -228,20 +357,67 @@ export default function App() {
 
     const nativeListener = Capacitor.isNativePlatform()
       ? NativeApp.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) {
-            ensureConnected();
-            void rejoinFromStorage();
-          }
+          if (isActive) void healAndResync();
+        })
+      : null;
+    const resumeListener = Capacitor.isNativePlatform()
+      ? NativeApp.addListener("resume", () => {
+          void healAndResync();
         })
       : null;
 
+    const heartbeat = window.setInterval(() => {
+      // A replaced window must not open a new socket here. Foreground takes the seat back.
+      if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
+      if (!hasSavedSession()) return;
+      void (async () => {
+        const alive = await pingServer(2000);
+        if (document.visibilityState === "hidden" || leavingRef.current || replacedRef.current) return;
+        if (!alive) {
+          // Dead socket: the room on screen may be stale. Rejoin until it lands.
+          setNeedsResync(true);
+          forceReconnect();
+          await rejoinFromStorage();
+          return;
+        }
+        // A visible page that stopped hearing room updates (a frozen WebView
+        // that never fired resume) pulls state once a minute, not every tick.
+        if (hasStateRef.current && Date.now() - lastRoomStateAt.current > ROOM_STATE_STALE_MS) {
+          await rejoinFromStorage();
+        }
+      })();
+    }, 12000);
+
     return () => {
+      window.clearInterval(heartbeat);
       void nativeListener?.then((listener) => listener.remove()).catch(() => {});
+      void resumeListener?.then((listener) => listener.remove()).catch(() => {});
 
       offConnect();
       document.removeEventListener("visibilitychange", resumeSession);
       window.removeEventListener("pageshow", resumeSession);
       window.removeEventListener("focus", resumeSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    const open = (url: string | undefined) => {
+      if (cancelled || !url) return;
+      const code = roomCodeFromDeepLink(url);
+      if (!code) return;
+      linkRoomRef.current = code;
+      setLinkRoomCode(code);
+      setRoomInUrl(code);
+      const name = localStorage.getItem(NAME_KEY);
+      if (name) void joinRef.current(name, code);
+    };
+    void NativeApp.getLaunchUrl().then((launch) => open(launch?.url));
+    const listener = NativeApp.addListener("appUrlOpen", (event) => open(event.url));
+    return () => {
+      cancelled = true;
+      void listener.then((handle) => handle.remove()).catch(() => {});
     };
   }, []);
 
@@ -251,34 +427,40 @@ export default function App() {
   }, [state]);
 
   // While reconnecting, keep retrying so a missed connect event can't strand the player.
+  // needsResync covers a room that is still on screen after the socket died:
+  // that used to return early (`if (state)`) and never rejoin.
   useEffect(() => {
-    if (state || !reconnecting) return;
+    if (!reconnecting && !needsResync) return;
     const t = window.setInterval(() => {
       ensureConnected();
       void rejoinRef.current?.();
     }, 3000);
     return () => window.clearInterval(t);
-  }, [state, reconnecting]);
+  }, [reconnecting, needsResync]);
 
   function cancelReconnect() {
     localStorage.removeItem(ROOM_KEY);
     localStorage.removeItem(SESSION_KEY);
     setReconnecting(false);
+    setNeedsResync(false);
     setReconnectError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);
   }
 
-  async function handleJoin(name: string, roomCode: string) {
+  async function handleJoin(
+    name: string,
+    roomCode: string,
+    intent: "create" | "join" = "join",
+  ) {
     replacedRef.current = false;
     setBusy(true);
     setError(null);
     const res = await joinRoom({
       name,
       roomCode,
-      sessionToken: localStorage.getItem(ROOM_KEY) === roomCode
-        ? localStorage.getItem(SESSION_KEY) ?? undefined
-        : undefined,
+      intent,
+      sessionToken: sessionTokenForRoom(localStorage, ROOM_KEY, SESSION_KEY, roomCode),
     });
     setBusy(false);
     if (!res.ok) {
@@ -286,11 +468,13 @@ export default function App() {
         localStorage.removeItem(ROOM_KEY);
         localStorage.removeItem(SESSION_KEY);
       }
-      setError(res.error);
+      setError(res);
       return;
     }
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? roomCode, name, res.state);
   }
+
+  joinRef.current = handleJoin;
 
   function rememberSession(playerIdValue: string | undefined, sessionToken: string | undefined, roomCode: string, name: string, next?: PublicRoomState) {
     replacedRef.current = false;
@@ -304,20 +488,40 @@ export default function App() {
     localStorage.setItem(NAME_KEY, name);
     setRoomInUrl(roomCode);
     setLinkRoomCode(roomCode);
-    if (next) setState(next);
+    if (next) {
+      lastRoomStateAt.current = Date.now();
+      setState(next);
+    }
     void syncAlerts();
   }
 
   async function handleSetTurnLimit(turnSeconds: number) {
     const res = await setTurnLimit(turnSeconds);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
+  }
+
+  function askConfirm(message: string, confirmLabel: ConfirmLabel): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (confirmRef.current) confirmRef.current.resolve(false);
+      const request = { message, confirmLabel, resolve };
+      confirmRef.current = request;
+      setConfirmRequest(request);
+    });
+  }
+
+  function settleConfirm(ok: boolean) {
+    const current = confirmRef.current;
+    if (!current) return;
+    confirmRef.current = null;
+    setConfirmRequest(null);
+    current.resolve(ok);
   }
 
   async function handleKick(targetId: string, targetName: string) {
-    if (!window.confirm(`Remove ${targetName} from the room?`)) return;
+    if (!(await askConfirm(isComputerName(targetName) ? t("removeAskBot") : t("removeAsk", { name: targetName }), t("remove")))) return;
     setError(null);
     const res = await kickPlayer(targetId);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleStart() {
@@ -325,7 +529,7 @@ export default function App() {
     setError(null);
     const res = await startGame();
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleVsComputer(name: string, difficulty: Difficulty, turnSeconds: number) {
@@ -334,7 +538,7 @@ export default function App() {
     const res = await startVsComputer({ name, difficulty, turnSeconds });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(res);
       return;
     }
     const roomCode = res.state?.code ?? "";
@@ -360,7 +564,7 @@ export default function App() {
     const res = await findMatch({ name, players, timeChoice });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(res);
       return;
     }
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
@@ -371,7 +575,7 @@ export default function App() {
     setError(null);
     const res = await startGame({ difficulty, turnSeconds });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleSetCode(grid: Grid) {
@@ -379,7 +583,7 @@ export default function App() {
     setError(null);
     const res = await setCode({ grid });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
@@ -387,7 +591,7 @@ export default function App() {
     setError(null);
     const res = await guessLine({ axis, index, values });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
     if (res.ok && Capacitor.isNativePlatform()) {
       void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
     }
@@ -399,22 +603,46 @@ export default function App() {
     setError(null);
     const res = await solveCode({ grid });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
+  }
+
+  const resultsRoundId = state?.results?.roundId ?? null;
+  useEffect(() => {
+    setViewingBoard(false);
+    playAgainLock.current = false;
+    setPlayAgainFailed(false);
+  }, [resultsRoundId]);
+
+  const bindResultsBack = useCallback((handler: (() => boolean) | null) => {
+    resultsBackRef.current = handler;
+  }, []);
+
+  async function handlePlayAgain() {
+    if (playAgainLock.current) return;
+    playAgainLock.current = true;
+    setPlayAgainFailed(false);
+    setBusy(true);
+    const res = await requestRestart();
+    setBusy(false);
+    if (!res.ok) {
+      playAgainLock.current = false;
+      setPlayAgainFailed(true);
+    }
   }
 
   async function handleRestart() {
-    if (!window.confirm("Restart this game? You’ll wait until everyone restarts or leaves.")) {
+    if (!(await askConfirm(t("restartAsk"), t("restart")))) {
       return;
     }
     setBusy(true);
     setError(null);
     const res = await requestRestart();
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(res);
   }
 
   async function handleLeave() {
-    if (!window.confirm("Leave this game?")) {
+    if (!(await askConfirm(t("leaveAsk"), t("leave")))) {
       return;
     }
     leavingRef.current = true;
@@ -433,9 +661,24 @@ export default function App() {
   }
 
   function handleGoHome() {
+    linkRoomRef.current = null;
     setError(null);
     setRoomInUrl(null);
     setLinkRoomCode(null);
+  }
+
+  function handleCreateNewRoom(name: string) {
+    // Drop the dead invite before create. An empty code asks the server for a new room.
+    // Clear any saved seat first: removing the invite link would otherwise make that
+    // seat look current, and rejoin could land in the old room while this create runs.
+    linkRoomRef.current = null;
+    const next = freshRoomJoin(localStorage, name, ROOM_KEY, SESSION_KEY);
+    setReconnecting(false);
+    setNeedsResync(false);
+    setReconnectError(null);
+    setLinkRoomCode(null);
+    setRoomInUrl(null);
+    void handleJoin(next.name, next.roomCode, next.intent);
   }
 
   function clearGuideHash() {
@@ -453,19 +696,41 @@ export default function App() {
     if (theme) theme.setAttribute("content", "#0b3d4a");
   }
 
+  function removeBootSplash() {
+    document.getElementById("boot-splash")?.remove();
+  }
+
   function finishLaunch() {
+    let session: Storage | null = null;
     try {
-      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      session = window.sessionStorage;
     } catch {
-      /* private mode */
+      session = null;
     }
+    markIntroSeen(localStorage, session);
+    removeBootSplash();
     markAppReady();
     setLaunchDone(true);
   }
 
   useEffect(() => {
-    if (launchDone) markAppReady();
+    releaseNativeSplash();
+  }, []);
+
+  useEffect(() => {
+    if (!launchDone) return;
+    removeBootSplash();
+    markAppReady();
   }, [launchDone]);
+
+  // A room link can arrive after the splash has started (native app link).
+  // Dismiss the overlay without counting it as the once-per-install showing.
+  useEffect(() => {
+    if (!linkRoomCode || launchDone) return;
+    markAppReady();
+    setHomeUnder(true);
+    setLaunchDone(true);
+  }, [linkRoomCode, launchDone]);
 
   useEffect(() => {
     if (!launchDone || guide || state || reconnecting) {
@@ -479,7 +744,14 @@ export default function App() {
       offerHowTo = true;
     }
     if (!offerHowTo) return;
-    const t = window.setTimeout(() => setLearnPrompt(true), HOW_TO_PROMPT_DELAY_MS);
+    const t = window.setTimeout(() => {
+      // The name field is autofocused. On Android 15 the keyboard eats the
+      // first Back, so Home Back never reaches the app and the smoke test
+      // stays in the foreground. Drop focus before the prompt covers it.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+      setLearnPrompt(true);
+    }, HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [launchDone, guide, state, reconnecting]);
 
@@ -515,8 +787,9 @@ export default function App() {
 
   const phase = state?.phase;
   const me = state?.players.find((p) => p.id === playerId);
-  const inWaitingRoom =
-    Boolean(state && phase === "playing" && me?.wantsRestart && playerId);
+  const showResults = showsResultsScreen(state, playerId, viewingBoard);
+  const showWaiting = showsRestartWaitingRoom(state, playerId);
+  const inWaitingRoom = showWaiting;
   // A room, including its lobby, and the how-to prompt defer the update UI.
   const updateSurface: UpdateSurface =
     launchDone && !guide && !reconnecting && !learnPrompt && !state ? "home" : "away";
@@ -538,11 +811,30 @@ export default function App() {
       return true;
     }
 
+    if (confirmRef.current) {
+      settleConfirm(false);
+      return true;
+    }
+
+    if (cancelOpenNotesReset()) return true;
+
+    if (viewingBoard) {
+      setViewingBoard(false);
+      return true;
+    }
+
+    if (resultsBackRef.current?.()) return true;
+
+    if (state?.results && phase === "playing") {
+      void handleLeave();
+      return true;
+    }
+
     if (state && phase === "playing" && !me?.wantsRestart) {
-      const shouldExit = confirmExitApp(
-        "You're in an active game. Are you sure you want to leave the app?",
-      );
-      return !shouldExit;
+      void askConfirm(t("leaveAppAsk"), t("leave")).then((ok) => {
+        if (ok) void NativeApp.exitApp();
+      });
+      return true;
     }
 
     if (state && (phase === "lobby" || phase === "setup" || inWaitingRoom)) {
@@ -551,12 +843,28 @@ export default function App() {
     }
 
     return false;
-  }, [guide, reconnecting, state, phase, me?.wantsRestart, inWaitingRoom, updateSurface, playUpdate.restartVisible, playUpdate.dismissRestart]);
+  }, [
+    guide,
+    reconnecting,
+    state,
+    phase,
+    me?.wantsRestart,
+    inWaitingRoom,
+    viewingBoard,
+    t,
+    updateSurface,
+    playUpdate.restartVisible,
+    playUpdate.dismissRestart,
+  ]);
 
   useBackButton(handleBackButton);
 
+  const inGame = Boolean(state && (phase === "setup" || phase === "playing"));
+
   return (
     <>
+      <div className="safe-area-bar" aria-hidden="true" />
+      <LeaveBanner notices={leaveNotices} />
       {!launchDone ? (
         <LaunchSequence
           onRevealHome={() => {
@@ -569,12 +877,21 @@ export default function App() {
       {homeUnder || launchDone ? (
     <>
       {launchDone ? <ConnectionStatus /> : null}
-      <div className="app-shell">
+      <div className={`app-shell${showResults ? " results-open" : ""}`}>
         <header>
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
-          <p className="tagline">Crack the 3×3 code</p>
+          <p className="tagline">{t("tagline")}</p>
+          {languagePickerVisible({
+            guide,
+            reconnecting,
+            inRoom: Boolean(state),
+            phase,
+          }) ? (
+            <LanguagePicker />
+          ) : null}
+        {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
@@ -583,9 +900,9 @@ export default function App() {
 
       {!state && reconnecting ? (
         <div className="panel">
-          <h2>Reconnecting…</h2>
+          <h2>{t("reconnecting")}</h2>
           <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-            Getting you back into room {localStorage.getItem(ROOM_KEY) ?? ""}.
+            <RichText id="reconnectingBody" values={{ code: localStorage.getItem(ROOM_KEY) ?? "" }} />
           </p>
           {reconnectError ? <div className="error">{reconnectError}</div> : null}
           <button
@@ -596,12 +913,12 @@ export default function App() {
               void rejoinRef.current?.();
             }}
           >
-            Retry now
+            {t("retryNow")}
           </button>
           <div style={{ height: "0.65rem" }} />
           <div style={{ display: "flex", justifyContent: "center" }}>
             <button type="button" className="btn btn-ghost" onClick={cancelReconnect}>
-              Go to home
+              {t("goHome")}
             </button>
           </div>
         </div>
@@ -615,8 +932,10 @@ export default function App() {
           playerId={playerId}
           busy={busy}
           error={error}
+          errorCode={errorAck?.errorCode}
           initialRoomCode={linkRoomCode}
           onJoin={handleJoin}
+          onCreateNewRoom={handleCreateNewRoom}
           onStart={handleStart}
           onKick={handleKick}
           onLeave={handleLeave}
@@ -639,11 +958,28 @@ export default function App() {
         />
       ) : null}
 
-      {inWaitingRoom && state ? (
+      {showWaiting && state ? (
         <WaitingRoom state={state} busy={busy} onLeave={handleLeave} />
       ) : null}
 
-      {!guide && state && phase === "playing" && playerId && !me?.wantsRestart ? (
+      {showResults && state && state.results && playerId ? (
+        <RoundResults
+          state={state}
+          playerId={playerId}
+          busy={busy}
+          playAgainError={playAgainError}
+          onPlayAgain={() => {
+            void handlePlayAgain();
+          }}
+          onViewBoard={() => setViewingBoard(true)}
+          onLeave={() => {
+            void handleLeave();
+          }}
+          onBindBack={bindResultsBack}
+        />
+      ) : null}
+
+      {!guide && state && phase === "playing" && playerId && !showResults && !showWaiting ? (
         <Game
           state={state}
           playerId={playerId}
@@ -653,6 +989,8 @@ export default function App() {
           onSolve={handleSolve}
           onRestart={handleRestart}
           onLeave={handleLeave}
+          boardFromResults={Boolean(state.results && viewingBoard)}
+          onBackToResults={() => setViewingBoard(false)}
         />
       ) : null}
       {learnPrompt && !guide ? (
@@ -679,6 +1017,14 @@ export default function App() {
       ) : null}
       </div>
     </>
+      ) : null}
+      {confirmRequest ? (
+        <ConfirmDialog
+          message={confirmRequest.message}
+          confirmLabel={confirmRequest.confirmLabel}
+          onCancel={() => settleConfirm(false)}
+          onConfirm={() => settleConfirm(true)}
+        />
       ) : null}
     </>
   );

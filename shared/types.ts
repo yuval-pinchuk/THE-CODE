@@ -70,6 +70,50 @@ export type HistoryEntry =
   | ({ kind: "guess" } & GuessHistoryEntry)
   | ({ kind: "solve" } & SolveHistoryEntry);
 
+export interface RoomNotice {
+  id: string;
+  /** English sentence. Older clients show this as-is. */
+  text: string;
+  /** Lets the client translate. Omitted by older servers. */
+  code?: "left" | "leftReturned";
+  name?: string;
+}
+
+/** Banner copy for a full leave. Temporary disconnects do not use this. */
+export function leaveBannerText(name: string, returnedToRoom: boolean): string {
+  if (returnedToRoom) {
+    return `${name} left the room. You’re back in the room because there aren’t enough players left.`;
+  }
+  return `${name} left the room`;
+}
+
+/**
+ * End-of-round payload. Present only after every seated player has solved or
+ * voted to restart, and at least one correct solve is in history.
+ * `targetGrid` is present only for a target solved while its owner was still seated.
+ * Omitted entirely when that code stays hidden.
+ */
+export interface RoundResultEntry {
+  playerId: string;
+  /** 1-based correct-solve order among players still seated. Null when this player did not solve. */
+  solveOrder: number | null;
+  guessCount: number;
+  wrongSolves: number;
+  targetId: string | null;
+  targetName: string | null;
+  targetGrid?: Grid;
+  /** Name captured when results were first shown, so a later leave still has a label. */
+  playerName?: string;
+  /** True when this player left after the results snapshot was frozen. */
+  left?: boolean;
+}
+
+export interface RoundResults {
+  roundId: string;
+  winnerId: string;
+  entries: RoundResultEntry[];
+}
+
 export interface PublicRoomState {
   code: string;
   phase: Phase;
@@ -88,7 +132,11 @@ export interface PublicRoomState {
   /** Large locked digits each player has published from their deduction board. */
   playerLockedBoards: Record<string, LockedBoard>;
   paused: boolean;
+  /** English status line. Older clients show this as-is. */
   message: string | null;
+  /** Lets the client translate `message`. Omitted by older servers. */
+  messageCode?: "waitReconnectNamed" | "waitReconnect" | "waitRestart" | "spectatingCracked" | null;
+  messageName?: string | null;
   vsComputer: boolean;
   difficulty: Difficulty | null;
   /** 0 means no turn clock. */
@@ -101,7 +149,22 @@ export interface PublicRoomState {
   matchmade: boolean;
   /** Players needed before the manager can start; null when undecided or not matchmade. */
   targetPlayers: number | null;
+  /** Recent full leaves (not temporary disconnects). Omitted by older snapshots. */
+  notices?: RoomNotice[];
+  /**
+   * Null or omitted while any code is still active.
+   * Set only when the round is over (see RoundResults).
+   */
+  results?: RoundResults | null;
+  /**
+   * Set while a disconnected player is blocking results.
+   * `deadline` is epoch ms so the client can count down without a broadcast each second.
+   */
+  resultsWait?: { name: string; deadline: number } | null;
 }
+
+/** Home screen. Omitted by older clients, which still create a room for an unused code. */
+export type RoomEntryIntent = "create" | "join";
 
 export interface JoinPayload {
   roomCode: string;
@@ -109,6 +172,11 @@ export interface JoinPayload {
   sessionToken?: string;
   /** Deprecated public identifier; never accepted as proof of ownership. */
   playerId?: string;
+  /**
+   * `create` claims a code or allocates one when the code is blank.
+   * `join` refuses a code that has no room. Rejoins send a session token and ignore this.
+   */
+  intent?: RoomEntryIntent;
 }
 
 export interface GuessLinePayload {

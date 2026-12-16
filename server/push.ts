@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { deny } from "../shared/errorCodes.js";
 import type { Room } from "./rooms.js";
 
 /** Browser push subscription as produced by PushSubscription.toJSON(). */
@@ -88,10 +89,10 @@ export function saveSubscription(
   room: Room,
   playerId: string,
   raw: unknown,
-): { ok: true } | { ok: false; error: string } {
+): { ok: true } | ReturnType<typeof deny> {
   const player = room.players.find((p) => p.id === playerId);
-  if (!player || player.isBot) return { ok: false, error: "Player not in room." };
-  if (!isSubscription(raw)) return { ok: false, error: "Invalid push subscription." };
+  if (!player || player.isBot) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
+  if (!isSubscription(raw)) return deny("Invalid push subscription.", "INVALID_PUSH");
 
   entries.set(playerId, {
     roomCode: room.code,

@@ -4,12 +4,16 @@ node_modules
 dist
 android
 ios
-docs
+# Keep docs/legal. The server renders those files. A bare `docs` line
+# cannot be re-included; exclude the children and put the legal folder back.
+docs/*
+!docs/legal
 scripts
 store-assets
 assets
 android-smoke-artifacts
 *.md
+!docs/legal/*.md
 .env
 .env.*
 *.log

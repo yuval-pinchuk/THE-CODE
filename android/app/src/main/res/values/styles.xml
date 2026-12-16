@@ -15,8 +15,10 @@
         <item name="android:background">@color/intro_frame</item>
         <item name="android:windowBackground">@color/intro_frame</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:statusBarColor">@color/intro_frame</item>
-        <item name="android:navigationBarColor">@color/intro_frame</item>
+        <item name="android:statusBarColor">@color/nav_bar</item>
+        <item name="android:navigationBarColor">@color/nav_bar</item>
+        <item name="android:enforceStatusBarContrast">true</item>
+        <item name="android:enforceNavigationBarContrast">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>

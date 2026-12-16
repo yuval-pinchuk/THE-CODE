@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+
 type Props = {
   seconds: number;
   onChange: (seconds: number) => void;
@@ -14,6 +16,7 @@ function clamp(seconds: number): number {
 }
 
 export default function TurnTimeControl({ seconds, onChange, id = "turn-time" }: Props) {
+  const { t } = useI18n();
   function setSeconds(next: number) {
     const clamped = clamp(next);
     if (clamped !== seconds) onChange(clamped);
@@ -22,25 +25,25 @@ export default function TurnTimeControl({ seconds, onChange, id = "turn-time" }:
   return (
     <div>
       <label className="label" htmlFor={id}>
-        Turn time
+        {t("turnTime")}
       </label>
       <div className="turn-time-row">
         <button
           type="button"
           className="btn btn-ghost"
           onClick={() => setSeconds(seconds - 1)}
-          aria-label="Decrease turn time"
+          aria-label={t("decreaseTime")}
         >
           −
         </button>
         <div className="turn-time-value" id={id}>
-          {turnTimeLabel(seconds)}
+          {seconds === 0 ? t("noLimit") : t("secondsShort", { n: seconds })}
         </div>
         <button
           type="button"
           className="btn btn-ghost"
           onClick={() => setSeconds(seconds + 1)}
-          aria-label="Increase turn time"
+          aria-label={t("increaseTime")}
         >
           +
         </button>
@@ -52,7 +55,7 @@ export default function TurnTimeControl({ seconds, onChange, id = "turn-time" }:
         max={240}
         step={1}
         value={seconds}
-        aria-label="Turn time in seconds"
+        aria-label={t("turnTimeSeconds")}
         onChange={(e) => setSeconds(Number(e.target.value))}
       />
     </div>

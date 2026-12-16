@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../i18n/I18nProvider";
 import { socket } from "../socket";
 
 export default function ConnectionStatus() {
+  const { t } = useI18n();
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [showError, setShowError] = useState(false);
@@ -55,45 +57,47 @@ export default function ConnectionStatus() {
       style={{
         position: "fixed",
         top: "env(safe-area-inset-top, 0px)",
-        left: 0,
-        right: 0,
+        insetInline: 0,
         padding: "0.75rem 1rem",
         textAlign: "center",
         fontWeight: 700,
         fontSize: "0.9rem",
         zIndex: 1000,
-        background: showError ? "var(--coral)" : "var(--gold)",
-        color: showError ? "white" : "var(--ink)",
+        background: showError ? "#c8391c" : "var(--gold)",
+        color: showError ? "#fff" : "var(--ink)",
         boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
       }}
     >
       {showError ? (
         <>
-          Unable to reach server. Check your connection.
+          {t("serverUnreachable")}
           <button
             type="button"
+            className="connection-retry"
             onClick={() => {
               setShowError(false);
               setIsReconnecting(true);
               socket.connect();
             }}
             style={{
-              marginLeft: "0.75rem",
-              padding: "0.3rem 0.75rem",
+              marginInlineStart: "0.75rem",
+              padding: "0.3rem 0.85rem",
+              minWidth: 44,
+              minHeight: 44,
               background: "white",
-              color: "var(--coral)",
-              borderRadius: "4px",
+              color: "var(--navy)",
+              borderRadius: "999px",
               fontWeight: 700,
               fontSize: "0.85rem",
             }}
           >
-            Retry
+            {t("retry")}
           </button>
         </>
       ) : isReconnecting ? (
-        "Reconnecting to server..."
+        t("reconnectingServer")
       ) : (
-        "Connection lost. Reconnecting..."
+        t("connectionLost")
       )}
     </div>
   );

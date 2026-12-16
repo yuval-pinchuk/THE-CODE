@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import ConfirmDialog from "./ConfirmDialog";
 import { safeLocalStorage } from "../safeStorage";
+import { useI18n, type Translate } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 
 export type SolvedLine = {
   id: string;
@@ -21,6 +24,8 @@ type Props = {
   canOfferSolve?: boolean;
   busy?: boolean;
   onSolveBoard?: (grid: Grid) => void;
+  /** Pins the large digit editor on this cell (how-to-play highlight). */
+  editorCell?: { row: number; col: number } | null;
 };
 
 type NotesState = {
@@ -34,6 +39,9 @@ type NotesState = {
 const SOLE_SURVIVOR_MS = 2000;
 const LONG_PRESS_MS = 1000;
 
+/** One-time "long press = lock" hint. Cleared through safeLocalStorage. */
+export const HOLD_LOCK_HINT_KEY = "ninelock_hold_lock_hint_dismissed";
+
 function defaultCrossed(): boolean[][][] {
   return Array.from({ length: 3 }, () =>
     Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => false)),
@@ -44,6 +52,58 @@ function defaultLocked(): (number | null)[][] {
   return Array.from({ length: 3 }, () =>
     Array.from({ length: 3 }, () => null as number | null),
   );
+}
+
+/** Spoken cell id: "A X", not "A-X". The hyphen form is only the visible header. */
+function spokenCell(col: string, row: string): string {
+  return `${col} ${row}`;
+}
+
+function digitLists(crossed: boolean[]): { possible: string[]; eliminated: string[] } {
+  const possible: string[] = [];
+  const eliminated: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    (crossed[i] ? eliminated : possible).push(String(i + 1));
+  }
+  return { possible, eliminated };
+}
+
+/** English accessible name for a mini-grid cell. Hebrew goes through t(). */
+export function deductionCellLabel(col: string, row: string, crossed: boolean[]): string {
+  const cell = spokenCell(col, row);
+  const { possible, eliminated } = digitLists(crossed);
+  if (possible.length === 9) return `Cell ${cell}: all digits possible. Tap to edit.`;
+  return `Cell ${cell}: possible ${possible.join(", ")}; crossed out ${eliminated.join(", ")}. Tap to edit.`;
+}
+
+function notesAria(t: Translate, col: string, row: string, crossed: boolean[]): string {
+  const cell = spokenCell(col, row);
+  const { possible, eliminated } = digitLists(crossed);
+  if (possible.length === 9) return t("cellNotesAll", { cell });
+  return t("cellNotesSome", {
+    cell,
+    possible: possible.join(", "),
+    crossed: eliminated.join(", "),
+  });
+}
+
+function boardHasMarks(notes: NotesState): boolean {
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      if (notes.locked[r][c] !== null) return true;
+      if (notes.crossed[r][c].some(Boolean)) return true;
+    }
+  }
+  return false;
+}
+
+/** Hardware Back closes an open notes-reset confirm. App calls this. */
+let closeNotesReset: (() => void) | null = null;
+
+export function cancelOpenNotesReset(): boolean {
+  if (!closeNotesReset) return false;
+  closeNotesReset();
+  return true;
 }
 
 function soleSurvivor(cell: boolean[]): number | null {
@@ -105,7 +165,7 @@ function emptyNotes(): NotesState {
 /** Saved crosses for a board, or null when nothing is saved yet. */
 export function readCrossed(storageKey: string): boolean[][][] | null {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = safeLocalStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed)) return parsed as boolean[][][];
@@ -118,7 +178,7 @@ export function readCrossed(storageKey: string): boolean[][][] | null {
 function loadNotes(storageKey: string): NotesState {
   let notes: NotesState;
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = safeLocalStorage.getItem(storageKey);
     if (!raw) {
       notes = emptyNotes();
     } else {
@@ -308,9 +368,16 @@ export default function DeductionMatrix({
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
+  editorCell = null,
 }: Props) {
+  const { t, locale } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [live, setLive] = useState("");
+  const [hintDismissed, setHintDismissed] = useState(
+    () => safeLocalStorage.getItem(HOLD_LOCK_HINT_KEY) === "1",
+  );
   const [holding, setHolding] = useState<{ r: number; c: number; digitIndex: number } | null>(
     null,
   );
@@ -318,6 +385,12 @@ export default function DeductionMatrix({
   const pendingRef = useRef<{ r: number; c: number } | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressDone = useRef(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const cellRefs = useRef(new Map<string, HTMLButtonElement>());
+  const focusReturn = useRef<string | null>(null);
+  const pendingLive = useRef<string | null>(null);
+  /** Cells unlocked by a tap. The 2s auto-lock waits for a later digit toggle. */
+  const noAutoLock = useRef(new Set<string>());
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const onLockedChangeRef = useRef(onLockedChange);
@@ -333,7 +406,9 @@ export default function DeductionMatrix({
   useEffect(() => {
     setNotes(loadNotes(storageKey));
     setEditing(null);
+    setConfirmReset(false);
     setHolding(null);
+    noAutoLock.current.clear();
     clearTimer();
     clearLongPress();
     lastSentLocked.current = "";
@@ -421,13 +496,20 @@ export default function DeductionMatrix({
         lockCell(next, r, c);
         return next;
       });
-      setEditing((cur) => (cur?.r === r && cur?.c === c ? null : cur));
+      setEditing((cur) => {
+        if (cur?.r === r && cur?.c === c) {
+          focusReturn.current = `${r}:${c}`;
+          return null;
+        }
+        return cur;
+      });
       pendingRef.current = null;
       timerRef.current = null;
     }, SOLE_SURVIVOR_MS);
   }
 
   function toggle(r: number, c: number, digitIndex: number) {
+    noAutoLock.current.delete(`${r}:${c}`);
     setNotes((prev) => {
       const before = bigDigitSet(prev);
       const next = cloneNotes(prev);
@@ -441,17 +523,39 @@ export default function DeductionMatrix({
         cascadeBigDigits(next);
       }
       releaseFreedDigits(next, before);
+      if (next.crossed[r][c][digitIndex]) {
+        const left = next.crossed[r][c].filter((on) => !on).length;
+        pendingLive.current = t("crossedLive", {
+          digit: digitIndex + 1,
+          cell: spokenCell(COL_LABELS[c], ROW_LABELS[r]),
+          n: left,
+        });
+      } else {
+        pendingLive.current = null;
+      }
       queueMicrotask(() => armPending(r, c, next.crossed, next.locked));
       return next;
     });
     setEditing({ r, c });
   }
 
+  useEffect(() => {
+    if (!pendingLive.current) return;
+    setLive(pendingLive.current);
+    pendingLive.current = null;
+  }, [notes]);
+
   function longPressSelect(r: number, c: number, digitIndex: number) {
-    const digit = digitIndex + 1;
     longPressDone.current = true;
+    lockSoleDigit(r, c, digitIndex);
+  }
+
+  function lockSoleDigit(r: number, c: number, digitIndex: number) {
+    const digit = digitIndex + 1;
     clearLongPress();
     clearTimer();
+    noAutoLock.current.delete(`${r}:${c}`);
+    setLive(t("lockedLive", { digit, cell: spokenCell(COL_LABELS[c], ROW_LABELS[r]) }));
     setNotes((prev) => {
       const before = bigDigitSet(prev);
       const next = cloneNotes(prev);
@@ -466,6 +570,7 @@ export default function DeductionMatrix({
       releaseFreedDigits(next, before);
       return next;
     });
+    focusReturn.current = `${r}:${c}`;
     setEditing(null);
   }
 
@@ -483,13 +588,18 @@ export default function DeductionMatrix({
   }
 
   function openBigCell(r: number, c: number) {
+    const wasLocked = notesRef.current.locked[r][c] !== null;
+    if (wasLocked) noAutoLock.current.add(`${r}:${c}`);
     setNotes((prev) => {
       const next = cloneNotes(prev);
       commitPending(next, { r, c });
       next.locked[r][c] = null;
-      queueMicrotask(() => armPending(r, c, next.crossed, next.locked));
+      if (!wasLocked) queueMicrotask(() => armPending(r, c, next.crossed, next.locked));
       return next;
     });
+    if (wasLocked) {
+      setLive(t("lockRemoved", { cell: spokenCell(COL_LABELS[c], ROW_LABELS[r]) }));
+    }
     setEditing({ r, c });
   }
 
@@ -504,7 +614,11 @@ export default function DeductionMatrix({
   function reset() {
     clearTimer();
     clearLongPress();
+    noAutoLock.current.clear();
+    focusReturn.current = null;
     setEditing(null);
+    setConfirmReset(false);
+    setLive("");
     setNotes({
       crossed: defaultCrossed(),
       locked: defaultLocked(),
@@ -514,10 +628,19 @@ export default function DeductionMatrix({
   }
 
   useEffect(() => {
+    if (!confirmReset) return;
+    closeNotesReset = () => setConfirmReset(false);
+    return () => {
+      closeNotesReset = null;
+    };
+  }, [confirmReset]);
+
+  useEffect(() => {
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         const survivor = soleSurvivor(notes.crossed[r][c]);
         if (survivor === null || notes.locked[r][c] !== null) continue;
+        if (noAutoLock.current.has(`${r}:${c}`)) continue;
         if (!(pendingRef.current?.r === r && pendingRef.current?.c === c)) {
           armPending(r, c, notes.crossed, notes.locked);
         }
@@ -525,11 +648,9 @@ export default function DeductionMatrix({
     }
   }, [notes.crossed, notes.locked, editing]);
 
-  function cellMode(r: number, c: number): "big" | "grid" {
-    if (editing?.r === r && editing?.c === c) return "grid";
-    if (notes.locked[r][c] !== null) return "big";
-    if (soleSurvivor(notes.crossed[r][c]) !== null) return "big";
-    return "grid";
+  function dismissHoldHint() {
+    safeLocalStorage.setItem(HOLD_LOCK_HINT_KEY, "1");
+    setHintDismissed(true);
   }
 
   function bigDigit(r: number, c: number): number {
@@ -537,10 +658,99 @@ export default function DeductionMatrix({
   }
 
   const completeGrid = useMemo(() => completeBoardGrid(notes), [notes]);
+  const active = editorCell ? { r: editorCell.row, c: editorCell.col } : editing;
+  const activeKey = active ? `${active.r}:${active.c}` : "";
+
+  useEffect(() => {
+    if (!activeKey) {
+      const key = focusReturn.current;
+      if (!key) return;
+      focusReturn.current = null;
+      cellRefs.current.get(key)?.focus();
+      return;
+    }
+    const editor = editorRef.current;
+    if (!editor) return;
+    const reduce =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
+    const reveal = () => {
+      const viewport = window.visualViewport;
+      const top = viewport ? viewport.offsetTop : 0;
+      let bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const safe = document.querySelector(".safe-area-bar");
+      if (safe) {
+        const safeRect = safe.getBoundingClientRect();
+        if (safeRect.height > 0) bottom = Math.min(bottom, safeRect.top);
+      }
+      const sticky = document.querySelector(".coach-card");
+      if (sticky) {
+        const stickyRect = sticky.getBoundingClientRect();
+        if (stickyRect.height > 0) bottom = Math.min(bottom, stickyRect.top);
+      }
+      const margin = 12;
+      editor.style.scrollMarginTop = `${margin}px`;
+      editor.style.scrollMarginBottom = `${Math.max(margin, window.innerHeight - bottom)}px`;
+      const rect = editor.getBoundingClientRect();
+      const inView = rect.height > 0 && rect.top >= top && rect.bottom <= bottom;
+      if (!inView) editor.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    };
+    reveal();
+    editor.querySelector<HTMLButtonElement>(".deduction-digit")?.focus();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", reveal);
+    return () => viewport?.removeEventListener("resize", reveal);
+  }, [activeKey]);
+
+  function renderEditorDigit(r: number, c: number, i: number, rowLabel: string, colLabel: string) {
+    const isHolding = holding?.r === r && holding?.c === c && holding.digitIndex === i;
+    return (
+      <button
+        key={i}
+        type="button"
+        className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
+        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
+        aria-pressed={notes.crossed[r][c][i]}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          onDigitPointerDown(r, c, i);
+        }}
+        onPointerUp={onDigitPointerEnd}
+        onPointerCancel={onDigitPointerEnd}
+        onLostPointerCapture={onDigitPointerEnd}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (longPressDone.current) {
+            longPressDone.current = false;
+            return;
+          }
+          toggle(r, c, i);
+        }}
+        aria-label={t("toggleDigit", { digit: i + 1, cell: spokenCell(colLabel, rowLabel) })}
+      >
+        {i + 1}
+      </button>
+    );
+  }
 
   return (
     <div>
-      <div className="deduction">
+      {hintDismissed ? null : (
+        <div className="deduction-hint" data-hold-hint="open">
+          <p>{t("holdHint")}</p>
+          <button type="button" className="deduction-hint-dismiss" onClick={dismissHoldHint}>
+            {t("dismissHint")}
+          </button>
+        </div>
+      )}
+      {/*
+        The board stays left-to-right in Hebrew. A B C run left to right and
+        X Y Z run top to bottom, matching the code grid and the guess chips.
+        Mirroring it would put column A on the right.
+      */}
+      <div className="deduction" dir="ltr">
         <div />
         {COL_LABELS.map((label) => (
           <div key={label} className="grid-col-label">
@@ -551,81 +761,205 @@ export default function DeductionMatrix({
           <Fragment key={rowLabel}>
             <div className="grid-row-label">{rowLabel}</div>
             {COL_LABELS.map((colLabel, c) => {
-              const mode = cellMode(r, c);
-              if (mode === "big") {
+              const isActive = active?.r === r && active?.c === c;
+              const cellKey = `${r}:${c}`;
+              // A dashed pending digit means the 2s timer is armed. After an unlock,
+              // the timer stays off until a later toggle, so the cell stays a notes grid.
+              const showBig =
+                !isActive &&
+                (notes.locked[r][c] !== null ||
+                  (soleSurvivor(notes.crossed[r][c]) !== null && !noAutoLock.current.has(cellKey)));
+              const bindCell = (node: HTMLButtonElement | null) => {
+                if (node) cellRefs.current.set(cellKey, node);
+                else cellRefs.current.delete(cellKey);
+              };
+              if (showBig) {
                 const digit = bigDigit(r, c);
                 const pending = notes.locked[r][c] === null;
                 return (
                   <button
                     key={`${rowLabel}${colLabel}`}
+                    ref={bindCell}
                     type="button"
+                    data-cell={`${colLabel}-${rowLabel}`}
                     className={`deduction-cell deduction-cell-big ${pending ? "pending" : "locked"}`}
                     onClick={() => openBigCell(r, c)}
-                    aria-label={`Cell ${rowLabel}${colLabel} is ${digit}. Tap to edit.`}
+                    aria-label={t(pending ? "cellIs" : "cellLocked", {
+                      cell: spokenCell(colLabel, rowLabel),
+                      digit,
+                    })}
                   >
                     <span className="deduction-big-digit">{digit}</span>
+                    {pending ? null : (
+                      <span className="deduction-lock" aria-hidden="true">
+                        🔒
+                      </span>
+                    )}
                   </button>
                 );
               }
               return (
-                <div
+                <button
                   key={`${rowLabel}${colLabel}`}
-                  className="deduction-cell"
-                  onClick={() => focusCell(r, c)}
+                  ref={bindCell}
+                  type="button"
+                  data-cell={`${colLabel}-${rowLabel}`}
+                  className={`deduction-cell ${isActive ? "is-selected" : ""}`}
+                  aria-expanded={isActive}
+                  aria-controls={isActive ? "deduction-editor" : undefined}
+                  aria-label={notesAria(t, colLabel, rowLabel, notes.crossed[r][c])}
+                  onClick={() => {
+                    if (!editorCell && editing?.r === r && editing?.c === c) {
+                      focusReturn.current = cellKey;
+                      setEditing(null);
+                      return;
+                    }
+                    focusCell(r, c);
+                    setEditing({ r, c });
+                  }}
                 >
-                  {Array.from({ length: 9 }, (_, i) => {
-                    const isHolding =
-                      holding?.r === r && holding?.c === c && holding.digitIndex === i;
-                    return (
-                      <button
+                  <span className="deduction-mini" aria-hidden="true">
+                    {Array.from({ length: 9 }, (_, i) => (
+                      <span
                         key={i}
-                        type="button"
-                        className={`deduction-digit ${notes.crossed[r][c][i] ? "out" : ""} ${isHolding ? "holding" : ""}`}
-                        data-guide={`note-${rowLabel}${colLabel}-${i + 1}`}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          onDigitPointerDown(r, c, i);
-                        }}
-                        onPointerUp={onDigitPointerEnd}
-                        onPointerCancel={onDigitPointerEnd}
-                        onLostPointerCapture={onDigitPointerEnd}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (longPressDone.current) {
-                            longPressDone.current = false;
-                            return;
-                          }
-                          toggle(r, c, i);
-                        }}
-                        aria-label={`Toggle ${i + 1} in ${rowLabel}${colLabel}. Hold to lock.`}
+                        className={`deduction-mini-digit ${notes.crossed[r][c][i] ? "out" : ""}`}
                       >
                         {i + 1}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                    ))}
+                  </span>
+                </button>
               );
             })}
+            {active?.r === r ? (
+              <div
+                className="deduction-editor"
+                id="deduction-editor"
+                ref={editorRef}
+                dir={locale === "he" ? "rtl" : "ltr"}
+              >
+                <p className="deduction-editor-label" id="deduction-editor-label">
+                  <RichText
+                    id="editorStatus"
+                    values={{
+                      cell: `${COL_LABELS[active.c]}-${ROW_LABELS[active.r]}`,
+                      n: notes.crossed[active.r][active.c].filter((on) => !on).length,
+                    }}
+                  />
+                </p>
+                <div className="deduction-editor-grid" dir="ltr" role="group" aria-labelledby="deduction-editor-label">
+                  {Array.from({ length: 9 }, (_, i) =>
+                    renderEditorDigit(active.r, active.c, i, ROW_LABELS[active.r], COL_LABELS[active.c]),
+                  )}
+                </div>
+                <div className="deduction-editor-actions">
+                  {(() => {
+                    const only = soleSurvivor(notes.crossed[active.r][active.c]);
+                    const cellSpoken = spokenCell(COL_LABELS[active.c], ROW_LABELS[active.r]);
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary deduction-lock-digit"
+                          aria-disabled={only === null}
+                          aria-describedby="deduction-lock-hint"
+                          onClick={() => {
+                            if (only === null) return;
+                            lockSoleDigit(active.r, active.c, only - 1);
+                          }}
+                        >
+                          <span aria-hidden="true">🔒</span>
+                          {t("lockDigit")}
+                        </button>
+                        <p
+                          id="deduction-lock-hint"
+                          className={`deduction-lock-hint${only === null ? "" : " is-ready"}`}
+                        >
+                          {only === null ? (
+                            t("lockNeedMore")
+                          ) : (
+                            <RichText id="lockReady" values={{ digit: only, cell: cellSpoken }} />
+                          )}
+                        </p>
+                      </>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    className="btn btn-secondary deduction-done"
+                    onClick={() => {
+                      if (editorCell) return;
+                      focusReturn.current = `${active.r}:${active.c}`;
+                      setEditing(null);
+                    }}
+                  >
+                    {t("done")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </Fragment>
         ))}
       </div>
-      <div className="btn-row" style={{ marginTop: "0.75rem" }}>
-        <button type="button" className="btn btn-ghost" onClick={reset}>
-          Reset notes
-        </button>
+      <div className="sr-only" role="status" aria-live="polite">
+        {live}
+      </div>
+      <div className="deduction-actions">
         {canOfferSolve && completeGrid && onSolveBoard ? (
           <button
             type="button"
-            className="btn btn-coral"
-            style={{ width: "auto", padding: "0.55rem 1.1rem" }}
+            className="btn btn-coral deduction-solve"
             disabled={busy}
             onClick={() => onSolveBoard(completeGrid)}
           >
-            Solve
+            {t("solve")}
           </button>
         ) : null}
+        <button
+          type="button"
+          className="btn btn-secondary deduction-reset"
+          aria-disabled={!boardHasMarks(notes)}
+          onClick={() => {
+            if (!boardHasMarks(notes)) return;
+            setConfirmReset(true);
+          }}
+        >
+          {t("resetNotes")}
+        </button>
       </div>
+      {confirmReset ? (
+        <ConfirmDialog
+          message={t("resetNotesTitle")}
+          detail={t("resetNotesBody")}
+          confirmLabel={t("resetNotesConfirm")}
+          destructive
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={reset}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Instruction and legend above the board. Bot opponents never show the raw name "Computer". */
+export function NotesIntro({ name, bot = false }: { name: string | null; bot?: boolean }) {
+  const { t } = useI18n();
+  const botOpponent = bot || name === "Computer";
+  return (
+    <>
+      <p className="notes-instruction">
+        {botOpponent ? t("crossOutBot") : <RichText id="crossOut" values={{ name: name ?? t("yourTarget") }} />}
+      </p>
+      <p className="notes-legend">
+        <span className="notes-legend-possible" aria-hidden="true">
+          5
+        </span>
+        <span>{t("legendPossible")}</span>
+        <span className="notes-legend-crossed" aria-hidden="true">
+          5
+        </span>
+        <span>{t("legendCrossed")}</span>
+      </p>
+    </>
   );
 }

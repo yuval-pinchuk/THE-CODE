@@ -48,7 +48,7 @@ test("Hebrew catalog matches every English key and the results spec strings", ()
   assert.equal(hebrew.crossOutBot, "מחקו מספרים שלא יכולים לשבת בתאי המחשב.");
   assert.equal(hebrew.waitingForBot, "ממתינים למחשב…");
   assert.equal(copy.waitingForBot, "Waiting for Computer…");
-  assert.equal(hebrew.youSolvedBot, "פתרת את הקוד של המחשב");
+  assert.equal(hebrew.youSolvedBot, "הקוד של המחשב נפתר");
   assert.equal(copy.youSolvedBot, "You solved Computer’s code");
   assert.equal(hebrew.solveTitleBot, "פתרון הקוד של המחשב");
   assert.equal(hebrew.waitReconnectBot, "ממתינים למחשב להתחבר מחדש…");
@@ -63,40 +63,32 @@ test("Hebrew catalog matches every English key and the results spec strings", ()
   assert.equal(copy.resetNotesBody, "All crossed-out digits and locks on this board will be cleared.");
   assert.equal(hebrew.resetNotesBody, "כל המחיקות והנעילות בלוח יימחקו.");
   assert.equal(copy.resetNotesConfirm, "Reset");
-  assert.equal(hebrew.resetNotesConfirm, "אפס");
-  assert.equal(copy.cellNotesAll, "Cell {cell}: all digits possible. Tap to edit.");
-  assert.equal(hebrew.cellNotesAll, "תא {cell}: כל הספרות אפשריות. לחצו לעריכה.");
-  assert.equal(copy.cellNotesSome, "Cell {cell}: possible {possible}; crossed out {crossed}. Tap to edit.");
-  assert.equal(hebrew.cellNotesSome, "תא {cell}: אפשריות {possible}. נמחקו {crossed}. לחצו לעריכה.");
-  assert.equal(copy.cellIs, "Cell {cell}, {digit} only left. Tap to edit.");
-  assert.equal(hebrew.cellIs, "תא {cell}, נותרה רק {digit}. לחצו לעריכה.");
-  assert.equal(copy.cellLocked, "Cell {cell}, locked {digit}. Tap to edit.");
-  assert.equal(hebrew.cellLocked, "תא {cell}, נעול על {digit}. לחצו לעריכה.");
+  assert.equal(hebrew.resetNotesConfirm, "אפסו");
   assert.equal(copy.toggleDigit, "Cross out {digit} in cell {cell}");
   assert.equal(hebrew.toggleDigit, "מחקו את {digit} בתא {cell}");
-  assert.equal(copy.lockDigit, "Lock this digit");
-  assert.equal(hebrew.lockDigit, "נעל ספרה זו");
-  assert.equal(copy.lockNeedMore, "Cross out all but one digit to lock.");
-  assert.equal(hebrew.lockNeedMore, "מחקו את כל הספרות חוץ מאחת כדי לנעול.");
-  assert.equal(copy.lockReady, "{digit} is the only digit left in {cell}.");
-  assert.equal(hebrew.lockReady, "{digit} היא הספרה היחידה שנותרה בתא {cell}.");
+  assert.equal(copy.digitLocked, "{digit} locked in cell {cell}");
+  assert.equal(hebrew.digitLocked, "{digit} נעול בתא {cell}");
   assert.equal(copy.lockedLive, "{digit} locked in cell {cell}");
   assert.equal(hebrew.lockedLive, "{digit} ננעל בתא {cell}");
   assert.equal(copy.lockRemoved, "Lock removed from cell {cell}");
   assert.equal(hebrew.lockRemoved, "הנעילה הוסרה מתא {cell}");
-  assert.equal(copy.editorStatus, "Cell {cell} · {n} left");
-  assert.equal(hebrew.editorStatus, "תא {cell} · נותרו {n}");
-  assert.equal(copy.crossedLive, "{digit} crossed out in {cell}, {n} left");
-  assert.equal(hebrew.crossedLive, "{digit} נמחק בתא {cell}, נותרו {n}");
+  assert.equal(copy.crossedLive, "{digit} crossed out in {cell}");
+  assert.equal(hebrew.crossedLive, "{digit} נמחק בתא {cell}");
+  assert.equal(copy.roomCodePlaceholder, "Enter room number");
+  assert.equal(hebrew.roomCodePlaceholder, "הזנת מספר חדר");
+  assert.equal(copy.guessPending, "Guess pending. It will be sent on your turn.");
+  assert.equal(hebrew.guessPending, "הניחוש ממתין ויישלח בתור שלך.");
+  assert.equal(copy.miss, "Miss");
+  assert.equal(hebrew.miss, "החטאה");
   assert.equal(hebrew.hiddenCode, "הקוד לא נחשף");
   assert.equal(hebrew.roundOver, "הסבב הסתיים");
-  assert.equal(hebrew.youWon, "ניצחת!");
-  assert.equal(hebrew.winnerOther, "המנצח: {name}");
-  assert.equal(hebrew.winnerSub1, "פיצח את הקוד של {target} בניחוש אחד");
-  assert.equal(hebrew.winnerSub, "פיצח את הקוד של {target} ב-{n} ניחושים");
-  assert.equal(hebrew.announce, "הסבב הסתיים. המנצח: {name}");
+  assert.equal(hebrew.youWon, "ניצחון!");
+  assert.equal(hebrew.winnerOther, "ניצחון: {name}");
+  assert.equal(hebrew.winnerSub1, "הקוד של {target} פוצח בניחוש אחד");
+  assert.equal(hebrew.winnerSub, "הקוד של {target} פוצח ב-{n} ניחושים");
+  assert.equal(hebrew.announce, "הסבב הסתיים. ניצחון: {name}");
   assert.equal(hebrew.waitingMany, "ממתינים ל-{n} שחקנים לאשר");
-  assert.equal(hebrew.playAgainError, "לא הצלחנו לשלוח. נסה שוב.");
+  assert.equal(hebrew.playAgainError, "לא הצלחנו לשלוח. נסו שוב.");
   assert.equal(winnerTitle(true, "Ada"), "You won!");
   assert.equal(winnerTitle(false, "Ada"), "Winner: Ada");
   assert.equal(winnerSubtitle("Bea", 1), "Cracked Bea’s code in 1 guess");
@@ -107,7 +99,7 @@ test("Hebrew catalog matches every English key and the results spec strings", ()
   assert.equal(statsLine(0, 2, "he"), "0 ניחושים · 2 פתרונות שגויים");
   assert.equal(waitingForPlayers(1), "Waiting for 1 player to confirm");
   assert.equal(waitingForPlayers(2), "Waiting for 2 players to confirm");
-  assert.equal(winnerSubtitle("דנה", 1, "he"), "פיצח את הקוד של דנה בניחוש אחד");
+  assert.equal(winnerSubtitle("דנה", 1, "he"), "הקוד של דנה פוצח בניחוש אחד");
 });
 
 test("every server error code has a client translation", () => {
@@ -205,7 +197,7 @@ test("Hebrew N/M counts stay in written order", async () => {
   );
   assert.equal(
     translate("he", "startGameCount", { connected: 2, target: 8 }),
-    `התחל משחק (${lri}2/8${pdi})`,
+    `התחילו משחק (${lri}2/8${pdi})`,
   );
   assert.equal(
     translate("he", "waitingForCount", { needed: 4, connected: 2 }),
@@ -273,7 +265,7 @@ test("switching language keeps component state", async () => {
   });
   assert.equal(host.querySelector("#n")?.textContent, "4");
   assert.equal(host.querySelector("#loc")?.textContent, "he");
-  assert.equal(host.querySelector("#label")?.textContent, "צור חדר");
+  assert.equal(host.querySelector("#label")?.textContent, "צרו חדר");
   assert.equal(win.document.documentElement.dir, "rtl");
   assert.equal(win.localStorage.getItem(LOCALE_KEY), "he");
   await act(async () => {
@@ -381,7 +373,7 @@ test("Hebrew layout at 360px: rtl, unflipped grid, close control on the inline e
         await page.waitForFunction(() => !document.querySelector(".launch-root"), { timeout: 5000 });
       }
       await page.waitForFunction(
-        () => [...document.querySelectorAll("button")].some((button) => (button.textContent || "").includes("צור חדר")),
+        () => [...document.querySelectorAll("button")].some((button) => (button.textContent || "").includes("צרו חדר")),
         { timeout: 20_000 },
       );
       const layout = await page.evaluate(() => {

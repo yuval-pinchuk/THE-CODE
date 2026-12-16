@@ -420,7 +420,7 @@ button {
   display: grid;
   grid-template-columns: 36px repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
-  align-items: center;
+  align-items: stretch;
 }
 
 .grid-corner {
@@ -433,6 +433,13 @@ button {
   font-weight: 700;
   color: var(--navy);
   text-align: center;
+}
+
+.grid-row-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
 }
 
 .cell {
@@ -571,7 +578,7 @@ button {
   display: grid;
   grid-template-columns: minmax(28px, max-content) repeat(3, minmax(0, 1fr));
   gap: 8px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .deduction .grid-col-label,
@@ -590,7 +597,7 @@ button {
   background: #fff;
   border: 2px solid rgba(11, 61, 74, 0.25);
   border-radius: 12px;
-  padding: 0.2rem;
+  padding: 0;
   width: 100%;
   min-width: 0;
   min-height: 5rem;
@@ -605,85 +612,9 @@ button {
   overflow: visible;
 }
 
-.deduction-cell.is-selected {
-  box-shadow: inset 0 0 0 3px var(--teal);
-}
-
-.deduction-cell-big {
-  align-items: center;
-  cursor: pointer;
-  padding: 0;
-}
-
-.deduction-cell-big.locked {
+.deduction-cell.locked {
   background: #e8faf6;
-  border: 3px solid var(--teal);
-}
-
-.deduction-cell-big.pending {
-  background: #fff;
-  border: 2px dashed #f5c518;
-}
-
-.deduction-lock {
-  position: absolute;
-  top: 4px;
-  inset-inline-end: 4px;
-  font-size: 0.875rem;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.deduction-big-digit {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-size: 2.2rem;
-  font-weight: 700;
-  color: #0b3d4a;
-  line-height: 1;
-  width: 100%;
-  height: 100%;
-  text-align: center;
-  animation: coin-pop 0.35s ease both;
-}
-
-.deduction-digit {
-  border: 2px solid #0b3d4a;
-  background: #fff;
-  border-radius: 12px;
-  font-size: 1.2rem;
-  font-weight: 800;
-  color: #0b3d4a;
-  padding: 0;
-  position: relative;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  transition: transform 100ms ease, background-color 100ms ease;
-}
-
-.deduction-digit:active,
-.deduction-editor .btn:active:not([aria-disabled="true"]) {
-  transform: scale(0.96);
-  background-color: rgba(31, 138, 122, 0.18);
-  background-image: none;
-}
-
-.deduction-digit.holding {
-  background: rgba(31, 138, 122, 0.18);
-  transform: scale(0.96);
-}
-
-.deduction-digit.out {
-  color: #b3322e;
-  font-weight: 500;
-  background: #fff;
-  border: 2px dashed #b3322e;
-  text-decoration: line-through;
-  text-decoration-thickness: 2px;
-  text-decoration-color: #b3322e;
+  border: 3px solid #1f8a7a;
 }
 
 .history-filter {
@@ -699,9 +630,9 @@ button {
 }
 
 .coin {
+  position: relative;
   width: 1.15rem;
   height: 1.15rem;
-  border-radius: 50%;
   display: inline-grid;
   place-items: center;
   vertical-align: middle;
@@ -712,6 +643,9 @@ button {
   font-weight: 800;
   line-height: 1;
   color: var(--navy);
+  background: none;
+  box-shadow: none;
+  border: none;
 }
 
 .coin.marked {
@@ -720,44 +654,25 @@ button {
   font-size: 0.85rem;
 }
 
-.coin.gold {
-  background: radial-gradient(circle at 35% 30%, #ffe56a, var(--gold) 55%, #c49200);
-  box-shadow: 0 0 0 2px rgba(196, 146, 0, 0.35);
-}
-
-/* Filled disk plus a star: gold is not identified by color alone. */
-.coin.gold:not(.marked)::before {
-  content: "";
+.medal-svg {
+  width: 100%;
+  height: 100%;
   display: block;
-  width: 46%;
-  height: 46%;
-  background: var(--navy);
-  clip-path: polygon(
-    50% 0%,
-    61% 35%,
-    98% 35%,
-    68% 57%,
-    79% 91%,
-    50% 70%,
-    21% 91%,
-    32% 57%,
-    2% 35%,
-    39% 35%
-  );
 }
 
-/* Hollow ring plus a diagonal bar: silver is not identified by color alone. */
-.coin.silver {
-  background-color: transparent;
-  background-image: linear-gradient(
-    135deg,
-    transparent 38%,
-    #3e4e58 38%,
-    #3e4e58 62%,
-    transparent 62%
-  );
-  border: 2px solid #3e4e58;
-  box-shadow: none;
+.coin-digit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.coins-miss {
+  color: var(--navy);
+  font-weight: 800;
 }
 
 .legend {
@@ -1821,10 +1736,8 @@ button {
     display: none !important;
   }
 
-  .deduction-digit:active,
-  .deduction-digit.holding,
-  .deduction-editor .btn:active:not([aria-disabled="true"]) {
-    transform: none;
+  .deduction-mini-digit:active {
+    background-color: transparent;
   }
 }
 
@@ -1901,19 +1814,37 @@ button {
   gap: 0;
   width: 100%;
   height: 100%;
-  align-items: center;
-  pointer-events: none;
 }
 
 .deduction-mini-digit {
   position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 800;
   text-align: center;
   color: #0b3d4a;
-  line-height: 1.1;
+  line-height: 1;
   text-decoration: none;
   opacity: 1;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 100ms ease;
+}
+
+.deduction-mini-digit:active:not([aria-disabled="true"]) {
+  background-color: rgba(31, 138, 122, 0.18);
+  background-image: none;
 }
 
 .deduction-mini-digit.out {
@@ -1925,68 +1856,12 @@ button {
   opacity: 1;
 }
 
-.deduction-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 0.65rem;
-  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
-  border-radius: 14px;
-  background: rgba(245, 197, 24, 0.35);
-  color: var(--navy);
+.deduction-mini-digit.is-locked {
+  background: #1f8a7a;
+  color: #fff;
   font-weight: 800;
-}
-
-.deduction-hint p {
-  flex: 1 1 12rem;
-  margin: 0;
-}
-
-.deduction-hint-dismiss {
-  width: auto;
-  flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  background: #fff;
-  color: var(--navy);
-  font-weight: 800;
-}
-
-.deduction-editor {
-  grid-column: 1 / -1;
-  margin-top: 0;
-  scroll-margin-top: 12px;
-  scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-}
-
-.deduction-editor-label {
-  margin: 0 0 0.4rem;
-  font-weight: 800;
-  color: var(--navy);
-}
-
-.deduction-editor-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  direction: ltr;
-}
-
-.deduction-editor-grid .deduction-digit {
-  width: 100%;
-  min-width: 44px;
-  min-height: 3rem;
-  height: auto;
-}
-
-.deduction-editor-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
+  border-radius: 50%;
+  text-decoration: none;
 }
 
 .deduction-actions {
@@ -1997,8 +1872,7 @@ button {
 }
 
 .btn-secondary,
-.deduction-actions .btn,
-.deduction-editor-actions .btn {
+.deduction-actions .btn {
   min-height: 48px;
 }
 
@@ -2015,37 +1889,6 @@ button {
   border-color: #3a5862;
   background: transparent;
   cursor: not-allowed;
-}
-
-.deduction-lock-digit {
-  justify-content: center;
-  gap: 0.4rem;
-  font-weight: 800;
-  color: #0b3d4a;
-  background-color: #fff;
-  background-image: linear-gradient(rgba(31, 138, 122, 0.12), rgba(31, 138, 122, 0.12));
-  border: 2px solid #1f8a7a;
-}
-
-.deduction-lock-digit[aria-disabled="true"] {
-  color: #3a5862;
-  font-weight: 700;
-  background: transparent;
-  border: 2px dashed rgba(11, 61, 74, 0.4);
-  cursor: default;
-}
-
-.deduction-lock-hint {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #3a5862;
-  line-height: 1.35;
-}
-
-.deduction-lock-digit[aria-disabled="false"] + .deduction-lock-hint,
-.deduction-editor-actions .deduction-lock-hint.is-ready {
-  color: #0b3d4a;
 }
 
 @media (min-width: 400px) {
@@ -2164,12 +2007,21 @@ html[dir="rtl"] .launch-skip {
   gap: 0.65rem;
 }
 
-.restart-note {
+.guess-pending {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0;
-  text-align: center;
-  color: var(--muted);
-  font-weight: 700;
-  font-size: 0.85rem;
+  min-height: 48px;
+  color: #3a5862;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.guess-pending-icon {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 .restart-btn {

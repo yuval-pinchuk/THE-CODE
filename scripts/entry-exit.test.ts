@@ -497,11 +497,11 @@ test("an expired invite offers a new room, and a taken code says the room exists
   assert.equal(copy.createNewRoom, "Create a new room");
   assert.equal(copy.roomExists, "That room already exists.");
   assert.equal(hebrew.roomNotFoundExpired, "החדר לא נמצא. ייתכן שתוקפו פג.");
-  assert.equal(hebrew.createNewRoom, "צור חדר חדש");
+  assert.equal(hebrew.createNewRoom, "צרו חדר חדש");
   assert.equal(hebrew.roomExists, "החדר הזה כבר קיים.");
-  assert.equal(hebrew.createRoom, "צור חדר");
-  assert.equal(hebrew.joinRoom, "הצטרף לחדר");
-  assert.equal(hebrew.createNewRoom.startsWith("צור "), true);
+  assert.equal(hebrew.createRoom, "צרו חדר");
+  assert.equal(hebrew.joinRoom, "הצטרפו לחדר");
+  assert.equal(hebrew.createNewRoom.startsWith("צרו "), true);
   assert.equal(hebrew.createNewRoom.includes("ליצור"), false);
   assert.equal(translate("he", "roomNotFoundExpired"), hebrew.roomNotFoundExpired);
   assert.equal(translate("he", "createNewRoom"), hebrew.createNewRoom);
@@ -515,7 +515,7 @@ test("an expired invite offers a new room, and a taken code says the room exists
   const pdi = "\u2069";
   assert.equal(
     translate("he", "lobbyRatio", { connected: 2, max: 8 }),
-    `2/8 שחקנים · המנהל מתחיל מ-2 ומעלה.`.replace("2/8", `${lri}2/8${pdi}`),
+    `2/8 שחקנים · ההתחלה מ-2 ומעלה.`.replace("2/8", `${lri}2/8${pdi}`),
   );
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
   const inviteActions = cssBlock(css, ".invite-missing-actions .btn {");
@@ -735,9 +735,10 @@ test("client source has no window confirm or alert, and Android Back closes the 
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
   const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf('t("leaveRoom")'));
-  assert.match(restart, /t\("restartNote"\)/);
+  assert.doesNotMatch(restart, /restartNote/);
+  assert.match(restart, /restart-btn/);
   const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
-  assert.match(strings, /Everyone needs to agree\./);
+  assert.doesNotMatch(strings, /Everyone needs to agree\./);
   assert.match(strings, /Leave the code empty to create a new room/);
   const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
   const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf('t("leaveRoom")'));

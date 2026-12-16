@@ -319,7 +319,7 @@ export default function Lobby({
                   setRoomCode(e.target.value.slice(0, 4));
                   setCodeError(null);
                 }}
-                placeholder="1234"
+                placeholder={t("roomCodePlaceholder")}
                 autoComplete="off"
                 aria-invalid={shownCode ? true : undefined}
                 aria-describedby={shownCode ? "code-hint code-error" : "code-hint"}

@@ -4,6 +4,7 @@ import type { GuessHistoryEntry } from "@shared/types";
 import type { CoinMarks } from "../notesStorage";
 import { useDialogA11y } from "../useDialogA11y";
 import Coins from "./Coins";
+import Medal from "./Medal";
 import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
@@ -61,9 +62,9 @@ export default function HistoryCoinMarksModal({
           mark: digit !== null ? t("markedDigit", { digit }) : t("emptySlot"),
         })}
       >
-        <span className={`coin ${kind} ${digit !== null ? "marked" : ""}`}>
+        <Medal tone={kind} marked>
           {digit ?? "?"}
-        </span>
+        </Medal>
       </button>
     );
   }

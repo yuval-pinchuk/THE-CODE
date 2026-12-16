@@ -49,10 +49,10 @@ android {
         applicationId "com.yuvalpinchuk.ninelock"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Play versionCode comes only from the release workflow. Preview builds pin 1
-        // and must not be uploaded, so the two workflows cannot collide or go backwards.
-        versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "1")
-        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
+        // CI may set ANDROID_VERSION_CODE / ANDROID_VERSION_NAME (the preview
+        // workflow pins 1). Without those vars the app version is 55 / 1.0.55.
+        versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "55")
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.55"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [
             appLinkHost: findProperty("appLinkHost") ?: "nine-lock.fly.dev",

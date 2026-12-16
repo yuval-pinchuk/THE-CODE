@@ -317,6 +317,28 @@ async function pressBack() {
 }
 
 /**
+ * In a live game the first Back closes an open overlay (a guess result, for
+ * example) instead of asking to leave. API 35 can also give one Back to the
+ * IME. Press again until the confirm is on screen.
+ */
+async function pressBackUntilDialog(snippet) {
+  let last = "";
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await pressBack();
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      last = await dumpUi();
+      if (last.toLowerCase().includes(snippet.toLowerCase())) return last;
+      if (!(await resumed())) {
+        throw new Error(`Back left the app instead of opening “${snippet}”`);
+      }
+      await delay(300);
+    }
+  }
+  throw new Error(`Confirm dialog “${snippet}” did not appear. UI dump: ${last.slice(0, 800)}`);
+}
+
+/**
  * API 35 gives Back to the IME while the VS name keyboard is still closing.
  * That press never reaches Capacitor, so the leave-app dialog never opens.
  * Wait until dumpsys says the keyboard is gone, twice, then a little longer
@@ -585,8 +607,7 @@ async function run() {
   await assertNoCrash();
   await waitForImeHidden();
 
-  await pressBack();
-  await waitForDialog("leave the app");
+  await pressBackUntilDialog("leave the app");
   await shot("05-dialog-open");
   await pressBack();
   await waitDialogGone();
@@ -595,8 +616,7 @@ async function run() {
   if (!(await resumed())) throw new Error("Back on the confirm dialog left the app");
   await shot("06-dialog-back");
 
-  await pressBack();
-  const cancelDialog = await waitForDialog("leave the app");
+  const cancelDialog = await pressBackUntilDialog("leave the app");
   await tapLabeled(cancelDialog, "Cancel");
   await waitDialogGone();
   await connectCdp();
@@ -604,8 +624,7 @@ async function run() {
   if (!(await resumed())) throw new Error("Cancel left the app");
   await shot("07-in-game-back-cancel");
 
-  await pressBack();
-  await waitForDialog("leave the app");
+  await pressBackUntilDialog("leave the app");
   await shot("08-in-game-back-confirm-dialog");
   await clickConfirmYes();
   await waitUntilBackground("In-game Back confirm");

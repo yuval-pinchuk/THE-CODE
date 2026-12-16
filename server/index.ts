@@ -20,6 +20,9 @@ import { deny } from "../shared/errorCodes.js";
 import { driveRoom, stopRoomAutomation } from "./drive.js";
 import {
   applyRoomPing,
+  approvePending,
+  clearPendingForSocket,
+  denyPending,
   findMatch,
   getConnectedSocketIds,
   getRoom,
@@ -28,6 +31,9 @@ import {
   joinRoom,
   kickPlayer,
   leaveRoom,
+  listPending,
+  roomHadKick,
+  setRoomLocked,
   markSocketPresent,
   reconcileRoomPresence,
   requestRestart,
@@ -166,6 +172,24 @@ function publishRoom(roomCode: string, states: Map<string, ReturnType<typeof toP
   driveRoom(roomCode, (room, next) => emitStates(room.code, next));
 }
 
+function publishPending(roomCode: string): void {
+  const room = getRoom(roomCode);
+  if (!room) return;
+  const manager = room.players.find((player) => player.id === room.managerId);
+  if (!manager?.socketId) return;
+  io.to(manager.socketId).emit("room:pending", {
+    roomCode: room.code,
+    pending: listPending(room),
+    kickedRecently: roomHadKick(room),
+  });
+}
+
+function notifyWaiters(ids: string[] | undefined): void {
+  for (const id of ids ?? []) {
+    io.sockets.sockets.get(id)?.emit("room:pendingExpired");
+  }
+}
+
 io.on("connection", (socket) => {
   const data = socket.data as SocketData;
 
@@ -180,12 +204,20 @@ io.on("connection", (socket) => {
       payload?.sessionToken,
       payload?.playerId,
       intent,
+      payload?.deviceId,
     );
 
     if (!result.ok) {
       failAck(ack, result);
       return;
     }
+    if (result.pending) {
+      ack?.({ ok: true, pending: true, pendingId: result.pendingId, roomCode: result.room.code });
+      publishPending(result.room.code);
+      for (const stale of result.stalePendingRooms) publishPending(stale.code);
+      return;
+    }
+    for (const stale of result.stalePendingRooms ?? []) publishPending(stale.code);
 
     // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
     if (data.roomCode && data.roomCode !== result.room.code && data.playerId) {
@@ -228,11 +260,19 @@ io.on("connection", (socket) => {
       payload?.players,
       payload?.timeChoice,
       socket.id,
+      payload?.deviceId,
     );
     if (!result.ok) {
       failAck(ack, result);
       return;
     }
+    if (result.pending) {
+      ack?.({ ok: true, pending: true, pendingId: result.pendingId, roomCode: result.room.code });
+      publishPending(result.room.code);
+      for (const stale of result.stalePendingRooms) publishPending(stale.code);
+      return;
+    }
+    for (const stale of result.stalePendingRooms ?? []) publishPending(stale.code);
 
     // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
     if (data.roomCode && data.roomCode !== result.room.code && data.playerId) {
@@ -277,6 +317,7 @@ io.on("connection", (socket) => {
     } else {
       stopRoomAutomation(getRoom(code));
       dropRoomSubscriptions(code);
+      notifyWaiters(result.pendingSocketIds);
     }
     ack?.({ ok: true });
   }));
@@ -307,6 +348,88 @@ io.on("connection", (socket) => {
     }
 
     publishRoom(result.room.code, result.states);
+    publishPending(result.room.code);
+    ack?.({ ok: true });
+  }));
+
+  socket.on("room:setLocked", safeHandler("room:setLocked", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ locked?: boolean }>(args);
+    if (!data.roomCode || !data.playerId) {
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
+      return;
+    }
+    const result = setRoomLocked(data.roomCode, data.playerId, payload?.locked);
+    if (!result.ok) {
+      failAck(ack, result);
+      return;
+    }
+    publishRoom(result.room.code, result.states);
+    ack?.({ ok: true });
+  }));
+
+  socket.on("room:approve", safeHandler("room:approve", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ pendingId?: string }>(args);
+    if (!data.roomCode || !data.playerId) {
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
+      return;
+    }
+    const result = approvePending(data.roomCode, data.playerId, payload?.pendingId);
+    if (!result.ok) {
+      if (result.socketId) {
+        io.sockets.sockets.get(result.socketId)?.emit("room:denied", { errorCode: result.errorCode });
+      }
+      if (result.room) publishPending(result.room.code);
+      failAck(ack, result);
+      return;
+    }
+    if (result.approved) {
+      const guest = io.sockets.sockets.get(result.socketId);
+      if (guest) {
+        const guestData = guest.data as SocketData;
+        if (guestData.roomCode && guestData.roomCode !== result.room.code && guestData.playerId) {
+          const leaveResult = leaveRoom(guestData.roomCode, guestData.playerId);
+          if (leaveResult.ok && !leaveResult.deleteRoom) {
+            publishRoom(leaveResult.room.code, leaveResult.states);
+          }
+          guest.leave(guestData.roomCode);
+        }
+        guestData.playerId = result.playerId;
+        guestData.roomCode = result.room.code;
+        guest.join(result.room.code);
+        guest.emit("room:approved", {
+          playerId: result.playerId,
+          sessionToken: result.sessionToken,
+          state: result.state,
+        });
+      }
+      publishRoom(result.room.code, result.states);
+    } else {
+      io.sockets.sockets.get(result.socketId)?.emit("room:denied", { errorCode: "REQUEST_DECLINED" });
+    }
+    publishPending(result.room.code);
+    ack?.({ ok: true });
+  }));
+
+  socket.on("room:deny", safeHandler("room:deny", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ pendingId?: string }>(args);
+    if (!data.roomCode || !data.playerId) {
+      failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
+      return;
+    }
+    const result = denyPending(data.roomCode, data.playerId, payload?.pendingId);
+    if (!result.ok) {
+      failAck(ack, result);
+      return;
+    }
+    io.sockets.sockets.get(result.socketId)?.emit("room:denied", { errorCode: "REQUEST_DECLINED" });
+    publishPending(result.room.code);
+    ack?.({ ok: true });
+  }));
+
+  socket.on("room:cancelPending", safeHandler("room:cancelPending", (...args: unknown[]) => {
+    const { ack } = splitAck(args);
+    const touched = clearPendingForSocket(socket.id);
+    for (const room of touched) publishPending(room.code);
     ack?.({ ok: true });
   }));
 
@@ -317,12 +440,18 @@ io.on("connection", (socket) => {
       payload?.difficulty,
       payload?.turnSeconds,
       socket.id,
+      payload?.deviceId,
     );
     if (!result.ok) {
       failAck(ack, result);
       return;
     }
-    
+    for (const stale of result.stalePendingRooms ?? []) publishPending(stale.code);
+    if (result.pending) {
+      failAck(ack, deny("An unexpected error occurred. Please try again.", "UNEXPECTED"));
+      return;
+    }
+
     // If switching rooms, cleanly leave the old one first (fix ghost seat issue #4)
     if (data.roomCode && data.playerId) {
       const leaveResult = leaveRoom(data.roomCode, data.playerId);
@@ -529,11 +658,14 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("disconnect", () => {
+    const touched = clearPendingForSocket(socket.id);
+    for (const room of touched) publishPending(room.code);
     handleDisconnect(
       socket.id,
       (room, states) => publishRoom(room.code, states),
-      (code) => {
+      (code, pendingSocketIds) => {
         dropRoomSubscriptions(code);
+        notifyWaiters(pendingSocketIds);
       },
     );
   });

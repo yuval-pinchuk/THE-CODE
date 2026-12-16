@@ -5,6 +5,7 @@ import type {
   FindMatchPayload,
   GuessLinePayload,
   JoinPayload,
+  PendingListPayload,
   PublicRoomState,
   SetCodePayload,
   SolvePayload,
@@ -12,7 +13,15 @@ import type {
 } from "@shared/types";
 
 export type Ack<T = unknown> =
-  | { ok: true; playerId?: string; sessionToken?: string; state?: PublicRoomState }
+  | {
+      ok: true;
+      playerId?: string;
+      sessionToken?: string;
+      state?: PublicRoomState;
+      pending?: boolean;
+      pendingId?: string;
+      roomCode?: string;
+    }
   | {
       ok: false;
       error: string;
@@ -136,10 +145,54 @@ export function kickPlayer(playerId: string) {
   return emitAck("room:kick", { playerId });
 }
 
+export function setRoomLocked(locked: boolean) {
+  return emitAck("room:setLocked", { locked });
+}
+
+export function approvePending(pendingId: string) {
+  return emitAck("room:approve", { pendingId });
+}
+
+export function denyPending(pendingId: string) {
+  return emitAck("room:deny", { pendingId });
+}
+
+export function cancelPendingJoin() {
+  return emitAck("room:cancelPending", {});
+}
+
 export function onKicked(handler: () => void) {
   socket.on("room:kicked", handler);
   return () => {
     socket.off("room:kicked", handler);
+  };
+}
+
+export function onPending(handler: (payload: PendingListPayload) => void) {
+  socket.on("room:pending", handler);
+  return () => {
+    socket.off("room:pending", handler);
+  };
+}
+
+export function onApproved(handler: (payload: { playerId: string; sessionToken: string; state: PublicRoomState }) => void) {
+  socket.on("room:approved", handler);
+  return () => {
+    socket.off("room:approved", handler);
+  };
+}
+
+export function onJoinDenied(handler: (payload?: { errorCode?: string }) => void) {
+  socket.on("room:denied", handler);
+  return () => {
+    socket.off("room:denied", handler);
+  };
+}
+
+export function onPendingExpired(handler: () => void) {
+  socket.on("room:pendingExpired", handler);
+  return () => {
+    socket.off("room:pendingExpired", handler);
   };
 }
 
@@ -151,6 +204,7 @@ export function startVsComputer(payload: {
   name: string;
   difficulty: Difficulty;
   turnSeconds: number;
+  deviceId?: string;
 }) {
   return emitAck("game:vsComputer", payload);
 }

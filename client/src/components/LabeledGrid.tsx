@@ -36,6 +36,11 @@ export default function LabeledGrid({
             const value = values[r][c];
             const isSelected = selected?.row === r && selected?.col === c;
             const isHighlight = highlight?.(r, c) ?? false;
+            const cell = `${colLabel}-${rowLabel}`;
+            const name =
+              value === null
+                ? t("cellEmpty", { cell })
+                : t("cellFilled", { cell, digit: value });
             return (
               <button
                 key={`${rowLabel}${colLabel}`}
@@ -43,11 +48,7 @@ export default function LabeledGrid({
                 className={`cell ${value ? "filled" : ""} ${isSelected || isHighlight ? "active" : ""} ${
                   !readOnly ? "selectable" : ""
                 }`}
-                aria-label={
-                  value === null
-                    ? t("cellEmpty", { cell: `${colLabel}-${rowLabel}` })
-                    : t("cellFilled", { cell: `${colLabel}-${rowLabel}`, digit: value })
-                }
+                aria-label={isSelected ? `${name}${t("selectedSuffix")}` : name}
                 onClick={() => onCellClick?.(r, c)}
                 disabled={readOnly}
               >

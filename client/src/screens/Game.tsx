@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackPriority, useBackHandler } from "../backStack";
+import { useConfirmOpen } from "../dialogGate";
 import type {
   Axis,
   Grid,
@@ -167,9 +169,12 @@ export default function Game({
     !me?.wantsRestart &&
     !showCelebration;
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
+  const confirmOpen = useConfirmOpen();
+  const guessVisible =
+    Boolean(guessPopup) && !solveOpen && !wrongSolveFlash && !showCelebration && !confirmOpen;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
   const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
-  const guessDialogRef = useDialogA11y(Boolean(guessPopup) && !showCelebration, () => {
+  const guessDialogRef = useDialogA11y(guessVisible, () => {
     dismissGuessPopup();
     onTourEvent?.("guess-result-dismissed");
   }, guessPopup?.id ?? null);
@@ -239,7 +244,6 @@ export default function Game({
     );
     if (newGuesses.length > 0 && !showCelebration) {
       setGuessPopups((prev) => [...prev, ...newGuesses]);
-      setSolveOpen(false);
     }
     if (
       !showCelebration &&
@@ -252,6 +256,23 @@ export default function Game({
       setWrongSolveFlash(true);
     }
   }, [state.history, showCelebration, playerId]);
+
+  useEffect(() => {
+    if (showCelebration || state.phase !== "playing" || state.results) {
+      setGuessPopups([]);
+    }
+  }, [showCelebration, state.phase, state.results]);
+
+  useBackHandler(() => setSolveOpen(false), solveOpen, BackPriority.solve);
+  useBackHandler(() => setWrongSolveFlash(false), wrongSolveFlash, BackPriority.wrongSolve);
+  useBackHandler(
+    () => {
+      dismissGuessPopup();
+      onTourEvent?.("guess-result-dismissed");
+    },
+    guessVisible,
+    BackPriority.guessResult,
+  );
 
   useEffect(() => {
     if (!wrongSolveFlash) return;
@@ -719,7 +740,7 @@ export default function Game({
         />
       ) : null}
 
-      {guessPopup && !showCelebration ? (
+      {guessVisible && guessPopup ? (
         <div
           key={guessPopup.id}
           ref={guessDialogRef}

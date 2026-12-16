@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { runNativeBack } from "./backStack";
 
 /**
  * Hardware back. The handler must stay synchronous: return true to keep the
@@ -15,12 +16,11 @@ export function useBackButton(handler: () => void | boolean) {
     if (!Capacitor.isNativePlatform()) return;
 
     const listener = App.addListener("backButton", () => {
-      const result = handler();
-      if (result === false) {
+      runNativeBack(handler, () => {
         window.setTimeout(() => {
           void App.exitApp();
         }, 0);
-      }
+      });
     });
 
     return () => {

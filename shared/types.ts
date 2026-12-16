@@ -149,6 +149,10 @@ export interface PublicRoomState {
   matchmade: boolean;
   /** Players needed before the manager can start; null when undecided or not matchmade. */
   targetPlayers: number | null;
+  /** When true, a join without a valid session token is rejected. */
+  locked?: boolean;
+  /** After a kick, tokenless joins wait for the manager instead of taking a seat. */
+  approvalRequired?: boolean;
   /** Recent full leaves (not temporary disconnects). Omitted by older snapshots. */
   notices?: RoomNotice[];
   /**
@@ -166,12 +170,32 @@ export interface PublicRoomState {
 /** Home screen. Omitted by older clients, which still create a room for an unused code. */
 export type RoomEntryIntent = "create" | "join";
 
+export interface PendingPlayer {
+  id: string;
+  name: string;
+}
+
+export interface PendingListPayload {
+  roomCode: string;
+  pending: PendingPlayer[];
+  /** True when this room has removed someone. Names only; no device id or token. */
+  kickedRecently?: boolean;
+}
+
+export interface ApprovedJoinPayload {
+  playerId: string;
+  sessionToken: string;
+  state: PublicRoomState;
+}
+
 export interface JoinPayload {
   roomCode: string;
   name: string;
   sessionToken?: string;
   /** Deprecated public identifier; never accepted as proof of ownership. */
   playerId?: string;
+  /** Stable install id. Used only to recognize a kicked player, never as a public id. */
+  deviceId?: string;
   /**
    * `create` claims a code or allocates one when the code is blank.
    * `join` refuses a code that has no room. Rejoins send a session token and ignore this.
@@ -201,6 +225,7 @@ export interface VsComputerPayload {
   name: string;
   difficulty: Difficulty;
   turnSeconds: number;
+  deviceId?: string;
 }
 
 export interface StartGamePayload {
@@ -243,6 +268,7 @@ export interface FindMatchPayload {
   name: string;
   players: PlayerChoice;
   timeChoice: TimeChoice;
+  deviceId?: string;
 }
 
 export const ROW_LABELS = ["X", "Y", "Z"] as const;

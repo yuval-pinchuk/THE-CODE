@@ -1,5 +1,8 @@
-import React from "react";
+// Default React import: the node test loader compiles this file with the classic JSX runtime.
+import React, { useEffect } from "react";
 import type { ConfirmLabel } from "../copy";
+import { BackPriority, useBackHandler } from "../backStack";
+import { registerConfirmDialog } from "../dialogGate";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDialogA11y } from "../useDialogA11y";
 
@@ -24,6 +27,8 @@ export default function ConfirmDialog({
 }: Props) {
   const { t } = useI18n();
   const dialogRef = useDialogA11y(true, onCancel);
+  useBackHandler(onCancel, true, BackPriority.confirm);
+  useEffect(() => registerConfirmDialog(), []);
 
   return (
     <div

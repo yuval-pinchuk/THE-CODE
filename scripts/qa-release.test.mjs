@@ -136,6 +136,48 @@ test("kicked session cannot rejoin and cannot act on old seat", async () => {
   assert.equal((await emit(guest, "room:leave")).ok, false);
 });
 
+test("kicked device cannot rejoin under a new name, and approval cannot seat that device", async () => {
+  const manager = await connect(), guest = await connect(), stranger = await connect();
+  await join(manager, "7108", "Manager", { deviceId: "device-mgr-7108" });
+  const g = await join(guest, "7108", "Bad", { deviceId: "device-bad-7108" });
+  assert.equal((await emit(manager, "room:kick", { playerId: g.playerId })).ok, true);
+  const renamed = await emit(guest, "room:join", {
+    roomCode: "7108",
+    name: "Bad3",
+    intent: "join",
+    deviceId: "device-bad-7108",
+  });
+  assert.equal(renamed.ok, false);
+  assert.equal(renamed.errorCode, "REMOVED_BY_MANAGER");
+  const listed = event(manager, "room:pending", (payload) => payload.pending?.length === 1);
+  const queued = await emit(stranger, "room:join", {
+    roomCode: "7108",
+    name: "Nova",
+    intent: "join",
+    deviceId: "device-nova-7108",
+  });
+  assert.equal(queued.ok, true);
+  assert.equal(queued.pending, true);
+  assert.equal(queued.sessionToken, undefined);
+  const list = await listed;
+  const approved = event(stranger, "room:approved");
+  assert.equal((await emit(manager, "room:approve", { pendingId: list.pending[0].id })).ok, true);
+  const seat = await approved;
+  assert.equal(seat.state.players.some((player) => player.name === "Nova"), true);
+  assert.ok(!JSON.stringify(seat.state).includes(seat.sessionToken));
+  const locked = await emit(manager, "room:setLocked", { locked: true });
+  assert.equal(locked.ok, true);
+  const outsider = await connect();
+  const blocked = await emit(outsider, "room:join", {
+    roomCode: "7108",
+    name: "Late",
+    intent: "join",
+    deviceId: "device-late-7108",
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.errorCode, "ROOM_LOCKED");
+});
+
 test("same socket cannot create duplicate seats and switching removes old seat", async () => {
   const a = await connect(), b = await connect();
   const first = await join(a, "7103", "One");

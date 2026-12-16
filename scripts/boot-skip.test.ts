@@ -118,7 +118,7 @@ test("skip handler keeps the boot splash until home is ready", () => {
   assert.match(app, /getElementById\("boot-splash"\)\?\.remove\(\)/);
   const launch = readFileSync(path.join(repoRoot, "client/src/screens/LaunchSequence.tsx"), "utf8");
   assert.match(launch, /__NINELOCK_SKIP_SPLASH/);
-  assert.match(launch, /skippedEarly \? 0 : splashHoldAfterReady/);
+  assert.match(launch, /if \(skippedEarly\) \{\s*endLaunch\(\);/);
 });
 
 test("early skip on a slow bundle leaves the logo until home can take a tap", { timeout: 90_000 }, async (t) => {

@@ -114,30 +114,21 @@ function cssBlock(source: string, selector: string): string {
   return source.slice(open + 1, close);
 }
 
-test("splash is at most 1.5s and invite links skip it", () => {
+test("cold start does not skip the intro for a room, a seat, or a seen flag", () => {
   assert.equal(SPLASH_MAX_MS, 1500);
-  assert.ok(SPLASH_MAX_MS <= 1500);
   assert.equal(SPLASH_HOLD_AFTER_READY_MS, 500);
   assert.equal(launchElapsedMs(), 0);
   assert.equal(splashHoldAfterReady(0), 500);
-  assert.equal(splashHoldAfterReady(1000), 500);
-  assert.equal(splashHoldAfterReady(1200), 300);
-  assert.equal(splashHoldAfterReady(1500), 0);
-  assert.equal(splashHoldAfterReady(3922), 0);
-  assert.equal(splashHoldAfterReady(Number.NaN), 500);
-  assert.equal(SKIP_TARGET_PX, 44);
-  assert.equal(
-    shouldSkipSplash({ roomCode: "1234", savedSession: false, guide: false, seenIntro: false }),
-    true,
-  );
-  assert.equal(
-    shouldSkipSplash({ roomCode: null, savedSession: false, guide: false, seenIntro: false }),
-    false,
-  );
-  assert.equal(
-    shouldSkipSplash({ roomCode: null, savedSession: true, guide: false, seenIntro: false }),
-    true,
-  );
+  assert.equal(SKIP_TARGET_PX, 48);
+  for (const opts of [
+    { roomCode: "1234", savedSession: false, guide: false, seenIntro: false },
+    { roomCode: null, savedSession: true, guide: false, seenIntro: false },
+    { roomCode: null, savedSession: false, guide: true, seenIntro: false },
+    { roomCode: null, savedSession: false, guide: false, seenIntro: true },
+    { roomCode: null, savedSession: false, guide: false, seenIntro: false },
+  ]) {
+    assert.equal(shouldSkipSplash(opts), false);
+  }
 });
 
 test("splash is remembered for the install and returns only after that flag is cleared", () => {
@@ -231,11 +222,12 @@ test("a blank create allocates a code and a full room reports that it is full", 
   if (!full.ok) assert.match(full.error, /^Room is full \(max \d+ players\)\.$/);
 });
 
-test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", async () => {
+test("splash skip is visible, at least 48px, and the intro is not cut at 1.5s", async () => {
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
   const skip = cssBlock(css, ".launch-skip {");
-  assert.match(skip, /min-width:\s*44px/);
-  assert.match(skip, /min-height:\s*44px/);
+  assert.match(skip, /min-width:\s*48px/);
+  assert.match(skip, /min-height:\s*48px/);
+  assert.match(css.slice(css.indexOf(".launch-skip")), /\.launch-skip:focus-visible/);
   const narrow = css.slice(css.indexOf("@media (max-width: 390px)"));
   assert.match(narrow, /object-fit:\s*contain/);
   assert.match(narrow, /object-position:\s*center center/);
@@ -243,16 +235,18 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
   const indexHtml = readFileSync(path.join(repoRoot, "client/index.html"), "utf8");
   assert.match(indexHtml, /id="boot-splash"/);
   assert.match(indexHtml, /id="boot-skip"/);
-  assert.match(indexHtml, /min-width:\s*44px/);
-  assert.match(indexHtml, /min-height:\s*44px/);
+  assert.match(indexHtml, /min-width:\s*48px/);
+  assert.match(indexHtml, /min-height:\s*48px/);
   const skipAt = indexHtml.indexOf('id="boot-skip"');
   const moduleAt = indexHtml.indexOf('<script type="module"');
   assert.ok(skipAt > 0 && moduleAt > skipAt);
 
   const launch = readFileSync(path.join(repoRoot, "client/src/screens/LaunchSequence.tsx"), "utf8");
-  assert.match(launch, /SPLASH_MAX_MS/);
-  assert.match(launch, /splashHoldAfterReady/);
-  assert.doesNotMatch(launch, /setTimeout\(\s*endLaunch,\s*SPLASH_MAX_MS\s*\)/);
+  assert.doesNotMatch(launch, /SPLASH_MAX_MS|splashHoldAfterReady/);
+  assert.match(launch, /INTRO_START_MS/);
+  assert.match(launch, /aria-hidden="true"/);
+  assert.match(launch, /playbackRate = 1/);
+  assert.match(launch, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(launch, /INTRO_STALL_MS|OPENING_BRAND_MS|INTRO_PLACEHOLDER_MS/);
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
@@ -291,7 +285,7 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
     return realTimeout(fn, ms as number, ...args);
   }) as typeof win.setTimeout;
   const style = win.document.createElement("style");
-  style.textContent = `.launch-skip{min-width:44px;min-height:44px;}`;
+  style.textContent = `.launch-skip{min-width:48px;min-height:48px;}`;
   win.document.head.appendChild(style);
   const host = win.document.createElement("div");
   win.document.body.appendChild(host);
@@ -314,13 +308,14 @@ test("splash skip is visible, at least 44px, and the overlay ends by 1.5s", asyn
     const button = host.querySelector(".launch-skip");
     assert.ok(button);
     assert.equal(button.textContent?.trim(), "Skip");
+    assert.equal(host.querySelector("video")?.getAttribute("aria-hidden"), "true");
     const measured = win.getComputedStyle(button as unknown as Element);
     const minHeight = Number.parseFloat(measured.minHeight);
     const minWidth = Number.parseFloat(measured.minWidth);
     assert.ok(minHeight >= SKIP_TARGET_PX, `skip min-height ${measured.minHeight}`);
     assert.ok(minWidth >= SKIP_TARGET_PX, `skip min-width ${measured.minWidth}`);
-    assert.ok(delays.some((ms) => ms === SPLASH_HOLD_AFTER_READY_MS));
-    assert.ok(delays.every((ms) => ms <= SPLASH_HOLD_AFTER_READY_MS));
+    assert.ok(delays.some((ms) => ms === 1000));
+    assert.ok(delays.every((ms) => ms !== 1500));
     await act(async () => {
       button.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
@@ -727,8 +722,8 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
   assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
-  assert.match(skip, /shouldSkipSplash/);
-  assert.match(skip, /readRoomFromUrl\(\)/);
+  assert.match(skip, /return false/);
+  assert.doesNotMatch(skip, /shouldSkipSplash|hasSeenIntro|readRoomFromUrl/);
   // A saved-name invite auto-joins. It must not pass "create", so a dead room is not recreated.
   const deepLink = app.slice(
     app.indexOf("if (!Capacitor.isNativePlatform()) return;"),

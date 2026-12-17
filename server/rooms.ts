@@ -276,6 +276,39 @@ function allocateRoomCode(): string | null {
   return null;
 }
 
+/** Vs-computer rooms sit outside 1000–9999 so they never take a joinable code. */
+const VS_ROOM_PREFIX = "vc_";
+
+function isVsRoomId(code: string): boolean {
+  return code.startsWith(VS_ROOM_PREFIX) && !/^\d{4}$/.test(code);
+}
+
+function allocateVsRoomId(): string {
+  for (let i = 0; i < 8; i++) {
+    const id = `${VS_ROOM_PREFIX}${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    if (!rooms.has(id)) return id;
+  }
+  return `${VS_ROOM_PREFIX}${randomUUID()}`;
+}
+
+/** How many joinable 4-digit rooms are live. Vs-computer ids are not included. */
+export function countRoomCodes(): number {
+  let count = 0;
+  for (const room of rooms.values()) {
+    if (/^\d{4}$/.test(room.code)) count += 1;
+  }
+  return count;
+}
+
+/** Fills 1000–9999 so tests can prove a vs-computer match still starts. */
+export function occupyRoomCodePoolForTests(): void {
+  for (let n = 1000; n < 10000; n++) {
+    const code = String(n);
+    if (rooms.has(code)) continue;
+    rooms.set(code, { code, vsComputer: false, players: [], pending: [] } as unknown as Room);
+  }
+}
+
 function validateName(name: unknown): string | null {
   if (typeof name !== "string") return null;
   const trimmed = name.trim().slice(0, 20);
@@ -442,22 +475,37 @@ function returnToLobby(room: Room): void {
  * The next connected player in join order gets it. A host who already
  * handed off is not moved back ahead of that line.
  */
+function humans(room: Room): Player[] {
+  return room.players.filter((player) => !player.isBot);
+}
+
+/**
+ * Vs-computer games keep the human as host. A bot is never eligible, even
+ * when it is the only connected seat.
+ */
 function promoteManager(room: Room): void {
-  const connected = room.players.filter((p) => p.connected);
+  if (room.vsComputer) {
+    const human = humans(room)[0];
+    if (human) room.managerId = human.id;
+    return;
+  }
+  const connected = room.players.filter((player) => player.connected && !player.isBot);
   if (connected.length === 0) {
-    if (room.players.length > 0 && !room.players.some((p) => p.id === room.managerId)) {
-      room.managerId = room.players[0].id;
+    const people = humans(room);
+    if (people.length > 0 && !people.some((player) => player.id === room.managerId)) {
+      room.managerId = people[0].id;
     }
     return;
   }
-  if (connected.some((p) => p.id === room.managerId)) return;
-  const index = room.players.findIndex((p) => p.id === room.managerId);
+  if (connected.some((player) => player.id === room.managerId)) return;
+  const people = humans(room);
+  const index = people.findIndex((player) => player.id === room.managerId);
   if (index === -1) {
     room.managerId = connected[0].id;
     return;
   }
-  for (let step = 1; step <= room.players.length; step++) {
-    const candidate = room.players[(index + step) % room.players.length];
+  for (let step = 1; step <= people.length; step++) {
+    const candidate = people[(index + step) % people.length];
     if (candidate?.connected) {
       room.managerId = candidate.id;
       return;
@@ -847,6 +895,10 @@ function noteRoundEnd(room: Room, results: RoundResults | null): void {
 }
 
 export function toPublicState(room: Room, viewerId: string): PublicRoomState {
+  if (room.vsComputer) {
+    const human = humans(room)[0];
+    if (human) room.managerId = human.id;
+  }
   const viewer = room.players.find((p) => p.id === viewerId);
   const target = getTarget(room, viewerId);
   const unsolvedInGame = room.players.filter(stillTrying).length;
@@ -1015,6 +1067,16 @@ export function joinRoom(
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
   let roomCode = normalizeRoomCode(roomCodeRaw);
+  if (!roomCode && typeof roomCodeRaw === "string") {
+    const raw = roomCodeRaw.trim();
+    // The internal vs-computer id is not a room code. Only the seated human's
+    // session may address it; everyone else is refused before a lookup leak.
+    if (isVsRoomId(raw) && rooms.has(raw)) {
+      const tokenOk = typeof sessionToken === "string" && /^[a-f0-9]{64}$/.test(sessionToken);
+      if (!tokenOk) return deny("This room is private.", "ROOM_PRIVATE");
+      roomCode = raw;
+    }
+  }
   if (!roomCode && intent === "create" && blankRoomCode(roomCodeRaw)) {
     roomCode = allocateRoomCode();
     if (!roomCode) return deny("Could not create a room. Try again.", "COULD_NOT_CREATE_ROOM");
@@ -1055,7 +1117,7 @@ export function joinRoom(
     return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
   }
   if (room?.locked) {
-    return deny("This room is locked.", "ROOM_LOCKED");
+    return deny("This room is private.", "ROOM_LOCKED");
   }
   if (room?.kickedNames.has(name.toLowerCase())) {
     return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
@@ -1447,12 +1509,7 @@ export function startVsComputer(
     return deny(turnError ?? "Turn limit must be a number between 0 and 240.", "TURN_LIMIT_RANGE");
   }
 
-  let code = "";
-  for (let attempt = 0; attempt < 30; attempt++) {
-    code = String(randomInt(1000, 10000));
-    if (!rooms.has(code)) break;
-  }
-  if (!code || rooms.has(code)) return deny("Couldn’t start a match. Try again.", "VS_START_FAILED");
+  const code = allocateVsRoomId();
 
   const humanId = randomUUID();
   const botId = randomUUID();
@@ -1530,6 +1587,10 @@ export function startGame(
 ): ActionResult {
   const room = rooms.get(roomCode);
   if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
+  if (room.vsComputer) {
+    const human = humans(room)[0];
+    if (human) room.managerId = human.id;
+  }
   if (room.managerId !== playerId) return deny("Only the manager can start.", "ONLY_MANAGER_START");
   if (room.phase !== "lobby") return deny("Game already started.", "GAME_ALREADY_STARTED");
   const connected = room.players.filter((p) => p.connected).length;
@@ -1799,6 +1860,15 @@ function noteDisconnect(
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
     const managerBefore = current.managerId;
+    if (current.vsComputer && !still.isBot) {
+      clearAutomationTimers(current);
+      current.automationGen += 1;
+      const pendingSocketIds = current.pending.map((entry) => entry.socketId);
+      current.pending = [];
+      rooms.delete(current.code);
+      onRoomDeleted(current.code, pendingSocketIds);
+      return;
+    }
     recordDeparture(current, still);
     captureOrphanTarget(current, still);
     promoteManager(current);
@@ -1938,8 +2008,8 @@ export function kickPlayer(roomCode: string, managerId: string, targetId: unknow
 export function setRoomLocked(roomCode: string, playerId: string, locked: unknown): ActionResult {
   const room = rooms.get(roomCode);
   if (!room) return deny("Room not found.", "ROOM_NOT_FOUND");
-  if (room.managerId !== playerId) return deny("Only the manager can lock the room.", "ONLY_MANAGER_LOCK");
-  if (typeof locked !== "boolean") return deny("Invalid lock setting.", "INVALID_LOCK");
+  if (room.managerId !== playerId) return deny("Only the manager can make the room private.", "ONLY_MANAGER_LOCK");
+  if (typeof locked !== "boolean") return deny("Invalid privacy setting.", "INVALID_LOCK");
   room.locked = locked;
   return { ok: true, room, states: broadcastStates(room) };
 }

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Grid, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import ConfirmDialog from "./ConfirmDialog";
@@ -31,6 +32,11 @@ type Props = {
   canOfferSolve?: boolean;
   busy?: boolean;
   onSolveBoard?: (grid: Grid) => void;
+  /**
+   * When set, Reset/Solve render into this node so they can sit below the
+   * guess keypad instead of between the notes grid and the recent guesses.
+   */
+  actionsHost?: HTMLElement | null;
 };
 
 /** Spoken cell id: "A X", not "A-X". The hyphen form is only the visible header. */
@@ -114,6 +120,7 @@ export default function DeductionMatrix({
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
+  actionsHost = null,
 }: Props) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
@@ -202,6 +209,32 @@ export default function DeductionMatrix({
 
   const completeGrid = useMemo(() => completeBoardGrid(notes), [notes]);
 
+  const actions = (
+    <div className="deduction-actions">
+      {canOfferSolve && completeGrid && onSolveBoard ? (
+        <button
+          type="button"
+          className="btn btn-coral deduction-solve"
+          disabled={busy}
+          onClick={() => onSolveBoard(completeGrid)}
+        >
+          {t("solve")}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="btn btn-secondary deduction-reset"
+        aria-disabled={!boardHasMarks(notes)}
+        onClick={() => {
+          if (!boardHasMarks(notes)) return;
+          setConfirmReset(true);
+        }}
+      >
+        {t("resetNotes")}
+      </button>
+    </div>
+  );
+
   return (
     <div>
       {/*
@@ -222,30 +255,45 @@ export default function DeductionMatrix({
             {COL_LABELS.map((colLabel, c) => {
               const lockedDigit = notes.locked[r][c];
               const cellSpoken = spokenCell(colLabel, rowLabel);
+              if (lockedDigit !== null) {
+                return (
+                  <div
+                    key={`${rowLabel}${colLabel}`}
+                    data-cell={`${colLabel}-${rowLabel}`}
+                    className="deduction-cell locked"
+                  >
+                    <button
+                      type="button"
+                      className="deduction-big-digit"
+                      aria-label={t("digitLocked", { digit: lockedDigit, cell: cellSpoken })}
+                      onClick={() => {
+                        const crossed = notes.crossed[r][c].findIndex(Boolean);
+                        if (crossed >= 0) onDigit(r, c, crossed);
+                      }}
+                    >
+                      {lockedDigit}
+                    </button>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={`${rowLabel}${colLabel}`}
                   data-cell={`${colLabel}-${rowLabel}`}
-                  className={`deduction-cell${lockedDigit !== null ? " locked" : ""}`}
+                  className="deduction-cell"
                 >
                   <div className="deduction-mini">
                     {Array.from({ length: 9 }, (_, i) => {
                       const digit = i + 1;
-                      const isLockedDigit = lockedDigit === digit;
                       const crossed = notes.crossed[r][c][i];
                       return (
                         <button
                           key={digit}
                           type="button"
-                          className={`deduction-mini-digit${crossed ? " out" : ""}${isLockedDigit ? " is-locked" : ""}`}
+                          className={`deduction-mini-digit${crossed ? " out" : ""}`}
                           data-guide={`note-${rowLabel}${colLabel}-${digit}`}
                           aria-pressed={crossed}
-                          aria-disabled={isLockedDigit ? true : undefined}
-                          aria-label={
-                            isLockedDigit
-                              ? t("digitLocked", { digit, cell: cellSpoken })
-                              : t("toggleDigit", { digit, cell: cellSpoken })
-                          }
+                          aria-label={t("toggleDigit", { digit, cell: cellSpoken })}
                           onClick={() => onDigit(r, c, i)}
                         >
                           {digit}
@@ -262,29 +310,7 @@ export default function DeductionMatrix({
       <div className="sr-only" role="status" aria-live="polite">
         {live}
       </div>
-      <div className="deduction-actions">
-        {canOfferSolve && completeGrid && onSolveBoard ? (
-          <button
-            type="button"
-            className="btn btn-coral deduction-solve"
-            disabled={busy}
-            onClick={() => onSolveBoard(completeGrid)}
-          >
-            {t("solve")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn-secondary deduction-reset"
-          aria-disabled={!boardHasMarks(notes)}
-          onClick={() => {
-            if (!boardHasMarks(notes)) return;
-            setConfirmReset(true);
-          }}
-        >
-          {t("resetNotes")}
-        </button>
-      </div>
+      {actionsHost ? createPortal(actions, actionsHost) : actions}
       {confirmReset ? (
         <ConfirmDialog
           message={t("resetNotesTitle")}
@@ -299,25 +325,23 @@ export default function DeductionMatrix({
   );
 }
 
-/** Instruction and legend above the board. Bot opponents never show the raw name "Computer". */
+/**
+ * Instruction and legend on one row above the board.
+ * The sample digits are not counts: the words carry the possible/crossed styles.
+ * Bot opponents never show the raw name "Computer".
+ */
 export function NotesIntro({ name, bot = false }: { name: string | null; bot?: boolean }) {
   const { t } = useI18n();
   const botOpponent = bot || name === "Computer";
   return (
-    <>
+    <div className="notes-intro">
       <p className="notes-instruction">
         {botOpponent ? t("crossOutBot") : <RichText id="crossOut" values={{ name: name ?? t("yourTarget") }} />}
       </p>
       <p className="notes-legend">
-        <span className="notes-legend-possible" aria-hidden="true">
-          5
-        </span>
-        <span>{t("legendPossible")}</span>
-        <span className="notes-legend-crossed" aria-hidden="true">
-          5
-        </span>
-        <span>{t("legendCrossed")}</span>
+        <span className="notes-legend-possible">{t("legendPossible")}</span>
+        <span className="notes-legend-crossed">{t("legendCrossed")}</span>
       </p>
-    </>
+    </div>
   );
 }

@@ -279,7 +279,7 @@ describe("accessibility markup", () => {
     assert.equal(host.querySelectorAll(".deduction-mini-digit.out").length, 0);
   });
 
-  test("crossing the last other digit locks immediately and a crossed tap unlocks", async () => {
+  test("crossing the last other digit locks as one large digit and a tap unlocks", async () => {
     await render(createElement(DeductionMatrix, { storageKey: "a11y-notes-lock-btn" }));
     const digits = () => [...host.querySelectorAll<HTMLButtonElement>("[data-cell='A-X'] .deduction-mini-digit")];
     for (let i = 0; i < 8; i++) {
@@ -288,21 +288,18 @@ describe("accessibility markup", () => {
       });
     }
     const locked = host.querySelector("[data-cell='A-X']");
+    const big = locked?.querySelector(".deduction-big-digit");
     assert.ok(locked?.classList.contains("locked"));
-    assert.equal(digits()[8]?.getAttribute("aria-label"), "9 locked in cell A X");
-    assert.equal(digits()[8]?.getAttribute("aria-disabled"), "true");
-    assert.equal(digits()[8]?.getAttribute("aria-pressed"), "false");
+    assert.equal(big?.textContent, "9");
+    assert.equal(big?.getAttribute("aria-label"), "9 locked in cell A X");
+    assert.equal(locked?.querySelector(".deduction-mini"), null);
     assert.equal((locked?.textContent ?? "").includes("🔒"), false);
     assert.equal(host.querySelector(".deduction-editor"), null);
     assert.equal(host.querySelector(".deduction-lock-digit"), null);
     assert.equal(host.querySelector("[role='status']")?.textContent, "9 locked in cell A X");
     assert.ok(host.querySelector("[data-cell='B-X'] .deduction-mini-digit:last-child")?.classList.contains("out"));
     await act(async () => {
-      digits()[8]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    });
-    assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
-    await act(async () => {
-      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      big?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
     assert.equal(host.querySelector("[role='status']")?.textContent, "Lock removed from cell A X");
@@ -319,7 +316,7 @@ describe("accessibility markup", () => {
     }
     assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
     await act(async () => {
-      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      host.querySelector("[data-cell='A-X'] .deduction-big-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
     await act(async () => {
@@ -334,7 +331,8 @@ describe("accessibility markup", () => {
       });
     }
     assert.ok(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"));
-    assert.equal(digits()[8]?.getAttribute("aria-label"), "9 locked in cell A X");
+    assert.equal(host.querySelector("[data-cell='A-X'] .deduction-big-digit")?.getAttribute("aria-label"), "9 locked in cell A X");
+    assert.equal(host.querySelector("[data-cell='A-X'] .deduction-mini"), null);
   });
 
   test("unlocking a sole survivor stays unlocked while two digits are possible", async () => {
@@ -346,7 +344,7 @@ describe("accessibility markup", () => {
       });
     }
     await act(async () => {
-      digits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      host.querySelector("[data-cell='A-X'] .deduction-big-digit")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     assert.equal(host.querySelector(".deduction-cell.pending"), null);
     assert.equal(host.querySelector("[data-cell='A-X']")?.classList.contains("locked"), false);
@@ -356,24 +354,43 @@ describe("accessibility markup", () => {
   });
 
   test("Hebrew notes copy names the bot, a person, and both digit states", async () => {
+    function assertIntroRow() {
+      const intro = host.querySelector(".notes-intro");
+      const instruction = intro?.querySelector(".notes-instruction");
+      const legend = intro?.querySelector(".notes-legend");
+      assert.ok(instruction);
+      assert.ok(legend);
+      assert.equal(host.querySelector(".notes-counter"), null);
+      assert.doesNotMatch(host.textContent ?? "", /5\s*אפשרי/);
+      assert.doesNotMatch(host.textContent ?? "", /5\s*נמחק/);
+      assert.doesNotMatch(host.textContent ?? "", /5\s*Possible/);
+      assert.doesNotMatch(host.textContent ?? "", /5\s*Crossed/);
+      assert.doesNotMatch(host.textContent ?? "", /5\s*eliminated/i);
+    }
     await render(createElement(I18nProvider, { key: "he-bot", initial: "he" }, createElement(NotesIntro, { name: "Computer", bot: true })));
     assert.equal(
       host.querySelector(".notes-instruction")?.textContent,
       "מחקו מספרים שלא יכולים לשבת בתאי המחשב.",
     );
     assert.doesNotMatch(host.textContent ?? "", /Computer/);
+    assertIntroRow();
+    assert.match(host.querySelector(".notes-legend")?.textContent ?? "", /אפשרי/);
+    assert.match(host.querySelector(".notes-legend")?.textContent ?? "", /נמחק/);
     await render(createElement(I18nProvider, { key: "en-bot", initial: "en" }, createElement(NotesIntro, { name: "Computer" })));
     assert.equal(
       host.querySelector(".notes-instruction")?.textContent,
       "Cross out numbers that can’t fit the Computer’s cells.",
     );
+    assertIntroRow();
     await render(createElement(I18nProvider, { key: "he-dana", initial: "he" }, createElement(NotesIntro, { name: "Dana", bot: false })));
     assert.match(host.querySelector(".notes-instruction")?.textContent ?? "", /בתאים של Dana/);
     const dana = host.querySelector(".notes-instruction bdi");
     assert.equal(dana?.textContent, "Dana");
+    assertIntroRow();
     await render(createElement(I18nProvider, { key: "en-dana", initial: "en" }, createElement(NotesIntro, { name: "Dana" })));
     assert.match(host.querySelector(".notes-instruction")?.textContent ?? "", /Dana/);
     assert.match(host.querySelector(".notes-instruction")?.textContent ?? "", /can’t fit/);
+    assertIntroRow();
     await render(createElement(I18nProvider, { key: "he-board", initial: "he" }, createElement(DeductionMatrix, { storageKey: "a11y-notes-he" })));
     assert.equal(host.querySelector(".deduction")?.getAttribute("dir"), "ltr");
     assert.deepEqual(
@@ -398,11 +415,13 @@ describe("accessibility markup", () => {
         heDigits()[i]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
     }
-    assert.equal(heDigits()[8]?.getAttribute("aria-label"), "9 נעול בתא A X");
-    assert.equal(heDigits()[8]?.getAttribute("aria-disabled"), "true");
+    const heBig = host.querySelector("[data-cell='A-X'] .deduction-big-digit");
+    assert.equal(heBig?.textContent, "9");
+    assert.equal(heBig?.getAttribute("aria-label"), "9 נעול בתא A X");
+    assert.equal(host.querySelector("[data-cell='A-X'] .deduction-mini"), null);
     assert.equal(host.querySelector("[role='status']")?.textContent, "9 ננעל בתא A X");
     await act(async () => {
-      heDigits()[0]?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      heBig?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     assert.equal(host.querySelector("[role='status']")?.textContent, "הנעילה הוסרה מתא A X");
   });

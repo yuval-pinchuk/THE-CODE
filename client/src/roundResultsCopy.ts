@@ -67,29 +67,58 @@ export function reconnectWaitLabel(name: string, remainMs: number, locale?: Loca
   return `${translate(loc(locale), "waitReconnectNamed", { name })} ${clock}`;
 }
 
+/** Solvers in places 1–3, DOM order 1 then 2 then 3. Unsolved players never get a step. */
+export function podiumSteps<T extends { solveOrder: number | null }>(entries: readonly T[]): T[] {
+  return entries
+    .filter((entry) => {
+      const place = entry.solveOrder;
+      return place != null && place >= 1 && place <= 3;
+    })
+    .slice()
+    .sort((a, b) => (a.solveOrder ?? 0) - (b.solveOrder ?? 0));
+}
+
+/**
+ * Screen-reader label for a podium step and a ranking row.
+ * Places 1–3 use ordinal names. Place 4+ uses "Place {n}".
+ * Someone who did not solve has no place number.
+ * ", You" then ", Left" are appended only when those apply.
+ */
 export function rankAriaLabel(input: {
   place: number | null;
   name: string;
   solved: boolean;
   guesses: number;
   wrongSolves: number;
+  you?: boolean;
+  left?: boolean;
   locale?: Locale;
 }): string {
   const language = loc(input.locale);
-  const status = input.solved ? translate(language, "solved") : translate(language, "notSolved");
   const guesses = input.guesses === 1 ? translate(language, "guessOne") : translate(language, "guessMany", { n: input.guesses });
   const wrong =
     input.wrongSolves === 1 ? translate(language, "wrongOne") : translate(language, "wrongMany", { n: input.wrongSolves });
-  if (input.place == null) {
-    return translate(language, "rankNoPlace", { name: input.name, status, guesses, wrongs: wrong });
+  const placed = input.solved && input.place != null;
+  let label: string;
+  if (!placed) {
+    label = translate(language, "rankNoPlace", {
+      name: input.name,
+      status: translate(language, "notSolved"),
+      guesses,
+      wrongs: wrong,
+    });
+  } else if (input.place === 1) {
+    label = translate(language, "place1st", { name: input.name, guesses, wrong });
+  } else if (input.place === 2) {
+    label = translate(language, "place2nd", { name: input.name, guesses, wrong });
+  } else if (input.place === 3) {
+    label = translate(language, "place3rd", { name: input.name, guesses, wrong });
+  } else {
+    label = translate(language, "placeNth", { n: input.place, name: input.name, guesses, wrong });
   }
-  return translate(language, "rankPlace", {
-    place: input.place,
-    name: input.name,
-    status,
-    guesses,
-    wrongs: wrong,
-  });
+  if (input.you) label = `${label}, ${translate(language, "you")}`;
+  if (input.left) label = `${label}, ${translate(language, "leftBadge")}`;
+  return label;
 }
 
 export function winnerName(state: PublicRoomState): string {

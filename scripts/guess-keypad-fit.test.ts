@@ -159,7 +159,7 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
             const legendBox = legend ? legend.getBoundingClientRect() : null;
             const doc = document.documentElement;
             const stack = [
-              ".app-header", ".target-chip", ".banner", ".toggle", ".notes-panel h2",
+              ".app-header", ".target-chip", ".legend", ".banner", ".toggle", ".notes-panel h2",
               ".notes-intro", ".deduction", ".deduction-actions", ".guess-history",
               ".guess-slots", ".line-picker", ".digit-tray", ".guess-actions",
             ].map((selector) => {
@@ -184,6 +184,7 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
               innerHeight: window.innerHeight,
             };
           })()`) as {
+            stack: { selector: string; missing: boolean; top: number; bottom: number; height: number }[];
             boxes: { selector: string; missing: boolean; top: number; bottom: number; height: number }[];
             chips: { width: number; height: number; text: string | null }[];
             intro: { instructionMid: number; legendMid: number } | null;
@@ -214,6 +215,10 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
           }
           assert.ok(report.intro);
           assert.ok(Math.abs(report.intro.instructionMid - report.intro.legendMid) <= 12);
+          const goldLegend = report.stack.find((item) => item.selector === ".legend");
+          assert.ok(goldLegend && !goldLegend.missing && goldLegend.height > 0, "gold legend hidden");
+          assert.ok(goldLegend.bottom <= report.innerHeight + 1, `gold legend bottom ${goldLegend.bottom}`);
+          assert.match(report.text, mode.locale === "he" ? /זהב = מקום נכון/ : /Gold = right spot/);
           assert.doesNotMatch(report.text, /5\s*אפשרי|5\s*נמחק|5\s*Possible|5\s*Crossed|5\s*eliminated/i);
           assert.ok(report.scrollWidth <= report.clientWidth + 1);
         } finally {

@@ -48,6 +48,7 @@ export default function LabeledGrid({
                 className={`cell ${value ? "filled" : ""} ${isSelected || isHighlight ? "active" : ""} ${
                   !readOnly ? "selectable" : ""
                 }`}
+                aria-selected={onCellClick ? isSelected : undefined}
                 aria-label={isSelected ? `${name}${t("selectedSuffix")}` : name}
                 onClick={() => onCellClick?.(r, c)}
                 disabled={readOnly}

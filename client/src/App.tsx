@@ -59,7 +59,7 @@ import { showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy"
 import { isPlayerTurn, settingsMode, settingsPanelVisible } from "./settingsSurface";
 import { vibrationEnabled } from "./vibration";
 import { clearRoomNotes } from "./notesStorage";
-import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
+import { homeRoomPrefill, readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
 import {
   ensureConnected,
@@ -392,7 +392,7 @@ export default function App() {
             setNeedsResync(false);
             setReconnectError(null);
             setError(null);
-            setRoomEndedCode(show ? savedRoom : null);
+            setRoomEndedCode(show ? homeRoomPrefill(savedRoom, false) : null);
           } else {
             // Timeouts / offline: keep trying, including when a stale room is on screen.
             setReconnectError(res);
@@ -607,11 +607,15 @@ export default function App() {
     }
     if (sessionToken) localStorage.setItem(SESSION_KEY, sessionToken);
     else localStorage.removeItem(SESSION_KEY);
-    localStorage.setItem(ROOM_KEY, roomCode);
     localStorage.setItem(NAME_KEY, name);
     touchSessionSeen();
-    setRoomInUrl(roomCode);
-    setLinkRoomCode(roomCode);
+    // The seat can resume after a dropped socket. A vs-computer id is not a
+    // room code, so it stays out of the address bar and the home field.
+    if (roomCode) localStorage.setItem(ROOM_KEY, roomCode);
+    else localStorage.removeItem(ROOM_KEY);
+    const prefill = homeRoomPrefill(roomCode, Boolean(next?.vsComputer));
+    setRoomInUrl(prefill);
+    setLinkRoomCode(prefill);
     if (next) {
       lastRoomStateAt.current = Date.now();
       setState(next);
@@ -673,11 +677,11 @@ export default function App() {
       // player on the VS Computer form.
       if (res.playerId) setPlayerId(res.playerId);
       try {
-        setRoomInUrl(roomCode);
+        setRoomInUrl(null);
       } catch {
         /* history can throw in some webviews */
       }
-      setLinkRoomCode(roomCode);
+      setLinkRoomCode(null);
       if (res.state) setState(res.state);
     }
   }
@@ -1043,7 +1047,7 @@ export default function App() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <div className={`app-shell${showResults ? " results-open" : ""}`}>
+      <div className={`app-shell${showResults ? " results-open" : ""}${phase === "playing" ? " game-open" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {gearMode ? (
@@ -1055,6 +1059,7 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">{t("tagline")}</p>
+          <div className="playing-tabs-slot" />
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
@@ -1064,9 +1069,14 @@ export default function App() {
       {!state && reconnecting ? (
         <div className="panel">
           <h2>{t("reconnecting")}</h2>
-          <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
-            <RichText id="reconnectingBody" values={{ code: localStorage.getItem(ROOM_KEY) ?? "" }} />
-          </p>
+          {homeRoomPrefill(localStorage.getItem(ROOM_KEY) ?? "", false) ? (
+            <p style={{ marginTop: 0, color: "var(--muted)", fontWeight: 700 }}>
+              <RichText
+                id="reconnectingBody"
+                values={{ code: homeRoomPrefill(localStorage.getItem(ROOM_KEY) ?? "", false) ?? "" }}
+              />
+            </p>
+          ) : null}
           {reconnectError ? <div className="error">{reconnectError}</div> : null}
           <button
             type="button"

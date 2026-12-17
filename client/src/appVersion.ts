@@ -6,8 +6,8 @@ import { Capacitor } from "@capacitor/core";
  * Web and fallback version. Android's gradle defaults use the same pair.
  * A native install prefers Capacitor App.getInfo(), which is the installed build.
  */
-export const APP_VERSION_NAME = "1.0.57";
-export const APP_VERSION_CODE = "57";
+export const APP_VERSION_NAME = "1.0.58";
+export const APP_VERSION_CODE = "58";
 
 export type InstalledVersion = { version: string; build: string };
 

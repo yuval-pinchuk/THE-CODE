@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Axis, LineValues } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import DigitTray from "./DigitTray";
+import { clearDigit, nextEmptyIndex, placeDigit } from "../digitPlace";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 
@@ -61,6 +62,7 @@ export default function GuessPanel({
   const { t } = useI18n();
   const [line, setLine] = useState<LineChoice | null>(null);
   const [values, setValues] = useState<(number | null)[]>([null, null, null]);
+  const [selected, setSelected] = useState<number | null>(0);
 
   const used = useMemo(
     () => new Set(values.filter((v): v is number => v !== null)),
@@ -76,26 +78,24 @@ export default function GuessPanel({
   }
 
   function pickDigit(d: number) {
-    if (blocked.has(d)) return;
-    setValues((prev) => {
-      const next = [...prev];
-      const empty = next.findIndex((v) => v === null);
-      if (empty === -1) return prev;
-      next[empty] = d;
-      return next;
-    });
+    if (blocked.has(d) || selected === null) return;
+    const next = placeDigit(values, selected, d);
+    setValues(next);
+    const empty = nextEmptyIndex(next, selected);
+    setSelected(empty ?? selected);
   }
 
-  function clearSlot(i: number) {
-    setValues((prev) => {
-      const next = [...prev];
-      next[i] = null;
-      return next;
-    });
+  function onSlot(index: number) {
+    if (values[index] !== null) {
+      setValues(clearDigit(values, index));
+      return;
+    }
+    setSelected(index);
   }
 
   function resetDraft() {
     setValues([null, null, null]);
+    setSelected(0);
     setLine(null);
   }
 
@@ -121,7 +121,10 @@ export default function GuessPanel({
     );
     const nextBlocked = blockedDigits(choice ?? null, crossed);
     setLine(choice ?? null);
-    setValues(queued.values.map((v) => (nextBlocked.has(v) ? null : v)));
+    const next = queued.values.map((v) => (nextBlocked.has(v) ? null : v));
+    setValues(next);
+    const empty = next.findIndex((v) => v === null);
+    setSelected(empty === -1 ? 0 : empty);
     onCancelQueue();
   }
 
@@ -166,22 +169,29 @@ export default function GuessPanel({
       </div>
 
       <div className="guess-slots" dir="ltr">
-        {values.map((v, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`guess-slot ${v ? "filled" : ""}`}
-            disabled={disabled}
-            onClick={() => clearSlot(i)}
-          >
-            {v ?? "·"}
-          </button>
-        ))}
+        {values.map((v, i) => {
+          const slot = i + 1;
+          const name = v === null ? t("guessSlotEmpty", { n: slot }) : t("guessSlotFilled", { n: slot, digit: v });
+          const isSelected = selected === i;
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`guess-slot ${v ? "filled" : ""} ${isSelected ? "active" : ""}`}
+              disabled={disabled}
+              aria-selected={isSelected}
+              aria-label={isSelected ? `${name}${t("selectedSuffix")}` : name}
+              onClick={() => onSlot(i)}
+            >
+              {v ?? "·"}
+            </button>
+          );
+        })}
       </div>
 
       <DigitTray used={used} blocked={blocked} onPick={pickDigit} disabled={disabled} />
 
-      <div className="btn-row" style={{ marginTop: "0.9rem" }}>
+      <div className="btn-row guess-actions">
         {queued && !myTurn ? (
           <p className="guess-pending" role="status">
             <svg className="guess-pending-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

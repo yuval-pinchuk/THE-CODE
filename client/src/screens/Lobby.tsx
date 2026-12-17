@@ -83,12 +83,12 @@ export default function Lobby({
 }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
-  const [roomCode, setRoomCode] = useState(initialRoomCode ?? "");
+  const [roomCode, setRoomCode] = useState(() => homeCode(initialRoomCode));
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialRoomCode) setRoomCode(initialRoomCode);
+    setRoomCode(homeCode(initialRoomCode));
   }, [initialRoomCode]);
   const [shareStatus, setShareStatus] = useState<MessageKey | null>(null);
   function localMessage(message: string | null): string | null {
@@ -98,7 +98,7 @@ export default function Lobby({
   }
   const [vsOpen, setVsOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
-  const fromInviteLink = Boolean(initialRoomCode);
+  const fromInviteLink = /^\d{4}$/.test(initialRoomCode ?? "");
   const inviteRoomMissing =
     !state &&
     fromInviteLink &&
@@ -115,7 +115,7 @@ export default function Lobby({
   }, [inviteRoomMissing]);
 
   const inviteUrl = useMemo(
-    () => (state ? roomInviteUrl(state.code) : ""),
+    () => (state && !state.vsComputer && /^\d{4}$/.test(state.code) ? roomInviteUrl(state.code) : ""),
     [state],
   );
 
@@ -591,6 +591,10 @@ export default function Lobby({
       </div>
     </div>
   );
+}
+
+function homeCode(code: string | null | undefined): string {
+  return code && /^\d{4}$/.test(code) ? code : "";
 }
 
 function meName(state: PublicRoomState, playerId: string | null): string {

@@ -213,9 +213,13 @@ export default function App() {
   useEffect(() => {
     return onJoinDenied((payload) => {
       setJoinWait(null);
+      const errorCode =
+        payload?.errorCode === "REMOVED_BY_MANAGER" || payload?.errorCode === "NAME_TAKEN"
+          ? payload.errorCode
+          : "REQUEST_DECLINED";
       setError({
         error: "The manager declined the request.",
-        errorCode: payload?.errorCode === "REMOVED_BY_MANAGER" ? "REMOVED_BY_MANAGER" : "REQUEST_DECLINED",
+        errorCode,
       });
     });
   }, []);

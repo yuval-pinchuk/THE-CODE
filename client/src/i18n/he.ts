@@ -395,6 +395,7 @@ export const hebrew: Record<MessageKey, string> = {
   digitUsed: "{digit}, בשימוש",
   roomLocked: "החדר נעול.",
   pendingExpired: "בקשת ההצטרפות פגה.",
+  pendingFull: "יותר מדי אנשים ממתינים להצטרפות (עד {max}). נסו שוב בעוד רגע.",
   onlyManagerLock: "נעילת החדר שמורה לניהול החדר.",
   invalidLock: "הגדרת נעילה לא תקינה.",
   onlyManagerApprove: "אישור הצטרפות שמור לניהול החדר.",

@@ -398,6 +398,7 @@ export const copy = {
   digitUsed: "{digit}, used",
   roomLocked: "This room is locked.",
   pendingExpired: "The join request expired.",
+  pendingFull: "Too many people are waiting to join (max {max}). Try again in a moment.",
   onlyManagerLock: "Only the manager can lock the room.",
   invalidLock: "Invalid lock setting.",
   onlyManagerApprove: "Only the manager can approve players.",

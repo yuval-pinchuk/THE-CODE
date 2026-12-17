@@ -212,6 +212,34 @@ async function waitForText(snippet, timeoutMs = 30000) {
   return waitForAny([snippet], timeoutMs);
 }
 
+/**
+ * Home is mounted under the launch overlay as soon as React starts, so body
+ * text matches before the intro has finished. Back while `.launch-root` is up
+ * skips the intro instead of opening the lobby leave dialog. Wait until that
+ * layer is gone.
+ */
+async function waitForTextAfterIntro(snippet, timeoutMs = 45000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    try {
+      const status = await evaluate(`(() => ({
+        launch: Boolean(document.querySelector(".launch-root")),
+        text: document.body ? document.body.innerText : ""
+      }))()`);
+      if (status && typeof status === "object") {
+        last = status.text || "";
+        if (!status.launch && last.includes(snippet)) return last;
+      }
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+      try { await connectCdp(); } catch { /* keep waiting */ }
+    }
+    await delay(400);
+  }
+  throw new Error(`Timed out waiting for ${JSON.stringify(snippet)} after the intro. Last: ${String(last).slice(0, 600)}`);
+}
+
 async function waitUntilBackground(label) {
   const deadline = Date.now() + 10000;
   let misses = 0;
@@ -555,7 +583,7 @@ async function run() {
   server = await startServer();
   note("local game server is healthy");
   await launch();
-  await waitForText("Enter a room", 45000);
+  await waitForTextAfterIntro("Enter a room", 45000);
   await shot("01-launch");
   await assertNoCrash();
 
@@ -631,7 +659,7 @@ async function run() {
   await shot("08-in-game-back-confirm");
 
   await launch();
-  await waitForText("Leave room", 30000);
+  await waitForTextAfterIntro("Leave room", 30000);
   await shot("09-restored");
   await clickButtonExpectingDialog("Leave room");
   await waitForDialog("Leave this game?");

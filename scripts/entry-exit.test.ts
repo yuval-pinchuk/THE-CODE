@@ -796,6 +796,10 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.doesNotMatch(restart, /btn-coral/);
 
   const smoke = readFileSync(path.join(repoRoot, "scripts/android-emulator-smoke.mjs"), "utf8");
+  const beforeCreate = smoke.slice(0, smoke.indexOf('clickButton("Create room")'));
+  assert.match(beforeCreate, /waitForTextAfterIntro\("Enter a room"/);
+  assert.match(beforeCreate, /querySelector\("\.launch-root"\)/);
+  assert.match(smoke, /waitForTextAfterIntro\("Leave room"/);
   assert.match(smoke, /clickButton\("Create room"\)/);
   assert.doesNotMatch(smoke, /Create \/ join room/);
   assert.match(smoke, /data-testid="confirm-yes"/);

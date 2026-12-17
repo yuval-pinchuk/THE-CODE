@@ -421,6 +421,22 @@ export const copy = {
   updateDownloaded: "The update has downloaded. Restart to install it?",
   updateNotNow: "Not now",
   updateRestart: "Restart",
+  settings: "Settings",
+  settingsClose: "Close",
+  settingsNotifications: "Notifications",
+  settingsPreferences: "Preferences",
+  settingsHelp: "Help",
+  settingsAbout: "About",
+  settingsNotify: "Notify me when it’s my turn",
+  settingsAlertsExplain: "We’ll send a notification only when it’s your turn.",
+  settingsAlertsLater: "Turn notifications aren’t available in the app yet.",
+  settingsLanguageHome: "Change language from the home screen",
+  settingsGuideHome: "Available from the home screen",
+  vibration: "Vibration",
+  contactUs: "Contact us",
+  settingsVersion: "Version {version} ({build})",
+  settingsYourTurn: "It’s your turn",
+  backToGame: "Back to game",
 } as const;
 
 export type MessageKey = keyof typeof copy;

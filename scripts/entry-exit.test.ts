@@ -11,7 +11,6 @@ import { Window } from "happy-dom";
 import {
   INTRO_INSTALL_KEY,
   INTRO_SESSION_KEY,
-  SKIP_TARGET_PX,
   SPLASH_HOLD_AFTER_READY_MS,
   SPLASH_MAX_MS,
   hasSeenIntro,
@@ -119,7 +118,6 @@ test("cold start does not skip the intro for a room, a seat, or a seen flag", ()
   assert.equal(SPLASH_HOLD_AFTER_READY_MS, 500);
   assert.equal(launchElapsedMs(), 0);
   assert.equal(splashHoldAfterReady(0), 500);
-  assert.equal(SKIP_TARGET_PX, 48);
   for (const opts of [
     { roomCode: "1234", savedSession: false, guide: false, seenIntro: false },
     { roomCode: null, savedSession: true, guide: false, seenIntro: false },
@@ -222,36 +220,34 @@ test("a blank create allocates a code and a full room reports that it is full", 
   if (!full.ok) assert.match(full.error, /^Room is full \(max \d+ players\)\.$/);
 });
 
-test("splash skip is visible, at least 48px, and the intro is not cut at 1.5s", async () => {
+test("intro plays Botimon then the Nine Lock opening, with no Skip button, and is not cut at 1.5s", async () => {
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
-  const skip = cssBlock(css, ".launch-skip {");
-  assert.match(skip, /min-width:\s*48px/);
-  assert.match(skip, /min-height:\s*48px/);
-  assert.match(css.slice(css.indexOf(".launch-skip")), /\.launch-skip:focus-visible/);
+  assert.doesNotMatch(css, /\.launch-skip|\.intro-skip|#boot-skip/);
   const narrow = css.slice(css.indexOf("@media (max-width: 390px)"));
   assert.match(narrow, /object-fit:\s*contain/);
   assert.match(narrow, /object-position:\s*center center/);
 
   const indexHtml = readFileSync(path.join(repoRoot, "client/index.html"), "utf8");
   assert.match(indexHtml, /id="boot-splash"/);
-  assert.match(indexHtml, /id="boot-skip"/);
-  assert.match(indexHtml, /min-width:\s*48px/);
-  assert.match(indexHtml, /min-height:\s*48px/);
-  const skipAt = indexHtml.indexOf('id="boot-skip"');
+  assert.doesNotMatch(indexHtml, /id="boot-skip"|__NINELOCK_SKIP_SPLASH|ninelock-skip-splash/);
+  const splashAt = indexHtml.indexOf('id="boot-splash"');
+  const guardAt = indexHtml.indexOf('<script src="/webview-guard.js">');
   const moduleAt = indexHtml.indexOf('<script type="module"');
-  assert.ok(skipAt > 0 && moduleAt > skipAt);
+  assert.ok(splashAt > 0 && guardAt > splashAt && moduleAt > guardAt);
 
   const launch = readFileSync(path.join(repoRoot, "client/src/screens/LaunchSequence.tsx"), "utf8");
-  assert.doesNotMatch(launch, /SPLASH_MAX_MS|splashHoldAfterReady/);
+  assert.doesNotMatch(launch, /SPLASH_MAX_MS|splashHoldAfterReady|launch-skip|t\("skip"\)|__NINELOCK_SKIP_SPLASH/);
   assert.match(launch, /INTRO_START_MS/);
   assert.match(launch, /aria-hidden="true"/);
   assert.match(launch, /playbackRate = 1/);
   assert.match(launch, /prefers-reduced-motion: reduce/);
-  assert.doesNotMatch(launch, /INTRO_STALL_MS|OPENING_BRAND_MS|INTRO_PLACEHOLDER_MS/);
+  assert.match(launch, /OpeningBrand/);
+  assert.match(launch, /showNineLock/);
+  assert.doesNotMatch(launch, /INTRO_STALL_MS|INTRO_PLACEHOLDER_MS/);
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
   assert.match(intro, /splashHoldAfterReady/);
-  assert.match(intro, /t\("skip"\)/);
+  assert.doesNotMatch(intro, /t\("skip"\)|launch-skip/);
   assert.doesNotMatch(intro, /INTRO_PLACEHOLDER_MS \+ 4000/);
 
   const native = readFileSync(
@@ -284,9 +280,6 @@ test("splash skip is visible, at least 48px, and the intro is not cut at 1.5s", 
     delays.push(Number(ms ?? 0));
     return realTimeout(fn, ms as number, ...args);
   }) as typeof win.setTimeout;
-  const style = win.document.createElement("style");
-  style.textContent = `.launch-skip{min-width:48px;min-height:48px;}`;
-  win.document.head.appendChild(style);
   const host = win.document.createElement("div");
   win.document.body.appendChild(host);
   const root = createRoot(host);
@@ -304,30 +297,54 @@ test("splash skip is visible, at least 48px, and the intro is not cut at 1.5s", 
       }));
     });
     assert.equal(revealed, 1);
+    assert.equal(host.querySelector(".launch-skip"), null);
+    assert.equal(host.querySelector("button"), null);
     assert.match(host.innerHTML, /botimon-intro\.mp4/);
-    const button = host.querySelector(".launch-skip");
-    assert.ok(button);
-    assert.equal(button.textContent?.trim(), "Skip");
     assert.equal(host.querySelector("video")?.getAttribute("aria-hidden"), "true");
-    const measured = win.getComputedStyle(button as unknown as Element);
-    const minHeight = Number.parseFloat(measured.minHeight);
-    const minWidth = Number.parseFloat(measured.minWidth);
-    assert.ok(minHeight >= SKIP_TARGET_PX, `skip min-height ${measured.minHeight}`);
-    assert.ok(minWidth >= SKIP_TARGET_PX, `skip min-width ${measured.minWidth}`);
     assert.ok(delays.some((ms) => ms === 1000));
     assert.ok(delays.every((ms) => ms !== 1500));
+    const video = host.querySelector("video");
+    assert.ok(video);
     await act(async () => {
-      button.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      video.dispatchEvent(new win.Event("ended"));
+    });
+    assert.equal(done, 0);
+    assert.match(host.textContent ?? "", /Nine Lock/);
+    assert.equal(host.querySelector("video"), null);
+    assert.ok(delays.some((ms) => ms === 2400));
+    await act(async () => {
+      host.querySelector(".launch-root")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
     assert.equal(done, 1);
 
     await act(async () => {
-      root.render(createElement(IntroSplash, { onDone: () => {} }));
-    });
-    const introSkip = host.querySelector(".launch-skip");
-    assert.equal(introSkip?.textContent?.trim(), "Skip");
-    await act(async () => {
       root.unmount();
+    });
+    const failedRoot = createRoot(host);
+    await act(async () => {
+      failedRoot.render(createElement(LaunchSequence, {
+        onRevealHome: () => {},
+        onDone: () => {
+          done += 1;
+        },
+      }));
+    });
+    const failed = host.querySelector("video");
+    assert.ok(failed);
+    await act(async () => {
+      failed.dispatchEvent(new win.Event("error"));
+    });
+    assert.equal(done, 1);
+    assert.equal(host.querySelector("video"), null);
+    assert.ok(host.querySelector(".opening-brand"));
+
+    await act(async () => {
+      failedRoot.render(createElement(IntroSplash, { onDone: () => {} }));
+    });
+    assert.equal(host.querySelector(".launch-skip"), null);
+    assert.equal(host.querySelector("button"), null);
+    await act(async () => {
+      failedRoot.unmount();
     });
   } finally {
     globalThis.window = previous.window;

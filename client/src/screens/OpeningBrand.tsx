@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+// Default React import: the node test loader compiles this file with the classic JSX runtime.
+import React, { useEffect, useRef } from "react";
 import { OPENING_BRAND_MS } from "../howToPlay";
 
 type Props = {
@@ -7,7 +8,7 @@ type Props = {
 
 /**
  * App opening mark (lock-grid icon + Nine Lock). Shown only after the
- * Botimon intro has finished or been skipped — never over the video.
+ * Botimon intro has finished, never over the video.
  */
 export default function OpeningBrand({ onDone }: Props) {
   const finished = useRef(false);

@@ -1,6 +1,7 @@
 /**
- * Early Skip must not remove #boot-splash before the bundle can paint home.
- * Skip only sets the flag and cancels the post-ready hold.
+ * The boot splash stays up until home can take a tap. There is no Skip
+ * control, and nothing removes #boot-splash before the app is ready.
+ * webview-guard.js still runs before the bundle for old WebViews.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -46,9 +47,12 @@ function mime(file: string): string {
 function ensureClientBuild() {
   const indexPath = path.join(clientDir, "index.html");
   const current = existsSync(indexPath) ? readFileSync(indexPath, "utf8") : "";
-  if (current.includes("__NINELOCK_SKIP_SPLASH") && !current.includes("splash.parentNode.removeChild")) {
-    return;
-  }
+  const splashStays =
+    current.includes('id="boot-splash"') &&
+    !current.includes('id="boot-skip"') &&
+    !current.includes("__NINELOCK_SKIP_SPLASH") &&
+    !current.includes("splash.parentNode.removeChild");
+  if (splashStays) return;
   const vite = path.join(repoRoot, "node_modules", "vite", "bin", "vite.js");
   const built = spawnSync(process.execPath, [vite, "build", "--config", "client/vite.config.ts"], {
     cwd: repoRoot,
@@ -105,23 +109,23 @@ async function serveClient(): Promise<{ server: Server; port: number }> {
   return { server, port };
 }
 
-test("skip handler keeps the boot splash until home is ready", () => {
+test("boot splash has no Skip control and stays until the app removes it", () => {
   const html = readFileSync(path.join(repoRoot, "client/index.html"), "utf8");
-  const start = html.indexOf("button.onclick");
-  const end = html.indexOf("</script>", start);
-  const handler = html.slice(start, end);
-  assert.match(handler, /__NINELOCK_SKIP_SPLASH\s*=\s*true/);
-  assert.match(handler, /ninelock-skip-splash/);
-  assert.doesNotMatch(handler, /removeChild/);
-  assert.doesNotMatch(handler, /\.remove\(\)/);
+  assert.match(html, /id="boot-splash"/);
+  assert.doesNotMatch(html, /id="boot-skip"|__NINELOCK_SKIP_SPLASH|ninelock-skip-splash|removeChild/);
+  const guardAt = html.indexOf('<script src="/webview-guard.js"></script>');
+  const moduleAt = html.indexOf('<script type="module"');
+  assert.ok(guardAt > 0 && moduleAt > guardAt);
   const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
   assert.match(app, /getElementById\("boot-splash"\)\?\.remove\(\)/);
   const launch = readFileSync(path.join(repoRoot, "client/src/screens/LaunchSequence.tsx"), "utf8");
-  assert.match(launch, /__NINELOCK_SKIP_SPLASH/);
-  assert.match(launch, /if \(skippedEarly\) \{\s*endLaunch\(\);/);
+  assert.doesNotMatch(launch, /__NINELOCK_SKIP_SPLASH|ninelock-skip-splash|launch-skip/);
+  const guard = readFileSync(path.join(repoRoot, "client/public/webview-guard.js"), "utf8");
+  assert.match(guard, /__PIN_WEBVIEW_BLOCKED/);
+  assert.match(guard, /boot-splash/);
 });
 
-test("early skip on a slow bundle leaves the logo until home can take a tap", { timeout: 90_000 }, async (t) => {
+test("a slow bundle keeps the logo until home can take a tap", { timeout: 90_000 }, async (t) => {
   const executable = chromeExecutable();
   if (!executable) {
     if (ci) assert.fail("Chrome is required in CI for the boot-skip test");
@@ -138,6 +142,12 @@ test("early skip on a slow bundle leaves the logo until home can take a tap", { 
   try {
     const page: Page = await browser.newPage();
     await page.evaluateOnNewDocument(() => {
+      const mark = () => {
+        if (document.getElementById("boot-skip") || document.querySelector(".launch-skip")) {
+          (window as Window & { __sawIntroSkip?: boolean }).__sawIntroSkip = true;
+        }
+      };
+      new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true });
       try {
         localStorage.setItem("ninelock_locale", "en");
       } catch {
@@ -145,20 +155,21 @@ test("early skip on a slow bundle leaves the logo until home can take a tap", { 
       }
     });
     const navigation = page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load", timeout: 20_000 });
-    await page.waitForSelector("#boot-skip", { timeout: 10_000 });
-    await page.click("#boot-skip");
+    await page.waitForSelector("#boot-splash", { timeout: 10_000 });
     const during = await page.evaluate(`(function () {
       var splash = document.getElementById("boot-splash");
-      if (!splash) return { present: false, text: "", hidden: true };
+      if (!splash) return { present: false, text: "", hidden: true, skip: true };
       var style = window.getComputedStyle(splash);
       return {
         present: true,
         text: splash.textContent || "",
-        hidden: style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0
+        hidden: style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0,
+        skip: Boolean(document.getElementById("boot-skip") || document.querySelector(".launch-skip"))
       };
-    })()`) as { present: boolean; text: string; hidden: boolean };
+    })()`) as { present: boolean; text: string; hidden: boolean; skip: boolean };
     assert.equal(during.present, true);
     assert.equal(during.hidden, false);
+    assert.equal(during.skip, false);
     assert.match(during.text, /Nine Lock/);
     await navigation;
     await page.waitForFunction(
@@ -172,6 +183,8 @@ test("early skip on a slow bundle leaves the logo until home can take a tap", { 
       { timeout: 20_000 },
     );
     assert.equal(await page.$("#boot-splash"), null);
+    assert.equal(await page.$(".launch-skip"), null);
+    assert.equal(await page.evaluate("window.__sawIntroSkip === true"), false);
   } finally {
     await browser.close();
     await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve(undefined))));

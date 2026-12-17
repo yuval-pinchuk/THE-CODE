@@ -251,6 +251,7 @@ io.on("connection", (socket) => {
         result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)]),
       ),
     );
+    if (result.resendPending) publishPending(result.room.code);
   }));
 
   socket.on("match:find", safeHandler("match:find", (...args: unknown[]) => {
@@ -314,6 +315,7 @@ io.on("connection", (socket) => {
 
     if (!result.deleteRoom) {
       publishRoom(result.room.code, result.states);
+      if (result.resendPending) publishPending(result.room.code);
     } else {
       stopRoomAutomation(getRoom(code));
       dropRoomSubscriptions(code);
@@ -662,7 +664,10 @@ io.on("connection", (socket) => {
     for (const room of touched) publishPending(room.code);
     handleDisconnect(
       socket.id,
-      (room, states) => publishRoom(room.code, states),
+      (room, states, resendPending) => {
+        publishRoom(room.code, states);
+        if (resendPending) publishPending(room.code);
+      },
       (code, pendingSocketIds) => {
         dropRoomSubscriptions(code);
         notifyWaiters(pendingSocketIds);

@@ -78,8 +78,6 @@ export function splashHoldAfterReady(elapsedMs: number): number {
   const untilCap = Math.max(0, SPLASH_MAX_MS - elapsed);
   return Math.min(SPLASH_HOLD_AFTER_READY_MS, untilCap);
 }
-/** Visible skip control on every splash. 48px matches a 48dp target. */
-export const SKIP_TARGET_PX = 48;
 export const GUIDE_PLAYER_ID = "guide-you";
 export const GUIDE_BOT_ID = "guide-cpu";
 export const GUIDE_ROOM = "0000";

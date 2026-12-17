@@ -22,6 +22,7 @@ export const ERROR_CODE_KEYS = {
   GAME_IN_PROGRESS: "gameInProgress",
   ROOM_FULL: "roomFull",
   NAME_TAKEN: "nameTaken",
+  PENDING_FULL: "pendingFull",
   SESSION_REPLACED: "sessionReplaced",
   KICKED_YOU: "removedYou",
   REJOIN_FAILED: "rejoinFailed",

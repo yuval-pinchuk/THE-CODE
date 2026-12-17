@@ -1456,12 +1456,6 @@ button {
   animation: none;
 }
 
-.intro-skip {
-  margin: 1.25rem 0 0;
-  font-weight: 800;
-  color: rgba(255, 248, 239, 0.8);
-}
-
 .opening-brand {
   display: flex;
   flex-direction: column;
@@ -1935,35 +1929,6 @@ input[type="range"] {
   color: #b3322e;
   font-weight: 800;
   font-size: 0.9rem;
-}
-
-.launch-skip {
-  position: absolute;
-  z-index: 3;
-  top: calc(0.75rem + env(safe-area-inset-top, 0px));
-  inset-inline-end: calc(0.75rem + env(safe-area-inset-right, 0px));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 0.95rem;
-  border-radius: 999px;
-  background: rgba(255, 248, 239, 0.94);
-  color: var(--navy);
-  font-weight: 800;
-  font-size: 1rem;
-  line-height: 1;
-  pointer-events: auto;
-}
-
-.launch-skip:focus-visible {
-  outline: 3px solid #f5c518;
-  outline-offset: 2px;
-}
-
-html[dir="rtl"] .launch-skip {
-  inset-inline-end: calc(0.75rem + env(safe-area-inset-left, 0px));
 }
 
 .home-entry-actions {

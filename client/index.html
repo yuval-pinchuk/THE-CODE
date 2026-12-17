@@ -46,24 +46,6 @@
         font-weight: 700;
         line-height: 1.1;
       }
-      html[dir="rtl"] #boot-skip .boot-skip-en { display: none; }
-      html[dir="ltr"] #boot-skip .boot-skip-he { display: none; }
-      #boot-skip {
-        position: absolute;
-        top: calc(0.75rem + env(safe-area-inset-top, 0px));
-        inset-inline-end: calc(0.75rem + env(safe-area-inset-right, 0px));
-        min-width: 48px;
-        min-height: 48px;
-        padding: 0 0.95rem;
-        border: 0;
-        border-radius: 999px;
-        background: rgba(255, 248, 239, 0.94);
-        color: #0b3d4a;
-        font: 800 1rem/1 system-ui, sans-serif;
-      }
-      html[dir="rtl"] #boot-skip {
-        inset-inline-end: calc(0.75rem + env(safe-area-inset-left, 0px));
-      }
     </style>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Nine Lock" />
@@ -91,25 +73,9 @@
     <div id="boot-splash">
       <p>BOTIMON</p>
       <h1>Nine Lock</h1>
-      <button type="button" id="boot-skip"><span class="boot-skip-en">Skip</span><span class="boot-skip-he">דלג</span></button>
     </div>
     <div id="root"></div>
     <script src="/webview-guard.js"></script>
-    <script>
-      (function () {
-        var button = document.getElementById("boot-skip");
-        if (!button) return;
-        button.onclick = function () {
-          // Keep #boot-splash up until home can take a tap. Removing it here,
-          // before the bundle runs, leaves a black page. This only cancels
-          // the post-ready hold (LaunchSequence / finishLaunch).
-          window.__NINELOCK_SKIP_SPLASH = true;
-          try {
-            window.dispatchEvent(new Event("ninelock-skip-splash"));
-          } catch (e) {}
-        };
-      })();
-    </script>
     <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

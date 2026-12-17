@@ -367,13 +367,14 @@ test("Hebrew layout at 360px: rtl, unflipped grid, close control on the inline e
     const port = typeof address === "object" && address ? address.port : 4179;
     try {
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle0", timeout: 30_000 });
-      const skipIntro = await page.$(".launch-skip");
-      if (skipIntro) {
-        await skipIntro.click();
-        await page.waitForFunction(() => !document.querySelector(".launch-root"), { timeout: 5000 });
-      }
+      assert.equal(await page.$(".launch-skip"), null);
+      assert.equal(await page.$("#boot-skip"), null);
+      // Home is mounted under the intro. Wait until both clips have finished.
       await page.waitForFunction(
-        () => [...document.querySelectorAll("button")].some((button) => (button.textContent || "").includes("צרו חדר")),
+        () =>
+          !document.querySelector(".launch-root") &&
+          !document.getElementById("boot-splash") &&
+          [...document.querySelectorAll("button")].some((button) => (button.textContent || "").includes("צרו חדר")),
         { timeout: 20_000 },
       );
       const layout = await page.evaluate(() => {

@@ -220,3 +220,119 @@ test("malformed join and game payloads do not stop the server", async () => {
   }
   assert.equal((await fetch(url + "/health")).ok, true);
 });
+
+async function approvalRoom(code) {
+  const manager = await connect();
+  const host = await connect();
+  const bad = await connect();
+  const managerSeat = await join(manager, code, "Manager", { deviceId: `device-mgr-${code}` });
+  await join(host, code, "Host", { deviceId: `device-host-${code}` });
+  const badSeat = await join(bad, code, "Bad", { deviceId: `device-bad-${code}` });
+  assert.equal((await emit(manager, "room:kick", { playerId: badSeat.playerId })).ok, true);
+  return { manager, host, managerSeat };
+}
+
+async function queueJoin(code, name) {
+  const client = await connect();
+  const queued = await emit(client, "room:join", {
+    roomCode: code,
+    name,
+    intent: "join",
+    deviceId: `device-${name}-${code}`,
+  });
+  assert.equal(queued.ok, true, queued.error);
+  assert.equal(queued.pending, true);
+  assert.equal(queued.sessionToken, undefined);
+  return queued;
+}
+
+test("the 11th join request is denied and the queue stays at 10", async () => {
+  const manager = await connect();
+  const bad = await connect();
+  await join(manager, "7111", "Manager", { deviceId: "device-mgr-7111" });
+  const kicked = await join(bad, "7111", "Bad", { deviceId: "device-bad-7111" });
+  assert.equal((await emit(manager, "room:kick", { playerId: kicked.playerId })).ok, true);
+
+  const names = [];
+  for (let i = 0; i < 9; i++) {
+    const name = `P${i}`;
+    await queueJoin("7111", name);
+    names.push(name);
+  }
+  names.push("P9");
+  const listed = event(manager, "room:pending", (payload) => payload.pending?.length === 10);
+  await queueJoin("7111", "P9");
+  const list = await listed;
+  assert.deepEqual(list.pending.map((entry) => entry.name), names);
+  for (const entry of list.pending) {
+    assert.deepEqual(Object.keys(entry).sort(), ["id", "name"]);
+  }
+
+  const extra = await connect();
+  let grew = false;
+  function watch(payload) {
+    if (payload.pending?.length > 10 || payload.pending?.some((entry) => entry.name === "Over")) grew = true;
+  }
+  manager.on("room:pending", watch);
+  const denied = await emit(extra, "room:join", {
+    roomCode: "7111",
+    name: "Over",
+    intent: "join",
+    deviceId: "device-over-7111",
+  });
+  await delay(50);
+  manager.off("room:pending", watch);
+  assert.equal(denied.ok, false);
+  assert.equal(denied.errorCode, "PENDING_FULL");
+  assert.equal(denied.errorParams.max, 10);
+  assert.match(denied.error, /Too many people are waiting to join \(max 10\)/);
+  assert.equal(grew, false);
+});
+
+test("transferred and reconnected managers receive the full pending list", async () => {
+  const handed = await approvalRoom("7112");
+  const adaListed = event(handed.manager, "room:pending", (payload) => payload.pending?.length === 1);
+  await queueJoin("7112", "Ada");
+  await adaListed;
+  const fullListed = event(handed.manager, "room:pending", (payload) => payload.pending?.length === 2);
+  await queueJoin("7112", "Bea");
+  const full = await fullListed;
+  assert.deepEqual(full.pending.map((entry) => entry.name), ["Ada", "Bea"]);
+  const toHost = event(handed.host, "room:pending", (payload) => payload.roomCode === "7112" && payload.pending?.length === 2);
+  assert.equal((await emit(handed.manager, "room:leave")).ok, true);
+  const hostList = await toHost;
+  assert.deepEqual(hostList.pending, full.pending);
+  assert.equal(JSON.stringify(hostList).includes(handed.managerSeat.sessionToken), false);
+  assert.equal(JSON.stringify(hostList).includes("device-Ada-7112"), false);
+
+  const dropped = await approvalRoom("7114");
+  const droppedListed = event(dropped.manager, "room:pending", (payload) => payload.pending?.length === 2);
+  await queueJoin("7114", "Ada");
+  await queueJoin("7114", "Bea");
+  const droppedFull = await droppedListed;
+  const onDisconnect = event(
+    dropped.host,
+    "room:pending",
+    (payload) => payload.roomCode === "7114" && payload.pending?.length === 2,
+  );
+  dropped.manager.disconnect();
+  const disconnectedList = await onDisconnect;
+  assert.deepEqual(disconnectedList.pending, droppedFull.pending);
+
+  const restoredRoom = await approvalRoom("7113");
+  const restoredListed = event(restoredRoom.manager, "room:pending", (payload) => payload.pending?.length === 2);
+  await queueJoin("7113", "Ada");
+  await queueJoin("7113", "Bea");
+  const before = await restoredListed;
+  const replacement = await connect();
+  const restored = event(
+    replacement,
+    "room:pending",
+    (payload) => payload.roomCode === "7113" && payload.pending?.length === 2,
+  );
+  const back = await join(replacement, "7113", "Manager", { sessionToken: restoredRoom.managerSeat.sessionToken });
+  const list = await restored;
+  assert.equal(back.playerId, restoredRoom.managerSeat.playerId);
+  assert.deepEqual(list.pending, before.pending);
+  assert.equal(JSON.stringify(list).includes(restoredRoom.managerSeat.sessionToken), false);
+});

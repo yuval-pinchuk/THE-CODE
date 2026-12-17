@@ -42,6 +42,8 @@ const MATCH_LOBBY_GRACE_MS = 45_000;
 const DEFAULT_MATCH_TURN_SECONDS = 60;
 const MAX_PLAYERS = 8;
 const MIN_PLAYERS = 2;
+/** Join requests waiting on the manager. Further requests are denied. */
+const MAX_PENDING_JOINS = 10;
 
 function emptyLockedBoard(): LockedBoard {
   return [
@@ -941,6 +943,8 @@ export type JoinResult =
       room: Room;
       state: PublicRoomState;
       stalePendingRooms?: Room[];
+      /** Manager restored a session or just received the role. Resend the queue. */
+      resendPending?: boolean;
     }
   | Denied;
 
@@ -981,6 +985,15 @@ function queuePending(room: Room, name: string, socketId: string, deviceId: stri
   }
   if (pendingNameTaken(room, name, socketId) || isNameTaken(room, name)) {
     return deny("That name is already taken in this room.", "NAME_TAKEN");
+  }
+  // A socket that already has a spot may replace it. A new socket must not grow the queue.
+  const replacing = room.pending.some((entry) => entry.socketId === socketId);
+  if (!replacing && room.pending.length >= MAX_PENDING_JOINS) {
+    return deny(
+      `Too many people are waiting to join (max ${MAX_PENDING_JOINS}). Try again in a moment.`,
+      "PENDING_FULL",
+      { max: MAX_PENDING_JOINS },
+    );
   }
   const stalePendingRooms = clearPendingForSocket(socketId);
   const pendingId = randomUUID();
@@ -1034,7 +1047,8 @@ export function joinRoom(
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
       previousSocketId, room, state: toPublicState(room, player.id),
-      stalePendingRooms: clearPendingForSocket(socketId) };
+      stalePendingRooms: clearPendingForSocket(socketId),
+      resendPending: player.id === room.managerId };
   }
 
   if (room && kickedDevice(room, deviceId)) {
@@ -1337,7 +1351,15 @@ export function findMatch(
 }
 
 export type ActionResult =
-  | { ok: true; room: Room; states: Map<string, PublicRoomState>; deleteRoom?: boolean; pendingSocketIds?: string[] }
+  | {
+      ok: true;
+      room: Room;
+      states: Map<string, PublicRoomState>;
+      deleteRoom?: boolean;
+      pendingSocketIds?: string[];
+      /** The manager role moved. The new manager still needs the waiting list. */
+      resendPending?: boolean;
+    }
   | Denied;
 
 export function broadcastStates(room: Room): Map<string, PublicRoomState> {
@@ -1753,7 +1775,7 @@ export function updateLockedBoard(
 function noteDisconnect(
   room: Room,
   player: Player,
-  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>, resendPending?: boolean) => void,
   onRoomDeleted: (code: string, pendingSocketIds?: string[]) => void,
 ): void {
   // Handoff sticks. Reconnecting does not take the room back.
@@ -1776,6 +1798,7 @@ function noteDisconnect(
     const removedId = still.id;
     const hadTurn = current.turnPlayerId === removedId;
     const phaseBefore = current.phase;
+    const managerBefore = current.managerId;
     recordDeparture(current, still);
     captureOrphanTarget(current, still);
     promoteManager(current);
@@ -1799,19 +1822,20 @@ function noteDisconnect(
       removedName,
       returnedToRoom ? "leftReturned" : "left",
     );
-    onRoomUpdate(current, broadcastStates(current));
+    onRoomUpdate(current, broadcastStates(current), current.managerId !== managerBefore);
   }, graceMs);
 
+  const managerBefore = room.managerId;
   promoteManager(room);
   if (room.turnPlayerId === player.id && room.phase === "playing") {
     // Keep turn until grace ends; pause handles waiting.
   }
-  onRoomUpdate(room, broadcastStates(room));
+  onRoomUpdate(room, broadcastStates(room), room.managerId !== managerBefore);
 }
 
 export function handleDisconnect(
   socketId: string,
-  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>) => void,
+  onRoomUpdate: (room: Room, states: Map<string, PublicRoomState>, resendPending?: boolean) => void,
   onRoomDeleted: (code: string, pendingSocketIds?: string[]) => void,
 ): void {
   for (const room of rooms.values()) {
@@ -1851,6 +1875,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
 
   const phaseBefore = room.phase;
   const leavingName = player.name;
+  const managerBefore = room.managerId;
   recordDeparture(room, player);
   captureOrphanTarget(room, player);
   if (room.managerId === playerId) {
@@ -1872,7 +1897,12 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
     phaseBefore !== "lobby" && room.phase === "lobby" && room.players.length < MIN_PLAYERS;
   pushNotice(room, leaveBannerText(leavingName, returnedToRoom), leavingName, returnedToRoom ? "leftReturned" : "left");
 
-  return { ok: true, room, states: broadcastStates(room) };
+  return {
+    ok: true,
+    room,
+    states: broadcastStates(room),
+    resendPending: room.managerId !== managerBefore,
+  };
 }
 
 export type KickResult =
@@ -1958,7 +1988,12 @@ export function approvePending(roomCode: string, managerId: string, pendingId: u
     };
   }
   if (isNameTaken(room, req.name) || room.players.some((player) => player.socketId === req.socketId)) {
-    return deny("That name is already taken in this room.", "NAME_TAKEN");
+    room.pending.splice(index, 1);
+    return {
+      ...deny("That name is already taken in this room.", "NAME_TAKEN"),
+      socketId: req.socketId,
+      room,
+    };
   }
   room.pending.splice(index, 1);
   const playerId = randomUUID();

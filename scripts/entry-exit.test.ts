@@ -25,6 +25,7 @@ import { freshRoomJoin } from "../client/src/freshRoom.ts";
 import { hebrew } from "../client/src/i18n/he.ts";
 import { translate } from "../client/src/i18n/translate.ts";
 import { CODE_INVALID, NAME_REQUIRED, entryErrorField, validateHomeEntry } from "../client/src/homeEntry.ts";
+import { consumeBack, resetBackStack } from "../client/src/backStack.ts";
 import LaunchSequence from "../client/src/screens/LaunchSequence.tsx";
 import IntroSplash from "../client/src/screens/IntroSplash.tsx";
 import {
@@ -243,6 +244,8 @@ test("intro plays Botimon then the Nine Lock opening, with no Skip button, and i
   assert.match(launch, /prefers-reduced-motion: reduce/);
   assert.match(launch, /OpeningBrand/);
   assert.match(launch, /showNineLock/);
+  assert.match(launch, /useBackHandler\(\(\) => endLaunch\(\)/);
+  assert.doesNotMatch(launch, /onClick=\{endLaunch\}/);
   assert.doesNotMatch(launch, /INTRO_STALL_MS|INTRO_PLACEHOLDER_MS/);
   const intro = readFileSync(path.join(repoRoot, "client/src/screens/IntroSplash.tsx"), "utf8");
   assert.match(intro, /SPLASH_MAX_MS/);
@@ -285,6 +288,7 @@ test("intro plays Botimon then the Nine Lock opening, with no Skip button, and i
   const root = createRoot(host);
   let done = 0;
   let revealed = 0;
+  resetBackStack();
   try {
     await act(async () => {
       root.render(createElement(LaunchSequence, {
@@ -306,16 +310,28 @@ test("intro plays Botimon then the Nine Lock opening, with no Skip button, and i
     const video = host.querySelector("video");
     assert.ok(video);
     await act(async () => {
+      host.querySelector(".launch-root")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(done, 0, "a tap during the Botimon clip does not open home");
+    assert.ok(host.querySelector("video"));
+    await act(async () => {
       video.dispatchEvent(new win.Event("ended"));
     });
     assert.equal(done, 0);
     assert.match(host.textContent ?? "", /Nine Lock/);
     assert.equal(host.querySelector("video"), null);
+    assert.ok(host.querySelector(".opening-brand"));
     assert.ok(delays.some((ms) => ms === 2400));
     await act(async () => {
       host.querySelector(".launch-root")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      host.querySelector(".opening-brand")?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     });
-    assert.equal(done, 1);
+    assert.equal(done, 0, "a tap during the Nine Lock opening does not open home");
+    assert.ok(host.querySelector(".opening-brand"));
+    await act(async () => {
+      assert.equal(consumeBack(), true);
+    });
+    assert.equal(done, 1, "Android Back ends the intro");
 
     await act(async () => {
       root.unmount();

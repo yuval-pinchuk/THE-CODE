@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { pulseVibration } from "../vibration";
 
 type Props = {
   deadline: number;
@@ -30,9 +31,7 @@ export default function TurnClock({ deadline, urgentAt }: Props) {
   useEffect(() => {
     if (!urgent || vibrated.current) return;
     vibrated.current = true;
-    if (typeof navigator.vibrate === "function") {
-      navigator.vibrate([80, 40, 80]);
-    }
+    pulseVibration([80, 40, 80]);
   }, [urgent, deadline]);
 
   return (

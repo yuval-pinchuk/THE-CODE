@@ -15,6 +15,7 @@ export const BackPriority = {
   assignmentPeek: 24,
   wrongSolve: 30,
   celebration: 40,
+  settings: 45,
   confirm: 50,
   intro: 60,
 } as const;

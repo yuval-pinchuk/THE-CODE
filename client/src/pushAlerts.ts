@@ -12,6 +12,22 @@ export type AlertsStatus =
   | "off"
   | "on";
 
+/**
+ * What Settings shows for turn notifications.
+ * Native stays "native-unavailable" until native push ships (#86).
+ * "denied" keeps the stored preference so granting again restores it.
+ */
+export type AlertsView =
+  | { kind: "native-unavailable" }
+  | { kind: "ios-install" }
+  | { kind: "unsupported" }
+  | { kind: "denied"; platform: "web" | "native" }
+  | { kind: "not-asked" }
+  | { kind: "granted"; on: boolean };
+
+/** Session value used only when storage did not accept the write. Default off. */
+let preferenceMemory: boolean | null = null;
+
 function isIos(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent);
 }
@@ -27,15 +43,74 @@ export function alertsSupported(): boolean {
   return !Capacitor.isNativePlatform() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
-export function alertsStatus(): AlertsStatus {
-  if (Capacitor.isNativePlatform()) return "unsupported";
+export function turnAlertsWanted(): boolean {
+  if (preferenceMemory !== null) return preferenceMemory;
+  return safeLocalStorage.getItem(FLAG_KEY) === "1";
+}
+
+function rememberTurnAlerts(on: boolean): void {
+  if (on) safeLocalStorage.setItem(FLAG_KEY, "1");
+  else safeLocalStorage.removeItem(FLAG_KEY);
+  preferenceMemory = (safeLocalStorage.getItem(FLAG_KEY) === "1") === on ? null : on;
+}
+
+export function alertsView(): AlertsView {
+  if (Capacitor.isNativePlatform()) return { kind: "native-unavailable" };
   if (!alertsSupported()) {
-    // iOS only exposes web push to sites added to the Home Screen.
-    return isIos() && !isStandalone() ? "ios-needs-home-screen" : "unsupported";
+    // iOS Safari only exposes web push after Add to Home Screen.
+    return isIos() && !isStandalone() ? { kind: "ios-install" } : { kind: "unsupported" };
   }
-  if (Notification.permission === "denied") return "blocked";
-  const wanted = safeLocalStorage.getItem(FLAG_KEY) === "1";
-  return wanted && Notification.permission === "granted" ? "on" : "off";
+  if (Notification.permission === "denied") return { kind: "denied", platform: "web" };
+  if (Notification.permission !== "granted") return { kind: "not-asked" };
+  return { kind: "granted", on: turnAlertsWanted() };
+}
+
+export function alertsStatus(): AlertsStatus {
+  const view = alertsView();
+  switch (view.kind) {
+    case "native-unavailable":
+    case "unsupported":
+      return "unsupported";
+    case "ios-install":
+      return "ios-needs-home-screen";
+    case "denied":
+      return "blocked";
+    case "not-asked":
+      return "off";
+    case "granted":
+      return view.on ? "on" : "off";
+  }
+}
+
+export type TurnAlertRequest = "on" | "denied" | "dismissed" | "failed";
+
+/** Ask the browser, then subscribe. A dismissed prompt stays "not asked". */
+export async function requestTurnAlerts(): Promise<TurnAlertRequest> {
+  if (!alertsSupported()) return "failed";
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === "denied") return "denied";
+    if (permission !== "granted") return "dismissed";
+    const error = await ensureSubscription();
+    if (error) return "failed";
+    rememberTurnAlerts(true);
+    return "on";
+  } catch {
+    return "failed";
+  }
+}
+
+/** Permission is already granted. No system prompt. */
+export async function resumeTurnAlerts(): Promise<"on" | "failed"> {
+  if (!alertsSupported() || Notification.permission !== "granted") return "failed";
+  try {
+    const error = await ensureSubscription();
+    if (error) return "failed";
+    rememberTurnAlerts(true);
+    return "on";
+  } catch {
+    return "failed";
+  }
 }
 
 async function readyRegistration(): Promise<ServiceWorkerRegistration> {
@@ -86,25 +161,19 @@ async function ensureSubscription(): Promise<AckError | null> {
 
 /** Turn on alerts. Must be called from a user tap (asks for permission). */
 export async function enableAlerts(): Promise<AckError | null> {
+  const result = await requestTurnAlerts();
+  if (result === "on") return null;
+  if (result === "denied" || result === "dismissed") {
+    return { error: "Allow notifications for this site to get turn alerts.", errorCode: "ALERTS_DENIED" };
+  }
   if (!alertsSupported()) {
     return { error: "Turn alerts aren’t supported in this browser.", errorCode: "ALERTS_UNSUPPORTED" };
   }
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      return { error: "Allow notifications for this site to get turn alerts.", errorCode: "ALERTS_DENIED" };
-    }
-    const error = await ensureSubscription();
-    if (error) return error;
-    safeLocalStorage.setItem(FLAG_KEY, "1");
-    return null;
-  } catch {
-    return { error: "Couldn’t turn on alerts. Try again.", errorCode: "ALERTS_FAILED" };
-  }
+  return { error: "Couldn’t turn on alerts. Try again.", errorCode: "ALERTS_FAILED" };
 }
 
 export async function disableAlerts(): Promise<void> {
-  safeLocalStorage.removeItem(FLAG_KEY);
+  rememberTurnAlerts(false);
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
@@ -118,7 +187,7 @@ export async function disableAlerts(): Promise<void> {
 /** Re-send the subscription after joining or reconnecting. Silent if alerts are off. */
 export async function syncAlerts(): Promise<void> {
   if (!alertsSupported()) return;
-  if (safeLocalStorage.getItem(FLAG_KEY) !== "1") return;
+  if (!turnAlertsWanted()) return;
   if (Notification.permission !== "granted") return;
   try {
     await ensureSubscription();

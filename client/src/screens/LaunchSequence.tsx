@@ -25,10 +25,10 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Every cold start plays the Botimon clip, then the Nine Lock opening, then home.
- * A tap or Android Back still ends the launch. A video that errors, rejects play(),
- * or has not started within a second moves on to the Nine Lock opening so launch
- * cannot hang. Reduced motion shows the still frame for at most a second, then
- * the same opening.
+ * A tap does not end the launch. Android Back still does, so a stalled clip can
+ * be left. A video that errors, rejects play(), or has not started within a
+ * second moves on to the Nine Lock opening so launch cannot hang. Reduced motion
+ * shows the still frame for at most a second, then the same opening.
  */
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -106,7 +106,7 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   }, [reducedMotion, stage]);
 
   return (
-    <div className="launch-root" onClick={endLaunch} role="presentation">
+    <div className="launch-root" role="presentation">
       {stage === "ninelock" ? (
         <OpeningBrand onDone={endLaunch} />
       ) : (

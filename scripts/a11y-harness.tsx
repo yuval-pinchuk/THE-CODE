@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Grid, PublicPlayer, PublicRoomState } from "@shared/types";
 import ConnectionStatus from "../client/src/components/ConnectionStatus";
 import RoomRoster from "../client/src/components/RoomRoster";
-import TurnAlertsToggle from "../client/src/components/TurnAlertsToggle";
+import SettingsGear from "../client/src/components/SettingsGear";
 import { socket } from "../client/src/socket";
 import Game from "../client/src/screens/Game";
 import Lobby from "../client/src/screens/Lobby";
@@ -79,7 +79,9 @@ function Shell(props: { state: PublicRoomState | null; playerId: string | null; 
         </h1>
         <p className="tagline">Crack the 3×3 code</p>
         {inGame && props.state ? <RoomRoster state={props.state} playerId={props.playerId} /> : null}
-        {props.state && props.playerId ? <TurnAlertsToggle /> : null}
+        <div className="settings-gear-bar">
+          <SettingsGear onClick={noop} />
+        </div>
       </header>
       <ConnectionStatus />
       {props.children}

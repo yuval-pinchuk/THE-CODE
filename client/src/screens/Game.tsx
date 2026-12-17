@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useConfirmOpen } from "../dialogGate";
+import { useSettingsSheetOpen } from "../settingsGate";
+import { pulseVibration } from "../vibration";
 import type {
   Axis,
   Grid,
@@ -168,8 +170,14 @@ export default function Game({
     !showCelebration;
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
   const confirmOpen = useConfirmOpen();
+  const settingsSheet = useSettingsSheetOpen();
   const guessVisible =
-    Boolean(guessPopup) && !solveOpen && !wrongSolveFlash && !showCelebration && !confirmOpen;
+    Boolean(guessPopup) &&
+    !solveOpen &&
+    !wrongSolveFlash &&
+    !showCelebration &&
+    !confirmOpen &&
+    !settingsSheet;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
   const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
   const guessDialogRef = useDialogA11y(guessVisible, () => {
@@ -273,13 +281,11 @@ export default function Game({
   );
 
   useEffect(() => {
-    if (!wrongSolveFlash) return;
-    if (typeof navigator.vibrate === "function") {
-      navigator.vibrate([40, 40, 80]);
-    }
+    if (!wrongSolveFlash || settingsSheet) return;
+    pulseVibration([40, 40, 80]);
     const t = window.setTimeout(() => setWrongSolveFlash(false), 1400);
     return () => window.clearTimeout(t);
-  }, [wrongSolveFlash]);
+  }, [wrongSolveFlash, settingsSheet]);
 
   useEffect(() => {
     if (!myTurn) setSolveOpen(false);
@@ -694,7 +700,7 @@ export default function Game({
         </div>
       ) : null}
 
-      {wrongSolveFlash ? (
+      {wrongSolveFlash && !settingsSheet ? (
         <div
           ref={wrongSolveRef}
           className="modal-backdrop wrong-solve-backdrop"
@@ -848,7 +854,7 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey && !state.results ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results && !settingsSheet ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}

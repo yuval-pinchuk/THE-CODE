@@ -22,7 +22,8 @@ import type {
   TimeChoice,
 } from "@shared/types";
 import ConnectionStatus from "./components/ConnectionStatus";
-import TurnAlertsToggle from "./components/TurnAlertsToggle";
+import SettingsGear from "./components/SettingsGear";
+import SettingsScreen from "./components/SettingsScreen";
 import TurnClock from "./components/TurnClock";
 import { syncAlerts } from "./pushAlerts";
 import {
@@ -56,6 +57,8 @@ import { usePlayUpdate, type UpdateSurface } from "./usePlayUpdate";
 import Setup from "./screens/Setup";
 import WaitingRoom from "./screens/WaitingRoom";
 import { showsRestartWaitingRoom, showsResultsScreen } from "./roundResultsCopy";
+import { isPlayerTurn, settingsMode, settingsPanelVisible } from "./settingsSurface";
+import { vibrationEnabled } from "./vibration";
 import { clearRoomNotes } from "./notesStorage";
 import { readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
@@ -154,6 +157,8 @@ export default function App() {
   const [homeUnder, setHomeUnder] = useState(shouldSkipLaunch);
   const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
   const [learnPrompt, setLearnPrompt] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openedOnResultsRef = useRef(false);
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
   const replacedRef = useRef(false);
@@ -718,7 +723,7 @@ export default function App() {
     const res = await guessLine({ axis, index, values });
     setBusy(false);
     if (!res.ok) setError(res);
-    if (res.ok && Capacitor.isNativePlatform()) {
+    if (res.ok && vibrationEnabled() && Capacitor.isNativePlatform()) {
       void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
     }
     return res.ok;
@@ -851,7 +856,7 @@ export default function App() {
   }, [launchDone]);
 
   useEffect(() => {
-    if (!launchDone || guide || state || reconnecting) {
+    if (!launchDone || guide || state || reconnecting || settingsOpen) {
       setLearnPrompt(false);
       return;
     }
@@ -871,7 +876,7 @@ export default function App() {
       setLearnPrompt(true);
     }, HOW_TO_PROMPT_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [launchDone, guide, state, reconnecting]);
+  }, [launchDone, guide, state, reconnecting, settingsOpen]);
 
   function closeGuide(markDone: boolean) {
     if (markDone) {
@@ -910,7 +915,34 @@ export default function App() {
   // A room, including its lobby, and the how-to prompt defer the update UI.
   const updateSurface: UpdateSurface =
     launchDone && !guide && !reconnecting && !learnPrompt && !state ? "home" : "away";
+  const gearMode = settingsMode({
+    launchDone,
+    guide,
+    reconnecting,
+    inRoom: Boolean(state),
+    phase,
+    showResults,
+    showWaiting,
+  });
   const playUpdate = usePlayUpdate(updateSurface);
+
+  useEffect(() => {
+    if (showResults && !openedOnResultsRef.current) setSettingsOpen(false);
+  }, [showResults]);
+
+  useEffect(() => {
+    if (!guide && gearMode === null) setSettingsOpen(false);
+  }, [guide, gearMode]);
+
+  function openSettings() {
+    openedOnResultsRef.current = showResults;
+    setSettingsOpen(true);
+  }
+
+  function closeSettings() {
+    openedOnResultsRef.current = false;
+    setSettingsOpen(false);
+  }
 
   const handleBackButton = useCallback(() => {
     if (!launchDone) {
@@ -1014,7 +1046,12 @@ export default function App() {
     <>
       <div className={`app-shell${showResults ? " results-open" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
-        <header>
+        <header className="app-header">
+          {gearMode ? (
+            <div className="settings-gear-bar">
+              <SettingsGear onClick={openSettings} />
+            </div>
+          ) : null}
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
@@ -1031,7 +1068,6 @@ export default function App() {
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
-        {state && playerId ? <TurnAlertsToggle /> : null}
       </header>
 
       {!state && reconnecting ? (
@@ -1177,6 +1213,21 @@ export default function App() {
       ) : null}
       </div>
     </>
+      ) : null}
+      {gearMode &&
+      settingsPanelVisible({
+        open: settingsOpen,
+        guide,
+        mode: gearMode,
+        showResults,
+        openedOnResults: openedOnResultsRef.current,
+      }) ? (
+        <SettingsScreen
+          mode={gearMode}
+          myTurn={isPlayerTurn(state, playerId)}
+          onClose={closeSettings}
+          onHowToPlay={openGuide}
+        />
       ) : null}
       {confirmRequest ? (
         <ConfirmDialog

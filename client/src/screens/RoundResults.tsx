@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import Coins from "../components/Coins";
-import LabeledGrid from "../components/LabeledGrid";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import {
+  podiumSteps,
   rankAriaLabel,
   roundAnnounce,
   winnerName,
   winnerTarget,
 } from "../roundResultsCopy";
+
+/** Rounds whose entrance animation has already played. Returning from the board must not replay it. */
+const shownResultRounds = new Set<string>();
 
 type Props = {
   state: PublicRoomState;
@@ -64,8 +67,13 @@ export default function RoundResults({
   const [waiting, setWaiting] = useState(alreadyWaiting);
   const waitingRef = useRef(alreadyWaiting);
   const [reduced, setReduced] = useState(prefersReducedMotion);
-  const [openCodeId, setOpenCodeId] = useState<string | null>(null);
   const roundId = results?.roundId ?? null;
+  const roundKey = results?.roundId ?? "";
+  const replayRef = useRef<{ key: string; replay: boolean } | null>(null);
+  if (roundKey && replayRef.current?.key !== roundKey) {
+    replayRef.current = { key: roundKey, replay: shownResultRounds.has(roundKey) };
+  }
+  const replay = replayRef.current?.key === roundKey && replayRef.current.replay;
   const { t, locale } = useI18n();
 
   const announcedWinner = state.results ? winnerName(state) : "";
@@ -78,13 +86,21 @@ export default function RoundResults({
   }, [roundId, locale, announcedWinner, announcedBot, state.results, t]);
 
   useEffect(() => {
+    if (!roundKey || replay) return;
+    let cancel = false;
+    // After paint, so a Strict Mode remount still plays the entrance once.
+    queueMicrotask(() => {
+      if (!cancel) shownResultRounds.add(roundKey);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [roundKey, replay]);
+
+  useEffect(() => {
     if (!results) return;
-    // A later vote updates `state` but must not collapse codes or close history.
+    // A later vote updates `state` but must not close history.
     headingRef.current?.focus();
-    const mine = results.entries.find(
-      (entry) => entry.playerId === playerId && entry.solveOrder != null,
-    );
-    setOpenCodeId(mine ? `${mine.playerId}:${mine.targetId ?? ""}` : null);
     setHistoryOpen(false);
     const voted = viewerVoted(state, playerId);
     waitingRef.current = voted;
@@ -143,10 +159,7 @@ export default function RoundResults({
   const ranking = results.entries.filter(
     (entry) => seatedIds.has(entry.playerId) || entry.left,
   );
-  const codeCards = results.entries.filter((entry) => {
-    if (entry.left && entry.solveOrder == null) return false;
-    return entry.solveOrder != null || !seatedIds.has(entry.playerId);
-  });
+  const steps = podiumSteps(ranking);
   const history = [...state.history].reverse();
 
   function playAgain() {
@@ -162,13 +175,13 @@ export default function RoundResults({
   }
 
   return (
-    <div className="panel results-screen">
+    <div className={`panel results-screen${replay ? " results-settled" : ""}`}>
       <p className="results-visually-hidden" role="status" aria-live="polite">
         {announce}
       </p>
       <div className="results-scroll">
         <div className="banner win results-banner">
-          {viewerWon && !reduced ? <ConfettiBurst burstKey={results.roundId} /> : null}
+          {viewerWon && !reduced && !replay ? <ConfettiBurst burstKey={results.roundId} /> : null}
           <span className="results-trophy" aria-hidden="true">
             🏆
           </span>
@@ -205,6 +218,14 @@ export default function RoundResults({
           ) : null}
         </div>
 
+        {steps.length > 0 ? (
+          <ol className="podium" dir="ltr" aria-label={t("podiumLabel")} data-steps={steps.length}>
+            {steps.map((entry) => (
+              <PodiumStep key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
+            ))}
+          </ol>
+        ) : null}
+
         <h3 className="results-section-title">{t("ranking")}</h3>
         <ul className="player-list">
           {ranking.map((entry) => (
@@ -212,63 +233,10 @@ export default function RoundResults({
           ))}
         </ul>
 
-        <h3 className="results-section-title">{t("revealedCodes")}</h3>
-        {codeCards.map((entry) => {
-          const open = openCodeId === `${entry.playerId}:${entry.targetId ?? ""}`;
-          const solverRaw = playerName(state, entry.playerId) || entry.targetName || "";
-          const solverIsBot = isComputerName(solverRaw);
-          const targetLabel = entry.targetName ? (
-            isComputerName(entry.targetName) ? (
-              t("codeOfBot")
-            ) : (
-              <RichText id="codeOf" values={{ target: entry.targetName }} />
-            )
-          ) : (
-            t("codeWord")
-          );
-          return (
-            <div key={`${entry.playerId}:${entry.targetId ?? "code"}`} className="results-code">
-              <button
-                type="button"
-                className="results-code-toggle"
-                aria-expanded={open}
-                onClick={() => setOpenCodeId(open ? null : `${entry.playerId}:${entry.targetId ?? ""}`)}
-              >
-                <span className="results-chevron" aria-hidden="true" />
-                <span className="results-code-copy">
-                  <span>{targetLabel}</span>
-                  <span>
-                    {entry.targetGrid ? (
-                      solverIsBot ? (
-                        t("solvedByBot")
-                      ) : (
-                        <RichText id="solvedBy" values={{ solver: solverRaw }} />
-                      )
-                    ) : (
-                      t("hiddenCode")
-                    )}
-                  </span>
-                </span>
-              </button>
-              {open ? (
-                <div className="results-code-body">
-                  {entry.targetGrid ? (
-                    <div className="results-grid" dir="ltr">
-                      <LabeledGrid values={entry.targetGrid} readOnly announceCells />
-                    </div>
-                  ) : (
-                    <p className="results-hidden-code">{t("hiddenCode")}</p>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-
         <button
           ref={historyButtonRef}
           type="button"
-          className="btn results-history-btn"
+          className="results-history-link"
           onClick={() => setHistoryOpen(true)}
         >
           {t("guessHistory")}
@@ -376,6 +344,50 @@ function StatPhrase({ text }: { text: string }) {
   );
 }
 
+function PodiumStep({
+  state,
+  entry,
+  viewerId,
+}: {
+  state: PublicRoomState;
+  entry: RoundResultEntry;
+  viewerId: string;
+}) {
+  const { t, locale } = useI18n();
+  const player = state.players.find((item) => item.id === entry.playerId);
+  const raw = player?.name || entry.playerName || playerName(state, entry.playerId);
+  const shown = shownPlayerName(t, raw, player?.isBot);
+  const place = entry.solveOrder ?? 1;
+  const label = rankAriaLabel({
+    place,
+    name: shown,
+    solved: true,
+    guesses: entry.guessCount,
+    wrongSolves: entry.wrongSolves,
+    you: entry.playerId === viewerId,
+    left: Boolean(entry.left),
+    locale,
+  });
+  return (
+    <li
+      className={`podium-step podium-place-${place}`}
+      data-place={place}
+      tabIndex={0}
+      aria-label={label}
+    >
+      <span className={`podium-medal podium-medal-${place}`} aria-hidden="true">
+        <span className="podium-medal-num">{place}</span>
+      </span>
+      <div className="podium-block" aria-hidden="true">
+        <span className="podium-name">
+          <PlayerName name={raw} bot={player?.isBot} />
+        </span>
+        <span className="podium-place-num">{place}</span>
+      </div>
+    </li>
+  );
+}
+
 function RankRow({
   state,
   entry,
@@ -396,14 +408,17 @@ function RankRow({
     solved,
     guesses: entry.guessCount,
     wrongSolves: entry.wrongSolves,
+    you: entry.playerId === viewerId,
+    left: Boolean(entry.left),
     locale,
   });
   const guess = entry.guessCount === 1 ? t("guessOne") : t("guessMany", { n: entry.guessCount });
   const wrong = entry.wrongSolves === 1 ? t("wrongOne") : t("wrongMany", { n: entry.wrongSolves });
+  const placeTone = solved && entry.solveOrder != null && entry.solveOrder <= 3 ? ` place-${entry.solveOrder}` : "";
   return (
-    <li className="results-rank" aria-label={entry.left ? `${label}, ${t("leftBadge")}` : label}>
+    <li className="results-rank" aria-label={label}>
       <div className="results-rank-top">
-        <span className={`results-place${solved ? "" : " unranked"}`} dir="ltr" aria-hidden="true">
+        <span className={`results-place${solved ? "" : " unranked"}${placeTone}`} dir="ltr" aria-hidden="true">
           {solved ? entry.solveOrder : "–"}
         </span>
         <span className="results-name">
@@ -411,7 +426,6 @@ function RankRow({
         </span>
         <span className="results-badges">
           {entry.playerId === viewerId ? <span className="results-badge">{t("you")}</span> : null}
-          {player?.isManager ? <span className="results-badge">{t("manager")}</span> : null}
           {player?.isBot ? <span className="results-badge">{t("computer")}</span> : null}
           {entry.left ? <span className="results-badge left">{t("leftBadge")}</span> : null}
           <span className={`results-badge${solved ? "" : " quiet"}`}>

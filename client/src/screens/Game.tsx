@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
@@ -114,6 +115,11 @@ export default function Game({
 }: Props) {
   const { t } = useI18n();
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
+  const [notesActionsHost, setNotesActionsHost] = useState<HTMLDivElement | null>(null);
+  const [tabsHost, setTabsHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setTabsHost(document.querySelector<HTMLElement>(".playing-tabs-slot"));
+  }, []);
   useEffect(() => {
     if (tourView) setView(tourView);
   }, [tourView]);
@@ -346,8 +352,92 @@ export default function Game({
     setSelected(nextEmptyCell(next, selected));
   }
 
+  function historyList(entries: typeof state.history, className: string) {
+    return (
+      <ul className={className} aria-label={t("history")}>
+        {entries.map((entry) => {
+          if (entry.kind !== "guess") {
+            return (
+              <li key={entry.id}>
+                <RichText
+                  id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
+                  values={{
+                    name: shownPlayerName(t, entry.playerName),
+                    target: entry.targetName,
+                    result: entry.correct ? t("correctBang") : t("wrong"),
+                  }}
+                />
+              </li>
+            );
+          }
+
+          const marks = normalizeCoinMarks(coinMarks[entry.id], entry.gold, entry.silver);
+          const canMark = entry.playerId === playerId && entry.gold + entry.silver > 0;
+          const body = (
+            <>
+              <PlayerName name={entry.playerName} /> ·{" "}
+              <span dir="ltr">
+                {entry.label}: {entry.values.join(" ")}
+              </span>{" "}
+              <Coins
+                gold={entry.gold}
+                silver={entry.silver}
+                goldMarks={marks.gold}
+                silverMarks={marks.silver}
+              />
+            </>
+          );
+
+          if (!canMark) return <li key={entry.id}>{body}</li>;
+
+          return (
+            <li key={entry.id}>
+              <button
+                type="button"
+                className="history-row-btn"
+                onClick={() => setMarkingGuess({ ...entry, kind: "guess" })}
+              >
+                {body}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  const recentHistory = [...state.history].reverse().slice(0, 2);
+
+  const viewTabs = (
+    <div className="toggle" role="tablist">
+      <button
+        type="button"
+        className={view === "notes" ? "active" : ""}
+        data-guide="tab-notes"
+        onClick={() => setView("notes")}
+      >
+        {t("notes")}
+      </button>
+      <button
+        type="button"
+        className={view === "history" ? "active" : ""}
+        data-guide="tab-history"
+        onClick={() => setView("history")}
+      >
+        {t("history")}
+      </button>
+      <button
+        type="button"
+        className={view === "code" ? "active" : ""}
+        onClick={() => setView("code")}
+      >
+        {t("myCode")}
+      </button>
+    </div>
+  );
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+    <div className="game-screen">
       {boardFromResults ? (
         <div className="results-spectate-bar">
           <p className="results-spectate-label">{t("spectating")}</p>
@@ -356,7 +446,7 @@ export default function Game({
           </button>
         </div>
       ) : null}
-      <div className="panel">
+      <div className="panel status-panel">
         {state.yourTargetName ? (
           <button
             type="button"
@@ -383,7 +473,7 @@ export default function Game({
             <Medal tone="silver" /> {t("silverLegend")}
           </span>
         </div>
-        <div style={{ height: "0.65rem" }} />
+        <div className="status-gap" />
         {state.resultsWait ? (
           <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
         ) : (
@@ -424,31 +514,9 @@ export default function Game({
         ) : null}
       </div>
 
-      <div className="toggle" role="tablist">
-        <button
-          type="button"
-          className={view === "notes" ? "active" : ""}
-          data-guide="tab-notes"
-          onClick={() => setView("notes")}
-        >
-          {t("notes")}
-        </button>
-        <button
-          type="button"
-          className={view === "history" ? "active" : ""}
-          data-guide="tab-history"
-          onClick={() => setView("history")}
-        >
-          {t("history")}
-        </button>
-        <button
-          type="button"
-          className={view === "code" ? "active" : ""}
-          onClick={() => setView("code")}
-        >
-          {t("myCode")}
-        </button>
-      </div>
+      {tabsHost
+        ? createPortal(viewTabs, tabsHost)
+        : viewTabs}
 
       <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (
@@ -494,66 +562,7 @@ export default function Game({
                     {t("noMovesFilter")}
                   </p>
                 ) : (
-                  <ul className="history">
-                    {filteredHistory.map((entry) => {
-                      if (entry.kind !== "guess") {
-                        return (
-                          <li key={entry.id}>
-                            <RichText
-                              id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
-                              values={{
-                                name: shownPlayerName(t, entry.playerName),
-                                target: entry.targetName,
-                                result: entry.correct ? t("correctBang") : t("wrong"),
-                              }}
-                            />
-                          </li>
-                        );
-                      }
-
-                      const marks = normalizeCoinMarks(
-                        coinMarks[entry.id],
-                        entry.gold,
-                        entry.silver,
-                      );
-                      const canMark =
-                        entry.playerId === playerId &&
-                        entry.gold + entry.silver > 0;
-
-                      const body = (
-                        <>
-                          <PlayerName name={entry.playerName} /> ·{" "}
-                          <span dir="ltr">
-                            {entry.label}: {entry.values.join(" ")}
-                          </span>{" "}
-                          <Coins
-                            gold={entry.gold}
-                            silver={entry.silver}
-                            goldMarks={marks.gold}
-                            silverMarks={marks.silver}
-                          />
-                        </>
-                      );
-
-                      if (!canMark) {
-                        return <li key={entry.id}>{body}</li>;
-                      }
-
-                      return (
-                        <li key={entry.id}>
-                          <button
-                            type="button"
-                            className="history-row-btn"
-                            onClick={() =>
-                              setMarkingGuess({ ...entry, kind: "guess" })
-                            }
-                          >
-                            {body}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  historyList(filteredHistory, "history")
                 )}
               </>
             )}
@@ -568,6 +577,7 @@ export default function Game({
             />
             <div data-guide="deduction-board">
             <DeductionMatrix
+              actionsHost={notesActionsHost}
               storageKey={notesStorageKey(
                 state.code,
                 playerId,
@@ -585,6 +595,14 @@ export default function Game({
               busy={busy}
               onSolveBoard={onSolve}
             />
+            </div>
+            <div className="guess-history">
+              <h3 className="guess-history-title">{t("history")}</h3>
+              {recentHistory.length === 0 ? (
+                <p className="history-empty">{t("noGuesses")}</p>
+              ) : (
+                historyList(recentHistory, "history history-inline")
+              )}
             </div>
           </>
         )}
@@ -619,6 +637,8 @@ export default function Game({
           }}
         />
       ) : null}
+
+      <div ref={setNotesActionsHost} className="notes-actions-slot" />
 
       {tour || boardFromResults ? null : (
         <div className="restart-actions">

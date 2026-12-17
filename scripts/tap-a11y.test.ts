@@ -565,11 +565,11 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         for (let digit = 1; digit <= 8; digit += 1) {
           await click(`[data-cell='A-X'] .deduction-mini-digit:nth-child(${digit})`);
         }
-        await page.waitForSelector("[data-cell='A-X'].locked [aria-label='9 locked in cell A X']");
+        await page.waitForSelector("[data-cell='A-X'].locked .deduction-big-digit");
       };
 
       await lockOnNine();
-      await click("[data-cell='A-X'] .deduction-mini-digit.out");
+      await click("[data-cell='A-X'] .deduction-big-digit");
       const unlocked = await page.$eval("[data-cell='A-X']", (node) => node.className);
       assert.equal(unlocked.includes("pending"), false);
       assert.equal(unlocked.includes("locked"), false);

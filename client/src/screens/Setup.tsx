@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Grid, PublicRoomState } from "@shared/types";
-import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import DigitTray from "../components/DigitTray";
+import { clearDigit, nextEmptyIndex, placeDigit } from "../digitPlace";
 import LabeledGrid from "../components/LabeledGrid";
 import { shownPlayerName } from "../components/PlayerName";
 import { useI18n } from "../i18n/I18nProvider";
@@ -43,27 +43,12 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
 
   function place(digit: number) {
     if (!selected || me?.hasCode) return;
-    const row = selected.row;
-    const col = selected.col;
-    const next = grid.map((line) => [...line]);
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        if (next[r][c] === digit) next[r][c] = null;
-      }
-    }
-    next[row][col] = digit;
-    setGrid(next);
-    const start = row * 3 + col;
-    for (let step = 1; step < 9; step++) {
-      const index = (start + step) % 9;
-      const nextRow = Math.floor(index / 3);
-      const nextCol = index % 3;
-      if (next[nextRow][nextCol] === null) {
-        setSelected({ row: nextRow, col: nextCol });
-        return;
-      }
-    }
-    setSelected({ row, col });
+    const index = selected.row * 3 + selected.col;
+    const next = placeDigit(grid.flat(), index, digit);
+    setGrid([next.slice(0, 3), next.slice(3, 6), next.slice(6, 9)]);
+    const empty = nextEmptyIndex(next, index);
+    const at = empty ?? index;
+    setSelected({ row: Math.floor(at / 3), col: at % 3 });
   }
 
   function generateRandom() {
@@ -81,21 +66,14 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
     setSelected(null);
   }
 
-  function selectCell(row: number, col: number) {
+  function onCell(row: number, col: number) {
     if (me?.hasCode) return;
+    if (grid[row][col] !== null) {
+      const next = clearDigit(grid.flat(), row * 3 + col);
+      setGrid([next.slice(0, 3), next.slice(3, 6), next.slice(6, 9)]);
+      return;
+    }
     setSelected({ row, col });
-  }
-
-  function clearSelected() {
-    if (!selected || me?.hasCode) return;
-    const row = selected.row;
-    const col = selected.col;
-    if (grid[row][col] === null) return;
-    setGrid((prev) => {
-      const next = prev.map((line) => [...line]);
-      next[row][col] = null;
-      return next;
-    });
   }
 
   if (me?.hasCode) {
@@ -152,32 +130,11 @@ export default function Setup({ state, playerId, busy, error, onSubmit }: Props)
       <LabeledGrid
         values={grid}
         selected={selected}
-        onCellClick={(r, c) => selectCell(r, c)}
+        onCellClick={onCell}
       />
       </div>
       <DigitTray used={used} onPick={place} disabled={busy || state.paused} />
       <div style={{ height: "0.65rem" }} />
-      <button
-        type="button"
-        className="btn btn-ghost setup-clear"
-        disabled={
-          busy ||
-          state.paused ||
-          !selected ||
-          grid[selected.row][selected.col] === null
-        }
-        aria-label={
-          selected
-            ? t("clearCellNamed", {
-                cell: `${COL_LABELS[selected.col]}-${ROW_LABELS[selected.row]}`,
-              })
-            : t("clearCell")
-        }
-        onClick={clearSelected}
-      >
-        {t("clearCell")}
-      </button>
-      <div style={{ height: "0.85rem" }} />
       <button
         type="button"
         className="btn btn-ghost"

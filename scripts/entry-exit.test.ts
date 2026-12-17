@@ -224,6 +224,12 @@ test("a blank create allocates a code and a full room reports that it is full", 
 test("intro plays Botimon then the Nine Lock opening, with no Skip button, and is not cut at 1.5s", async () => {
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
   assert.doesNotMatch(css, /\.launch-skip|\.intro-skip|#boot-skip/);
+  const opening = css.slice(css.indexOf(".opening-brand {"), css.indexOf(".opening-mark {"));
+  assert.match(opening, /position:\s*absolute/);
+  assert.match(opening, /inset:\s*0/);
+  assert.match(opening, /width:\s*100%/);
+  assert.match(opening, /height:\s*100%/);
+  assert.match(opening, /min-height:\s*100%/);
   const narrow = css.slice(css.indexOf("@media (max-width: 390px)"));
   assert.match(narrow, /object-fit:\s*contain/);
   assert.match(narrow, /object-position:\s*center center/);
@@ -305,6 +311,9 @@ test("intro plays Botimon then the Nine Lock opening, with no Skip button, and i
     assert.equal(host.querySelector("button"), null);
     assert.match(host.innerHTML, /botimon-intro\.mp4/);
     assert.equal(host.querySelector("video")?.getAttribute("aria-hidden"), "true");
+    assert.ok(host.querySelector("video")?.classList.contains("on"));
+    assert.equal(host.querySelector(".intro-placeholder"), null);
+    assert.equal(host.textContent?.includes("BOTIMON"), false);
     assert.ok(delays.some((ms) => ms === 1000));
     assert.ok(delays.every((ms) => ms !== 1500));
     const video = host.querySelector("video");
@@ -495,6 +504,10 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal(code.hasAttribute("pattern"), false);
     assert.equal(host.querySelector("#name")?.hasAttribute("required"), false);
     assert.equal(host.querySelector("#code-hint")?.textContent?.trim(), "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.");
+    assert.equal(host.querySelector(".legal-links"), null);
+    assert.equal(host.querySelector(".lang-picker"), null);
+    assert.equal(host.querySelector("a[href='/privacy']"), null);
+    assert.equal(host.querySelector("a[href='/terms']"), null);
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Create room"), true);
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Join with code"), true);
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Create / join room"), false);

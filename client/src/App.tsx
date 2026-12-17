@@ -6,7 +6,6 @@ import { useBackButton } from "./useBackButton";
 import ConfirmDialog from "./components/ConfirmDialog";
 import { isComputerName } from "./components/PlayerName";
 import { cancelOpenNotesReset } from "./components/DeductionMatrix";
-import LanguagePicker, { languagePickerVisible } from "./components/LanguagePicker";
 import LeaveBanner from "./components/LeaveBanner";
 import RoomRoster from "./components/RoomRoster";
 import { roomCodeFromDeepLink } from "./deepLink";
@@ -1056,14 +1055,6 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">{t("tagline")}</p>
-          {languagePickerVisible({
-            guide,
-            reconnecting,
-            inRoom: Boolean(state),
-            phase,
-          }) ? (
-            <LanguagePicker />
-          ) : null}
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />

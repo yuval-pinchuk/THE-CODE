@@ -25,10 +25,12 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Every cold start plays the Botimon clip, then the Nine Lock opening, then home.
- * A tap does not end the launch. Android Back still does, so a stalled clip can
- * be left. A video that errors, rejects play(), or has not started within a
- * second moves on to the Nine Lock opening so launch cannot hang. Reduced motion
- * shows the still frame for at most a second, then the same opening.
+ * The clip is on screen immediately. There is no Botimon / Nine Lock text frame
+ * while it loads. A tap does not end the launch. Android Back still does, so a
+ * stalled clip can be left. A video that errors, rejects play(), or has not
+ * started within a second moves on to the Nine Lock opening so launch cannot
+ * hang. Reduced motion shows the still frame for at most a second, then the
+ * same opening.
  */
 export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -38,7 +40,6 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   onDoneRef.current = onDone;
   onRevealRef.current = onRevealHome;
   const [reducedMotion] = useState(prefersReducedMotion);
-  const [videoReady, setVideoReady] = useState(false);
   const [stage, setStage] = useState<Stage>("botimon");
 
   function endLaunch() {
@@ -111,33 +112,27 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
         <OpeningBrand onDone={endLaunch} />
       ) : (
         <>
-          {reducedMotion ? null : (
-            <div className="launch-layer launch-video-layer on">
-              <video
-                ref={videoRef}
-                className={`intro-video ${videoReady ? "on" : ""}`}
-                src={INTRO_VIDEO_PATH}
-                autoPlay
-                muted
-                playsInline
-                preload="auto"
-                aria-hidden="true"
-                onPlaying={() => setVideoReady(true)}
-                onLoadedData={() => {
-                  const v = videoRef.current;
-                  if (v && v.videoWidth > 0) setVideoReady(true);
-                }}
-              />
-            </div>
-          )}
-          {reducedMotion || !videoReady ? (
+          {reducedMotion ? (
             <div className="intro-placeholder">
               <p className="intro-kicker">BOTIMON</p>
               <h1 className="brand intro-brand">
                 Nine <span>Lock</span>
               </h1>
             </div>
-          ) : null}
+          ) : (
+            <div className="launch-layer launch-video-layer on">
+              <video
+                ref={videoRef}
+                className="intro-video on"
+                src={INTRO_VIDEO_PATH}
+                autoPlay
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+              />
+            </div>
+          )}
         </>
       )}
     </div>

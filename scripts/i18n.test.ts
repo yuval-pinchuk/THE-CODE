@@ -18,7 +18,6 @@ import { applyDocumentLocale, localeFromNavigator, LOCALE_KEY } from "../client/
 import { ERROR_CODE_KEYS, presentError } from "../client/src/i18n/presentError.ts";
 import { RichText } from "../client/src/i18n/RichText.tsx";
 import { translate } from "../client/src/i18n/translate.ts";
-import { languagePickerVisible } from "../client/src/components/LanguagePicker.tsx";
 import { statsLine, waitingForPlayers, winnerSubtitle, winnerTitle } from "../client/src/roundResultsCopy.ts";
 import { ERROR_CODES } from "../shared/errorCodes.ts";
 
@@ -139,7 +138,7 @@ test("locale persistence uses safeLocalStorage, and the splash may read the same
   assert.equal(LOCALE_KEY, "ninelock_locale");
   assert.doesNotMatch(locale, /localStorage\./);
   const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
-  assert.match(app, /<LanguagePicker \/>/);
+  assert.doesNotMatch(app, /LanguagePicker|languagePickerVisible/);
   assert.doesNotMatch(app, /key=\{locale\}/);
   const main = readFileSync(path.join(repoRoot, "client/src/main.tsx"), "utf8");
   assert.match(main, /<I18nProvider>/);
@@ -215,16 +214,17 @@ test("Hebrew N/M counts stay in written order", async () => {
   globalThis.document = previous.document;
 });
 
-test("language picker is on home and in the lobby, and hidden once a round starts", () => {
-  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: false, phase: undefined }), true);
-  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "lobby" }), true);
-  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "setup" }), false);
-  assert.equal(languagePickerVisible({ guide: false, reconnecting: false, inRoom: true, phase: "playing" }), false);
-  assert.equal(languagePickerVisible({ guide: true, reconnecting: false, inRoom: false, phase: undefined }), false);
-  assert.equal(languagePickerVisible({ guide: false, reconnecting: true, inRoom: false, phase: undefined }), false);
+test("home has no language toggle or legal links; settings keeps both", () => {
   const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
-  assert.match(app, /languagePickerVisible\(/);
-  assert.match(app, /<LanguagePicker \/>/);
+  const lobby = readFileSync(path.join(repoRoot, "client/src/screens/Lobby.tsx"), "utf8");
+  const settings = readFileSync(path.join(repoRoot, "client/src/components/SettingsScreen.tsx"), "utf8");
+  assert.doesNotMatch(app, /LanguagePicker|languagePickerVisible|lang-picker/);
+  assert.doesNotMatch(lobby, /legal-links|legalPageHref|privacyPolicy|termsOfService|lang-picker/);
+  assert.match(settings, /className="settings-lang"/);
+  assert.match(settings, /t\("langHe"\)/);
+  assert.match(settings, /t\("langEn"\)/);
+  assert.match(settings, /legalPageHref\("\/privacy"\)/);
+  assert.match(settings, /legalPageHref\("\/terms"\)/);
 });
 
 test("switching language keeps component state", async () => {
@@ -411,7 +411,15 @@ test("Hebrew layout at 360px: rtl, unflipped grid, close control on the inline e
       assert.equal(layout.closeOnInlineEnd, true);
       assert.equal(layout.gridDir, "ltr");
       assert.deepEqual(googleFonts, []);
-      await page.click('.lang-picker button[aria-pressed="false"]');
+      assert.equal(await page.$(".lang-picker"), null);
+      assert.equal(await page.$(".legal-links"), null);
+      assert.equal(await page.$("a[href='/privacy']"), null);
+      assert.equal(await page.$("a[href='/terms']"), null);
+      await page.click(".settings-gear");
+      await page.waitForSelector(".settings-lang button[aria-pressed='false']");
+      assert.ok(await page.$("a[href='/privacy']"));
+      assert.ok(await page.$("a[href='/terms']"));
+      await page.click(".settings-lang button[aria-pressed='false']");
       await page.waitForFunction(() => document.documentElement.dir === "ltr");
       const persisted = await page.evaluate(() => localStorage.getItem("ninelock_locale"));
       assert.equal(persisted, "en");

@@ -1364,6 +1364,8 @@ button {
 
 .launch-video-layer {
   background: #000;
+  opacity: 1;
+  transition: none;
 }
 
 .intro-video {
@@ -1424,6 +1426,12 @@ button {
 }
 
 .opening-brand {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1903,28 +1911,6 @@ input[type="range"] {
   gap: 0.65rem;
 }
 
-.legal-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 0.75rem;
-  margin: 0.85rem 0 0;
-}
-
-.legal-links a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 0.35rem;
-  color: var(--muted);
-  font-weight: 800;
-  font-size: 0.9rem;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
 /* Dead-invite actions. 48px matches a 48dp touch target in this UI. */
 .invite-missing-actions .btn {
   width: 100%;
@@ -1958,28 +1944,6 @@ input[type="range"] {
 .restart-btn {
   width: 100%;
   min-height: 44px;
-}
-
-.lang-picker {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.35rem;
-  margin-top: 0.35rem;
-}
-
-.lang-picker button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background: rgba(11, 61, 74, 0.06);
-  color: var(--navy);
-  font-weight: 800;
-}
-
-.lang-picker button[aria-pressed="true"] {
-  border-color: var(--teal);
 }
 
 .digit-tray,

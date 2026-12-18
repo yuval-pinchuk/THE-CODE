@@ -2322,25 +2322,46 @@ html[dir="rtl"] .settings-back-icon {
   flex: 0 0 auto;
   width: 52px;
   height: 32px;
-  border: 2px solid var(--navy);
+  border: 2px solid #5f6b75; /* off */
   border-radius: 999px;
-  background: #fff;
+  background: #ffffff; /* off */
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .settings-switch::after {
+  /* thumb */
   content: "";
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  width: 24px;
-  border-radius: 999px;
-  background: var(--navy);
-  inset-inline-start: 2px;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #5f6b75; /* off */
+  inset-inline-start: 3px;
+  transition: inset-inline-start 0.15s ease, background-color 0.15s ease;
+}
+
+.settings-switch[data-on="true"] {
+  background: #1a7f6e; /* on */
+  border-color: #146357;
 }
 
 .settings-switch[data-on="true"]::after {
+  background: #ffffff;
   inset-inline-start: auto;
-  inset-inline-end: 2px;
+  inset-inline-end: 3px;
+}
+
+.settings-row:focus-visible .settings-switch {
+  outline: 3px solid #0b3d4a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch,
+  .settings-switch::after {
+    transition: none;
+  }
 }
 
 .settings-explain-actions {

@@ -115,7 +115,7 @@ test("guess slots accept digits in any order, clear on tap, and advance to the n
 
     await click(grid()[1]);
     assert.equal(grid()[1]?.textContent, "·");
-    assert.equal(grid()[0]?.getAttribute("aria-selected"), "true");
+    assert.equal(grid()[1]?.getAttribute("aria-selected"), "true");
 
     await click(grid()[1]);
     await click(digit(host as unknown as HTMLElement, 4));

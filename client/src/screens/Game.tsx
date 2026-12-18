@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
@@ -115,11 +114,6 @@ export default function Game({
 }: Props) {
   const { t } = useI18n();
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
-  const [notesActionsHost, setNotesActionsHost] = useState<HTMLDivElement | null>(null);
-  const [tabsHost, setTabsHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    setTabsHost(document.querySelector<HTMLElement>(".playing-tabs-slot"));
-  }, []);
   useEffect(() => {
     if (tourView) setView(tourView);
   }, [tourView]);
@@ -406,36 +400,6 @@ export default function Game({
     );
   }
 
-  const recentHistory = [...state.history].reverse().slice(0, 2);
-
-  const viewTabs = (
-    <div className="toggle" role="tablist">
-      <button
-        type="button"
-        className={view === "notes" ? "active" : ""}
-        data-guide="tab-notes"
-        onClick={() => setView("notes")}
-      >
-        {t("notes")}
-      </button>
-      <button
-        type="button"
-        className={view === "history" ? "active" : ""}
-        data-guide="tab-history"
-        onClick={() => setView("history")}
-      >
-        {t("history")}
-      </button>
-      <button
-        type="button"
-        className={view === "code" ? "active" : ""}
-        onClick={() => setView("code")}
-      >
-        {t("myCode")}
-      </button>
-    </div>
-  );
-
   return (
     <div className="game-screen">
       {boardFromResults ? (
@@ -514,9 +478,31 @@ export default function Game({
         ) : null}
       </div>
 
-      {tabsHost
-        ? createPortal(viewTabs, tabsHost)
-        : viewTabs}
+      <div className="toggle" role="tablist">
+        <button
+          type="button"
+          className={view === "notes" ? "active" : ""}
+          data-guide="tab-notes"
+          onClick={() => setView("notes")}
+        >
+          {t("notes")}
+        </button>
+        <button
+          type="button"
+          className={view === "history" ? "active" : ""}
+          data-guide="tab-history"
+          onClick={() => setView("history")}
+        >
+          {t("history")}
+        </button>
+        <button
+          type="button"
+          className={view === "code" ? "active" : ""}
+          onClick={() => setView("code")}
+        >
+          {t("myCode")}
+        </button>
+      </div>
 
       <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (
@@ -577,7 +563,6 @@ export default function Game({
             />
             <div data-guide="deduction-board">
             <DeductionMatrix
-              actionsHost={notesActionsHost}
               storageKey={notesStorageKey(
                 state.code,
                 playerId,
@@ -595,14 +580,6 @@ export default function Game({
               busy={busy}
               onSolveBoard={onSolve}
             />
-            </div>
-            <div className="guess-history">
-              <h3 className="guess-history-title">{t("history")}</h3>
-              {recentHistory.length === 0 ? (
-                <p className="history-empty">{t("noGuesses")}</p>
-              ) : (
-                historyList(recentHistory, "history history-inline")
-              )}
             </div>
           </>
         )}
@@ -637,8 +614,6 @@ export default function Game({
           }}
         />
       ) : null}
-
-      <div ref={setNotesActionsHost} className="notes-actions-slot" />
 
       {tour || boardFromResults ? null : (
         <div className="restart-actions">

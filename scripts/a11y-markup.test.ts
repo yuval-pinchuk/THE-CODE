@@ -353,13 +353,12 @@ describe("accessibility markup", () => {
     assert.equal(host.querySelector(".deduction-done"), null);
   });
 
-  test("Hebrew notes copy names the bot, a person, and both digit states", async () => {
+  test("Hebrew notes copy names the bot and a person, without the possible/crossed legend", async () => {
     function assertIntroRow() {
       const intro = host.querySelector(".notes-intro");
       const instruction = intro?.querySelector(".notes-instruction");
-      const legend = intro?.querySelector(".notes-legend");
       assert.ok(instruction);
-      assert.ok(legend);
+      assert.equal(intro?.querySelector(".notes-legend"), null);
       assert.equal(host.querySelector(".notes-counter"), null);
       assert.doesNotMatch(host.textContent ?? "", /5\s*אפשרי/);
       assert.doesNotMatch(host.textContent ?? "", /5\s*נמחק/);
@@ -374,8 +373,6 @@ describe("accessibility markup", () => {
     );
     assert.doesNotMatch(host.textContent ?? "", /Computer/);
     assertIntroRow();
-    assert.match(host.querySelector(".notes-legend")?.textContent ?? "", /אפשרי/);
-    assert.match(host.querySelector(".notes-legend")?.textContent ?? "", /נמחק/);
     await render(createElement(I18nProvider, { key: "en-bot", initial: "en" }, createElement(NotesIntro, { name: "Computer" })));
     assert.equal(
       host.querySelector(".notes-instruction")?.textContent,

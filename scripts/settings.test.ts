@@ -288,15 +288,16 @@ test("settings copy is bilingual and the screen matches the spec", async () => {
   assert.equal(hebrew.contactUs, "צרו קשר");
   assert.equal(copy.settingsVersion, "Version {version} ({build})");
   assert.equal(hebrew.settingsVersion, "גרסה {version} ({build})");
-  assert.equal(APP_VERSION_NAME, "1.0.58");
-  assert.equal(APP_VERSION_CODE, "58");
+  assert.equal(APP_VERSION_NAME, "1.0.59");
+  assert.equal(APP_VERSION_CODE, "59");
+  assert.equal(`Version ${APP_VERSION_NAME} (${APP_VERSION_CODE})`, "Version 1.0.59 (59)");
 
   const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
   assert.match(app, /<SettingsGear /);
   assert.doesNotMatch(app, /TurnAlertsToggle/);
   const gradle = readFileSync(path.join(repoRoot, "android/app/build.gradle"), "utf8");
-  assert.match(gradle, /"58"/);
-  assert.match(gradle, /"1\.0\.58"/);
+  assert.match(gradle, /"59"/);
+  assert.match(gradle, /"1\.0\.59"/);
   const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
   assert.match(css, /\.settings-gear[\s\S]*min-width:\s*48px/);
   assert.match(css, /\.settings-gear[\s\S]*min-height:\s*48px/);
@@ -362,7 +363,7 @@ test("settings copy is bilingual and the screen matches the spec", async () => {
     });
     assert.equal(host.querySelector(".settings-screen")?.getAttribute("role"), "dialog");
     assert.equal(win.document.activeElement?.id, "settings-title");
-    assert.match(host.textContent ?? "", /Version 1\.0\.58 \(58\)/);
+    assert.match(host.textContent ?? "", /Version 1\.0\.59 \(59\)/);
     assert.match(host.textContent ?? "", /Notify me when it’s my turn/);
     assert.equal(host.querySelector("[role='switch']")?.getAttribute("aria-checked"), "false");
     assert.equal(host.textContent?.includes("Leave room") ?? false, false);

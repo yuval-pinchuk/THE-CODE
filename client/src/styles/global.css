@@ -443,25 +443,24 @@ button {
 
 .digit-tray {
   display: grid;
-  grid-template-columns: repeat(5, minmax(44px, 1fr));
-  gap: 4px;
-  margin-top: 0.35rem;
+  grid-template-columns: repeat(3, minmax(48px, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.9rem;
   direction: ltr;
 }
 
 .digit-chip {
   width: 100%;
-  min-width: 44px;
-  min-height: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 10px;
+  min-width: 48px;
+  min-height: 48px;
+  aspect-ratio: 1;
+  border-radius: 12px;
   background: var(--navy);
   color: #fff;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  box-shadow: 0 2px 0 #07262e;
+  box-shadow: 0 4px 0 #07262e;
 }
 
 .digit-chip:disabled {
@@ -2479,253 +2478,15 @@ html[dir="rtl"] .settings-back-icon {
   min-height: 44px;
 }
 
-/* Playing screen has to keep the notes board, recent guesses, and the keypad
-   on screen at 360×640. The header, panels, and board give up spare space. */
-.app-shell.game-open {
-  gap: 0.15rem;
-  padding: 0 0.4rem 0.25rem;
-}
-
-.app-shell.game-open .app-header {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.app-shell.game-open .playing-tabs-slot {
-  flex: 1 1 auto;
-  min-width: 0;
-  order: 1;
-}
-
-.app-shell.game-open .settings-gear-bar {
-  order: 0;
-}
-
-.app-shell.game-open .roster {
-  order: 2;
-  flex: 0 0 auto;
-}
-
-.app-shell.game-open .roster-chip {
-  max-width: 4.8rem;
-  height: 44px;
-  padding: 0.1rem 0.35rem;
-  font-size: 0.68rem;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.app-shell.game-open .playing-tabs-slot .toggle {
-  width: 100%;
-  padding: 0;
-  gap: 0.1rem;
-  background: transparent;
-}
-
-.app-shell.game-open .playing-tabs-slot .toggle button {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0.1rem 0.15rem;
-  font-size: 0.68rem;
-  line-height: 1.05;
-  white-space: normal;
-}
-
-.app-shell.game-open .settings-gear-bar {
-  position: static;
-  justify-content: flex-start;
-}
-
-.app-shell.game-open .brand {
-  display: none;
-}
-
-.app-shell.game-open .tagline {
-  display: none;
-}
-
-.app-shell.game-open .roster {
-  margin-top: 0;
-  justify-content: flex-end;
-}
-
-.app-shell.game-open .turn-clock {
-  grid-column: auto;
-  margin: 0;
-  font-size: 0.85rem;
-  padding: 0.05rem 0.4rem;
-  justify-self: end;
-}
-
-.app-shell.game-open .panel {
-  padding: 0.3rem 0.4rem;
-}
-
-.app-shell.game-open .notes-panel > h2,
-.app-shell.game-open [data-guide="guess-panel"] > h2 {
-  display: none;
-}
-
-.app-shell.game-open .panel h2 {
-  font-size: 1rem;
-  margin-bottom: 0.25rem;
-}
-
-.app-shell.game-open .target-chip {
-  margin: 0;
-  order: 1;
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  height: 44px;
-  min-height: 44px;
-  padding-top: 0.2rem;
-  padding-bottom: 0.2rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.8rem;
-}
-
-.app-shell.game-open .status-panel {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.15rem 0.25rem;
-  padding-top: 0.15rem;
-  padding-bottom: 0.15rem;
-}
-
-.app-shell.game-open .legend {
-  display: flex;
-  flex: 1 0 100%;
-  order: 3;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.45rem;
-  margin: 0;
-  font-size: 0.72rem;
-  line-height: 1.05;
-  white-space: nowrap;
-}
-
-.app-shell.game-open .legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-  white-space: nowrap;
-}
-
-.app-shell.game-open .legend .coin {
-  width: 0.85rem;
-  height: 0.85rem;
-  flex: 0 0 auto;
-}
-
-.app-shell.game-open .status-gap {
-  display: none;
-}
-
-.app-shell.game-open .banner {
-  order: 2;
-  flex: 0 1 46%;
-  min-width: 0;
-  height: 44px;
-  margin: 0;
-  padding: 0.15rem 0.45rem;
-  font-size: 0.72rem;
-  line-height: 1.15;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-}
-
-.app-shell.game-open .toggle {
-  padding: 0.15rem;
-  gap: 0.25rem;
-}
-
-.app-shell.game-open .toggle button {
-  min-height: 44px;
-  padding: 0.3rem 0.4rem;
-}
-
-.app-shell.game-open .deduction {
-  gap: 2px;
-}
-
-.app-shell.game-open .deduction-cell {
-  min-height: 76px;
+/* Number buttons for guessing, building the code, and solving: old 3-column layout,
+   shorter than the old square buttons. */
+.digit-tray .digit-chip {
   aspect-ratio: auto;
+  height: 56px;
+  min-height: 56px;
 }
 
-.app-shell.game-open .notes-intro {
-  margin-bottom: 0;
-}
-
-.app-shell.game-open .guess-history {
-  margin-top: 0.1rem;
-}
-
-.app-shell.game-open .guess-history-title {
-  display: none;
-}
-
-.app-shell.game-open .game-screen {
-  gap: 0;
-}
-
-.app-shell.game-open [data-guide="guess-panel"] {
-  padding: 0.1rem 0.4rem;
-}
-
-.app-shell.game-open .line-picker {
-  margin-bottom: 0.15rem;
-}
-
-.app-shell.game-open .notes-panel {
-  padding-top: 0.15rem;
-  padding-bottom: 0.1rem;
-}
-
-.app-shell.game-open .notes-instruction {
-  font-size: 0.72rem;
-  line-height: 1.1;
-}
-
-.app-shell.game-open .digit-tray {
-  margin-top: 2px;
-}
-
-.app-shell.game-open .deduction .grid-col-label,
-.app-shell.game-open .deduction .grid-row-label {
-  min-height: 0;
-  min-width: 16px;
-  font-size: 0.75rem;
-  line-height: 1;
-}
-
-.app-shell.game-open .deduction-actions {
-  margin-top: 0.3rem;
-  gap: 4px;
-}
-
-.app-shell.game-open .btn {
-  padding: 0.4rem 0.75rem;
-}
-
-.app-shell.game-open .line-picker {
-  margin-bottom: 0.1rem;
-  gap: 0.25rem;
-}
-
-.app-shell.game-open .chip {
-  padding: 0.2rem 0.55rem;
-}
-
-.app-shell.game-open .restart-actions {
-  gap: 0.35rem;
+/* Keep the guess button clear of the bottom row of number buttons and their 4px shadow. */
+[data-guide="guess-panel"] .guess-actions {
+  margin-top: 0.9rem;
 }

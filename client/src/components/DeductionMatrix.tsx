@@ -319,7 +319,9 @@ export default function DeductionMatrix({
 }
 
 /**
- * Instruction above the board. Bot opponents never show the raw name "Computer".
+ * Instruction and legend on one row above the board.
+ * The sample digits are not counts: the words carry the possible/crossed styles.
+ * Bot opponents never show the raw name "Computer".
  */
 export function NotesIntro({ name, bot = false }: { name: string | null; bot?: boolean }) {
   const { t } = useI18n();

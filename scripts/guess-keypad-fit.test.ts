@@ -138,8 +138,8 @@ describe("guess keypad and roomy playing layout", { skip: browserMode === "skip"
           await page.waitForFunction(`() => {
             const reset = document.querySelector(".deduction-reset");
             const board = document.querySelector(".deduction");
-            const tabs = document.querySelector(".game-screen .toggle");
-            const status = document.querySelector(".status-panel");
+            const tabs = document.querySelector(".toggle[role='tablist']");
+            const status = document.querySelector(".panel");
             if (!reset || !board || !tabs || !status) return false;
             return Boolean(board.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING)
               && Boolean(status.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -155,8 +155,8 @@ describe("guess keypad and roomy playing layout", { skip: browserMode === "skip"
             const guess = document.querySelector("[data-guide='guess-submit']");
             const guessBox = guess instanceof HTMLElement ? guess.getBoundingClientRect() : null;
             const tabsInHeader = document.querySelector(".app-header .toggle");
-            const tabs = document.querySelector(".game-screen .toggle");
-            const status = document.querySelector(".status-panel");
+            const tabs = document.querySelector(".toggle[role='tablist']");
+            const status = document.querySelector(".panel");
             const reset = document.querySelector(".deduction-reset");
             const board = document.querySelector(".deduction");
             const brand = document.querySelector(".brand");

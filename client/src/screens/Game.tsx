@@ -400,8 +400,36 @@ export default function Game({
     );
   }
 
+  const viewTabs = (
+    <div className="toggle" role="tablist">
+      <button
+        type="button"
+        className={view === "notes" ? "active" : ""}
+        data-guide="tab-notes"
+        onClick={() => setView("notes")}
+      >
+        {t("notes")}
+      </button>
+      <button
+        type="button"
+        className={view === "history" ? "active" : ""}
+        data-guide="tab-history"
+        onClick={() => setView("history")}
+      >
+        {t("history")}
+      </button>
+      <button
+        type="button"
+        className={view === "code" ? "active" : ""}
+        onClick={() => setView("code")}
+      >
+        {t("myCode")}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="game-screen">
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
       {boardFromResults ? (
         <div className="results-spectate-bar">
           <p className="results-spectate-label">{t("spectating")}</p>
@@ -410,7 +438,7 @@ export default function Game({
           </button>
         </div>
       ) : null}
-      <div className="panel status-panel">
+      <div className="panel">
         {state.yourTargetName ? (
           <button
             type="button"
@@ -437,7 +465,7 @@ export default function Game({
             <Medal tone="silver" /> {t("silverLegend")}
           </span>
         </div>
-        <div className="status-gap" />
+        <div style={{ height: "0.65rem" }} />
         {state.resultsWait ? (
           <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
         ) : (
@@ -478,31 +506,7 @@ export default function Game({
         ) : null}
       </div>
 
-      <div className="toggle" role="tablist">
-        <button
-          type="button"
-          className={view === "notes" ? "active" : ""}
-          data-guide="tab-notes"
-          onClick={() => setView("notes")}
-        >
-          {t("notes")}
-        </button>
-        <button
-          type="button"
-          className={view === "history" ? "active" : ""}
-          data-guide="tab-history"
-          onClick={() => setView("history")}
-        >
-          {t("history")}
-        </button>
-        <button
-          type="button"
-          className={view === "code" ? "active" : ""}
-          onClick={() => setView("code")}
-        >
-          {t("myCode")}
-        </button>
-      </div>
+      {viewTabs}
 
       <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (

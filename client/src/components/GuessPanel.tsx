@@ -86,9 +86,9 @@ export default function GuessPanel({
   }
 
   function onSlot(index: number) {
+    // Clearing a filled cell also selects it, so the next digit goes into that cell.
     if (values[index] !== null) {
       setValues(clearDigit(values, index));
-      return;
     }
     setSelected(index);
   }

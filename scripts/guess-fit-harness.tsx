@@ -90,7 +90,7 @@ if (!root) throw new Error("missing #root");
 
 createRoot(root).render(
   <I18nProvider initial={locale}>
-    <div className="app-shell game-open">
+    <div className="app-shell">
       <header className="app-header">
         <div className="settings-gear-bar">
           <SettingsGear onClick={noop} />
@@ -98,8 +98,7 @@ createRoot(root).render(
         <h1 className="brand">
           Nine <span>Lock</span>
         </h1>
-        <p className="tagline">Crack the 3×3 code</p>
-        <div className="playing-tabs-slot" />
+        <p className="tagline">{locale === "he" ? "פצחו את הקוד 3×3" : "Crack the 3×3 code"}</p>
         <RoomRoster state={state} playerId="p1" />
         <TurnClock deadline={state.turnDeadline ?? 0} urgentAt={15} />
       </header>

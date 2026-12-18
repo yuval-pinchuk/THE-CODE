@@ -55,7 +55,7 @@ function listen(server: Server): Promise<number> {
   });
 }
 
-describe("guess keypad fits with the notes board", { skip: browserMode === "skip" ? "SKIP: Chrome not found" : false }, () => {
+describe("guess keypad and roomy playing layout", { skip: browserMode === "skip" ? "SKIP: Chrome not found" : false }, () => {
   let browser: Browser;
   let port = 0;
   let server: Server;
@@ -122,7 +122,7 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
 
   for (const mode of MODES) {
     for (const viewport of VIEWPORTS) {
-      test(`${mode.opponent} ${mode.locale} ${viewport.width}x${viewport.height} keeps notes, history, and a 44px keypad on screen`, async () => {
+      test(`${mode.opponent} ${mode.locale} ${viewport.width}x${viewport.height} keeps the roomy 3-column keypad`, async () => {
         const page = await browser.newPage();
         try {
           await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: 1 });
@@ -130,68 +130,66 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
             `http://127.0.0.1:${port}/?opponent=${mode.opponent}&locale=${mode.locale}`,
             { waitUntil: "networkidle0" },
           );
-          await page.waitForSelector(".app-header .toggle");
+          await page.waitForSelector(".brand");
           await page.waitForSelector(".digit-tray");
           await page.waitForSelector(".deduction");
-          await page.waitForSelector(".guess-history");
+          await page.waitForSelector(".deduction-reset");
+          await page.waitForSelector("[data-guide='guess-submit']");
           await page.waitForFunction(`() => {
             const reset = document.querySelector(".deduction-reset");
-            const tray = document.querySelector(".digit-tray");
-            if (!reset || !tray) return false;
-            return Boolean(tray.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const board = document.querySelector(".deduction");
+            const tabs = document.querySelector(".toggle[role='tablist']");
+            const status = document.querySelector(".panel");
+            if (!reset || !board || !tabs || !status) return false;
+            return Boolean(board.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING)
+              && Boolean(status.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING);
           }`);
 
           const report = await page.evaluate(`(() => {
-            const selectors = [".deduction", ".guess-history", ".digit-tray"];
-            const boxes = selectors.map((selector) => {
-              const node = document.querySelector(selector);
-              if (!(node instanceof HTMLElement)) return { selector, missing: true, top: 0, bottom: 0, height: 0 };
+            const tray = document.querySelector(".digit-tray");
+            const styles = tray ? getComputedStyle(tray) : null;
+            const chips = [...document.querySelectorAll(".digit-tray .digit-chip")].map((node) => {
               const rect = node.getBoundingClientRect();
-              return { selector, missing: false, top: rect.top, bottom: rect.bottom, height: rect.height };
+              return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom, left: rect.left, text: node.textContent };
             });
-            const chips = [...document.querySelectorAll(".digit-chip")].map((node) => {
-              const rect = node.getBoundingClientRect();
-              return { width: rect.width, height: rect.height, text: node.textContent };
-            });
-            const instruction = document.querySelector(".notes-instruction");
-            const legend = document.querySelector(".notes-legend");
-            const instructionBox = instruction ? instruction.getBoundingClientRect() : null;
-            const legendBox = legend ? legend.getBoundingClientRect() : null;
+            const guess = document.querySelector("[data-guide='guess-submit']");
+            const guessBox = guess instanceof HTMLElement ? guess.getBoundingClientRect() : null;
+            const tabsInHeader = document.querySelector(".app-header .toggle");
+            const tabs = document.querySelector(".toggle[role='tablist']");
+            const status = document.querySelector(".panel");
+            const reset = document.querySelector(".deduction-reset");
+            const board = document.querySelector(".deduction");
+            const brand = document.querySelector(".brand");
             const doc = document.documentElement;
-            const stack = [
-              ".app-header", ".target-chip", ".legend", ".banner", ".toggle", ".notes-panel h2",
-              ".notes-intro", ".deduction", ".deduction-actions", ".guess-history",
-              ".guess-slots", ".line-picker", ".digit-tray", ".guess-actions",
-            ].map((selector) => {
-              const node = document.querySelector(selector);
-              if (!(node instanceof HTMLElement)) return { selector, missing: true, top: 0, bottom: 0, height: 0 };
-              const rect = node.getBoundingClientRect();
-              return { selector, missing: false, top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) };
-            });
             return {
-              stack,
-              boxes,
+              columns: styles?.gridTemplateColumns ?? "",
               chips,
-              intro: instructionBox && legendBox
-                ? {
-                    instructionMid: (instructionBox.top + instructionBox.bottom) / 2,
-                    legendMid: (legendBox.top + legendBox.bottom) / 2,
-                  }
-                : null,
-              text: document.body.innerText,
+              guessTop: guessBox?.top ?? null,
+              tabsInHeader: Boolean(tabsInHeader),
+              tabsAfterStatus: Boolean(
+                tabs && status && (status.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING),
+              ),
+              resetAfterBoard: Boolean(
+                reset && board && (board.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING),
+              ),
+              notesLegend: Boolean(document.querySelector(".notes-legend")),
+              guessHistory: Boolean(document.querySelector(".guess-history")),
+              brandVisible: Boolean(brand && getComputedStyle(brand).display !== "none" && brand.getBoundingClientRect().height > 0),
               scrollWidth: doc.scrollWidth,
               clientWidth: doc.clientWidth,
-              innerHeight: window.innerHeight,
             };
           })()`) as {
-            stack: { selector: string; missing: boolean; top: number; bottom: number; height: number }[];
-            boxes: { selector: string; missing: boolean; top: number; bottom: number; height: number }[];
-            chips: { width: number; height: number; text: string | null }[];
-            intro: { instructionMid: number; legendMid: number } | null;
-            text: string;
+            columns: string;
+            chips: { width: number; height: number; top: number; bottom: number; left: number; text: string | null }[];
+            guessTop: number | null;
+            tabsInHeader: boolean;
+            tabsAfterStatus: boolean;
+            resetAfterBoard: boolean;
+            notesLegend: boolean;
+            guessHistory: boolean;
+            brandVisible: boolean;
             scrollWidth: number;
             clientWidth: number;
-            innerHeight: number;
           };
 
           const assetDir = path.join(repoRoot, "pr-assets");
@@ -199,27 +197,28 @@ describe("guess keypad fits with the notes board", { skip: browserMode === "skip
           mkdirSync("/opt/cursor/artifacts", { recursive: true });
           const name = `guess-keypad-${mode.opponent}-${viewport.width}x${viewport.height}.png`;
           const shot = path.join(assetDir, name);
-          await page.screenshot({ path: shot });
-          await page.screenshot({ path: path.join("/opt/cursor/artifacts", name) });
+          await page.screenshot({ path: shot, fullPage: true });
+          await page.screenshot({ path: path.join("/opt/cursor/artifacts", name), fullPage: true });
 
-          for (const item of report.boxes) {
-            assert.equal(item.missing, false, item.selector);
-            assert.ok(item.height > 0, item.selector);
-            assert.ok(item.top >= -1, `${item.selector} top ${item.top}`);
-            assert.ok(item.bottom <= report.innerHeight + 1, `${item.selector} bottom ${item.bottom} > ${report.innerHeight}`);
-          }
+          const columnCount = report.columns.trim().split(/\s+/).filter(Boolean).length;
+          assert.equal(columnCount, 3, `digit tray columns: ${report.columns}`);
           assert.ok(report.chips.length >= 9);
           for (const chip of report.chips) {
+            assert.ok(Math.abs(chip.height - 56) <= 1, `digit ${chip.text} height ${chip.height}`);
             assert.ok(chip.width >= 44, `digit ${chip.text} width ${chip.width}`);
-            assert.ok(chip.height >= 44, `digit ${chip.text} height ${chip.height}`);
           }
-          assert.ok(report.intro);
-          assert.ok(Math.abs(report.intro.instructionMid - report.intro.legendMid) <= 12);
-          const goldLegend = report.stack.find((item) => item.selector === ".legend");
-          assert.ok(goldLegend && !goldLegend.missing && goldLegend.height > 0, "gold legend hidden");
-          assert.ok(goldLegend.bottom <= report.innerHeight + 1, `gold legend bottom ${goldLegend.bottom}`);
-          assert.match(report.text, mode.locale === "he" ? /זהב = מקום נכון/ : /Gold = right spot/);
-          assert.doesNotMatch(report.text, /5\s*אפשרי|5\s*נמחק|5\s*Possible|5\s*Crossed|5\s*eliminated/i);
+          const lowestChip = Math.max(...report.chips.map((chip) => chip.bottom));
+          assert.ok(report.guessTop !== null);
+          assert.ok(
+            report.guessTop - lowestChip >= 10,
+            `Guess top ${report.guessTop} vs lowest chip ${lowestChip}`,
+          );
+          assert.equal(report.tabsInHeader, false);
+          assert.equal(report.tabsAfterStatus, true);
+          assert.equal(report.resetAfterBoard, true);
+          assert.equal(report.notesLegend, false);
+          assert.equal(report.guessHistory, false);
+          assert.equal(report.brandVisible, true);
           assert.ok(report.scrollWidth <= report.clientWidth + 1);
         } finally {
           await page.close();

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
@@ -115,11 +114,6 @@ export default function Game({
 }: Props) {
   const { t } = useI18n();
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
-  const [notesActionsHost, setNotesActionsHost] = useState<HTMLDivElement | null>(null);
-  const [tabsHost, setTabsHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    setTabsHost(document.querySelector<HTMLElement>(".playing-tabs-slot"));
-  }, []);
   useEffect(() => {
     if (tourView) setView(tourView);
   }, [tourView]);
@@ -406,8 +400,6 @@ export default function Game({
     );
   }
 
-  const recentHistory = [...state.history].reverse().slice(0, 2);
-
   const viewTabs = (
     <div className="toggle" role="tablist">
       <button
@@ -437,7 +429,7 @@ export default function Game({
   );
 
   return (
-    <div className="game-screen">
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
       {boardFromResults ? (
         <div className="results-spectate-bar">
           <p className="results-spectate-label">{t("spectating")}</p>
@@ -446,7 +438,7 @@ export default function Game({
           </button>
         </div>
       ) : null}
-      <div className="panel status-panel">
+      <div className="panel">
         {state.yourTargetName ? (
           <button
             type="button"
@@ -473,7 +465,7 @@ export default function Game({
             <Medal tone="silver" /> {t("silverLegend")}
           </span>
         </div>
-        <div className="status-gap" />
+        <div style={{ height: "0.65rem" }} />
         {state.resultsWait ? (
           <ResultsReconnectWait name={state.resultsWait.name} deadline={state.resultsWait.deadline} />
         ) : (
@@ -514,9 +506,7 @@ export default function Game({
         ) : null}
       </div>
 
-      {tabsHost
-        ? createPortal(viewTabs, tabsHost)
-        : viewTabs}
+      {viewTabs}
 
       <div className={view === "notes" ? "panel notes-panel" : "panel"}>
         {view === "code" ? (
@@ -577,7 +567,6 @@ export default function Game({
             />
             <div data-guide="deduction-board">
             <DeductionMatrix
-              actionsHost={notesActionsHost}
               storageKey={notesStorageKey(
                 state.code,
                 playerId,
@@ -595,14 +584,6 @@ export default function Game({
               busy={busy}
               onSolveBoard={onSolve}
             />
-            </div>
-            <div className="guess-history">
-              <h3 className="guess-history-title">{t("history")}</h3>
-              {recentHistory.length === 0 ? (
-                <p className="history-empty">{t("noGuesses")}</p>
-              ) : (
-                historyList(recentHistory, "history history-inline")
-              )}
             </div>
           </>
         )}
@@ -637,8 +618,6 @@ export default function Game({
           }}
         />
       ) : null}
-
-      <div ref={setNotesActionsHost} className="notes-actions-slot" />
 
       {tour || boardFromResults ? null : (
         <div className="restart-actions">

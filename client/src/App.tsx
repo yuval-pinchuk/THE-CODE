@@ -1047,7 +1047,7 @@ export default function App() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <div className={`app-shell${showResults ? " results-open" : ""}${phase === "playing" ? " game-open" : ""}`}>
+      <div className={`app-shell${showResults ? " results-open" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {gearMode ? (
@@ -1059,7 +1059,6 @@ export default function App() {
             Nine <span>Lock</span>
           </h1>
           <p className="tagline">{t("tagline")}</p>
-          <div className="playing-tabs-slot" />
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />

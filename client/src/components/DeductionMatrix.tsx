@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type { Grid, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import ConfirmDialog from "./ConfirmDialog";
@@ -32,11 +31,6 @@ type Props = {
   canOfferSolve?: boolean;
   busy?: boolean;
   onSolveBoard?: (grid: Grid) => void;
-  /**
-   * When set, Reset/Solve render into this node so they can sit below the
-   * guess keypad instead of between the notes grid and the recent guesses.
-   */
-  actionsHost?: HTMLElement | null;
 };
 
 /** Spoken cell id: "A X", not "A-X". The hyphen form is only the visible header. */
@@ -120,7 +114,6 @@ export default function DeductionMatrix({
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
-  actionsHost = null,
 }: Props) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
@@ -310,7 +303,7 @@ export default function DeductionMatrix({
       <div className="sr-only" role="status" aria-live="polite">
         {live}
       </div>
-      {actionsHost ? createPortal(actions, actionsHost) : actions}
+      {actions}
       {confirmReset ? (
         <ConfirmDialog
           message={t("resetNotesTitle")}
@@ -337,10 +330,6 @@ export function NotesIntro({ name, bot = false }: { name: string | null; bot?: b
     <div className="notes-intro">
       <p className="notes-instruction">
         {botOpponent ? t("crossOutBot") : <RichText id="crossOut" values={{ name: name ?? t("yourTarget") }} />}
-      </p>
-      <p className="notes-legend">
-        <span className="notes-legend-possible">{t("legendPossible")}</span>
-        <span className="notes-legend-crossed">{t("legendCrossed")}</span>
       </p>
     </div>
   );

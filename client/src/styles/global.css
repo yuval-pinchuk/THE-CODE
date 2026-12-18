@@ -2322,25 +2322,61 @@ html[dir="rtl"] .settings-back-icon {
   flex: 0 0 auto;
   width: 52px;
   height: 32px;
-  border: 2px solid var(--navy);
+  border: 2px solid #5f6b75; /* off */
   border-radius: 999px;
-  background: #fff;
+  background: #ffffff; /* off */
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .settings-switch::after {
+  /* thumb */
   content: "";
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  width: 24px;
-  border-radius: 999px;
-  background: var(--navy);
-  inset-inline-start: 2px;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #5f6b75; /* off */
+  inset-inline-start: 3px;
+  transition: inset-inline-start 0.15s ease, background-color 0.15s ease;
+}
+
+.settings-switch[data-on="true"] {
+  background: #1a7f6e; /* on */
+  border-color: #146357;
 }
 
 .settings-switch[data-on="true"]::after {
+  background: #ffffff;
   inset-inline-start: auto;
-  inset-inline-end: 2px;
+  inset-inline-end: 3px;
+  /* check mark, so the state is not shown by color/position alone */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231a7f6e' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px 14px;
+}
+
+.settings-row[aria-disabled="true"] .settings-switch {
+  border-color: #9bb4bb;
+  background: #e6ecee;
+}
+
+.settings-row[aria-disabled="true"] .settings-switch::after {
+  background-color: #9bb4bb;
+  background-image: none;
+}
+
+.settings-row:focus-visible .settings-switch {
+  outline: 3px solid #0b3d4a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch,
+  .settings-switch::after {
+    transition: none;
+  }
 }
 
 .settings-explain-actions {

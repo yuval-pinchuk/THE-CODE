@@ -6,7 +6,8 @@ import { describe, test } from "node:test";
 /**
  * UX review C-01: the settings switch looked the same on and off (white track
  * in both states). These checks lock the approved colors for both states, the
- * check mark on the on-state thumb, logical (RTL-safe) positioning, and the
+ * plain white on-state thumb without a check mark, the same styling for every
+ * switch including a disabled one, logical (RTL-safe) positioning, and the
  * switch semantics. The same SwitchRow renders in the full-screen settings and
  * in the mid-game bottom sheet.
  */
@@ -50,7 +51,7 @@ describe("settings switch on/off appearance (C-01)", () => {
     assert.doesNotMatch(thumb, /background-image/);
   });
 
-  test("on: #1a7f6e track, #146357 border, white thumb with #1a7f6e check, at the inline end", () => {
+  test("on: #1a7f6e track, #146357 border, plain white thumb with no check mark, at the inline end", () => {
     const track = block('.settings-switch[data-on="true"]');
     assert.match(track, /background:\s*#1a7f6e/);
     assert.match(track, /border-color:\s*#146357/);
@@ -58,8 +59,34 @@ describe("settings switch on/off appearance (C-01)", () => {
     assert.match(thumb, /background:\s*#ffffff/);
     assert.match(thumb, /inset-inline-start:\s*auto/);
     assert.match(thumb, /inset-inline-end:\s*3px/);
-    assert.match(thumb, /background-image:\s*url\("data:image\/svg\+xml/);
-    assert.match(thumb, /stroke='%231a7f6e'/);
+    assert.doesNotMatch(thumb, /background-image/);
+    assert.doesNotMatch(thumb, /content:\s*["'][^"']+["']/);
+  });
+
+  test("all switches share one style: no disabled or other override of the switch colors", () => {
+    const selectors = [...css.matchAll(/([^{}]*\.settings-switch[^{}]*)\{/g)].map((m) => m[1].trim());
+    const allowed = new Set([
+      ".settings-switch",
+      ".settings-switch::after",
+      '.settings-switch[data-on="true"]',
+      '.settings-switch[data-on="true"]::after',
+      ".settings-row:focus-visible .settings-switch",
+      ".settings-switch,\n  .settings-switch::after",
+    ]);
+    for (const sel of selectors) {
+      for (const part of sel.split(",").map((x) => x.trim())) {
+        if (!part.includes(".settings-switch")) continue;
+        assert.ok(
+          allowed.has(sel) || allowed.has(part),
+          `unexpected switch style rule: ${part}`,
+        );
+      }
+    }
+    assert.doesNotMatch(css, /\[aria-disabled="true"\][^{]*\.settings-switch/);
+    // Every settings switch is the same SwitchRow element.
+    const switches = tsx.match(/className="settings-switch"/g) ?? [];
+    assert.equal(switches.length, 1);
+    assert.equal((tsx.match(/<SwitchRow\b/g) ?? []).length, 2);
   });
 
   test("positioning uses logical properties only, so Hebrew RTL mirrors it", () => {

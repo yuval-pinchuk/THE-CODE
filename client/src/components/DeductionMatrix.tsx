@@ -9,6 +9,7 @@ import {
   applySolvedLines,
   boardHasMarks,
   emptyNotes,
+  lockDigit,
   parseNotes,
   resetNotes,
   soleSurvivor,
@@ -19,6 +20,10 @@ import {
 } from "../notesBoard";
 
 export type { SolvedLine };
+
+/** Continuous press duration (ms) to lock a digit as a big digit in the notes board. */
+export const LONG_PRESS_LOCK_MS = 1000;
+const LONG_PRESS_MOVE_PX = 10;
 
 type Props = {
   storageKey: string;
@@ -129,12 +134,27 @@ export default function DeductionMatrix({
   const lastSentLocked = useRef<string>("");
   const solvedRef = useRef(solvedLines);
   solvedRef.current = solvedLines;
+  const longPressTimer = useRef<number | null>(null);
+  const longPressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressDone = useRef(false);
+
+  function clearLongPress() {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+    longPressStart.current = null;
+  }
+
+  useEffect(() => clearLongPress, []);
 
   useEffect(() => {
     onCrossedChangeRef.current?.(notes.crossed);
   }, [notes.crossed]);
 
   useEffect(() => {
+    clearLongPress();
+    longPressDone.current = false;
     setNotes(loadNotes(storageKey));
     setConfirmReset(false);
     lastSentLocked.current = "";
@@ -185,7 +205,31 @@ export default function DeductionMatrix({
     });
   }
 
+  function onLongPressLock(r: number, c: number, digitIndex: number) {
+    clearLongPress();
+    longPressDone.current = true;
+    setNotes((prev) => {
+      const result = lockDigit(prev, r, c, digitIndex);
+      if (result.notes === prev) return prev;
+      pendingLive.current = result.event;
+      return result.notes;
+    });
+  }
+
+  function startLongPress(r: number, c: number, digitIndex: number, x: number, y: number) {
+    clearLongPress();
+    longPressDone.current = false;
+    longPressStart.current = { x, y };
+    longPressTimer.current = window.setTimeout(() => {
+      longPressTimer.current = null;
+      longPressStart.current = null;
+      onLongPressLock(r, c, digitIndex);
+    }, LONG_PRESS_LOCK_MS);
+  }
+
   function reset() {
+    clearLongPress();
+    longPressDone.current = false;
     setConfirmReset(false);
     setLive("");
     pendingLive.current = null;
@@ -259,7 +303,14 @@ export default function DeductionMatrix({
                       type="button"
                       className="deduction-big-digit"
                       aria-label={t("digitLocked", { digit: lockedDigit, cell: cellSpoken })}
+                      onPointerDown={() => {
+                        longPressDone.current = false;
+                      }}
                       onClick={() => {
+                        if (longPressDone.current) {
+                          longPressDone.current = false;
+                          return;
+                        }
                         const crossed = notes.crossed[r][c].findIndex(Boolean);
                         if (crossed >= 0) onDigit(r, c, crossed);
                       }}
@@ -287,7 +338,29 @@ export default function DeductionMatrix({
                           data-guide={`note-${rowLabel}${colLabel}-${digit}`}
                           aria-pressed={crossed}
                           aria-label={t("toggleDigit", { digit, cell: cellSpoken })}
-                          onClick={() => onDigit(r, c, i)}
+                          onPointerDown={(e) => {
+                            if (e.pointerType === "mouse" && e.button !== 0) return;
+                            startLongPress(r, c, i, e.clientX, e.clientY);
+                          }}
+                          onPointerMove={(e) => {
+                            const start = longPressStart.current;
+                            if (!start) return;
+                            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_MOVE_PX) {
+                              clearLongPress();
+                            }
+                          }}
+                          onPointerUp={clearLongPress}
+                          onPointerCancel={clearLongPress}
+                          onPointerLeave={clearLongPress}
+                          onLostPointerCapture={clearLongPress}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (longPressDone.current) {
+                              longPressDone.current = false;
+                              return;
+                            }
+                            onDigit(r, c, i);
+                          }}
                         >
                           {digit}
                         </button>

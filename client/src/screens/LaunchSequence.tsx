@@ -15,6 +15,10 @@ type Stage = "botimon" | "ninelock";
 /** Go on if the clip has not started, or a still frame has been up this long. */
 const INTRO_START_MS = 1000;
 
+/** 1x1 transparent GIF so Android WebView never paints its gray default play-button poster. */
+export const TRANSPARENT_VIDEO_POSTER =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 function prefersReducedMotion(): boolean {
   try {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -41,6 +45,7 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
   onRevealRef.current = onRevealHome;
   const [reducedMotion] = useState(prefersReducedMotion);
   const [stage, setStage] = useState<Stage>("botimon");
+  const [frameReady, setFrameReady] = useState(false);
 
   function endLaunch() {
     if (finished.current) return;
@@ -71,15 +76,34 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
     }
 
     const v = videoRef.current;
+    let frameCallbackId: number | null = null;
+    const revealFrame = () => {
+      setFrameReady(true);
+    };
     const started = () => {
       if (v && Number.isFinite(v.duration) && v.duration > 0) window.clearTimeout(failTimer);
+    };
+    const onPlaying = () => {
+      started();
+      if (v && (v.readyState >= 2 || v.currentTime > 0)) revealFrame();
+    };
+    const onLoadedData = () => {
+      revealFrame();
+    };
+    const onTimeUpdate = () => {
+      if (v && v.currentTime > 0) revealFrame();
     };
     const onEnded = () => showNineLock();
     const onError = () => showNineLock();
     if (v) {
       v.playbackRate = 1;
       v.muted = true;
-      v.addEventListener("playing", started);
+      if (typeof (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback === "function") {
+        frameCallbackId = (v as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(revealFrame);
+      }
+      v.addEventListener("playing", onPlaying);
+      v.addEventListener("loadeddata", onLoadedData);
+      v.addEventListener("timeupdate", onTimeUpdate);
       v.addEventListener("loadedmetadata", started);
       v.addEventListener("ended", onEnded);
       v.addEventListener("error", onError);
@@ -98,7 +122,15 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
     return () => {
       window.clearTimeout(failTimer);
       if (v) {
-        v.removeEventListener("playing", started);
+        if (
+          frameCallbackId !== null &&
+          typeof (v as HTMLVideoElement & { cancelVideoFrameCallback?: (id: number) => void }).cancelVideoFrameCallback === "function"
+        ) {
+          (v as HTMLVideoElement & { cancelVideoFrameCallback: (id: number) => void }).cancelVideoFrameCallback(frameCallbackId);
+        }
+        v.removeEventListener("playing", onPlaying);
+        v.removeEventListener("loadeddata", onLoadedData);
+        v.removeEventListener("timeupdate", onTimeUpdate);
         v.removeEventListener("loadedmetadata", started);
         v.removeEventListener("ended", onEnded);
         v.removeEventListener("error", onError);
@@ -123,8 +155,9 @@ export default function LaunchSequence({ onRevealHome, onDone }: Props) {
             <div className="launch-layer launch-video-layer on">
               <video
                 ref={videoRef}
-                className="intro-video on"
+                className={`intro-video${frameReady ? " on" : ""}`}
                 src={INTRO_VIDEO_PATH}
+                poster={TRANSPARENT_VIDEO_POSTER}
                 autoPlay
                 muted
                 playsInline

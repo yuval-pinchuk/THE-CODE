@@ -188,6 +188,24 @@ export interface ApprovedJoinPayload {
   state: PublicRoomState;
 }
 
+/**
+ * Client-held snapshot of a vs-computer match used only to rehydrate the match
+ * if the server restarted and lost its in-memory room. Never contains the bot's code.
+ */
+export interface VsComputerBackup {
+  roomCode: string;
+  name: string;
+  difficulty: Difficulty;
+  turnLimitSeconds: number;
+  phase: Phase;
+  roundId: string | null;
+  humanSecretGrid: Grid | null;
+  history: HistoryEntry[];
+  humanHasSolved: boolean;
+  botHasSolved: boolean;
+  turnOwner: "human" | "bot" | null;
+}
+
 export interface JoinPayload {
   roomCode: string;
   name: string;
@@ -201,6 +219,8 @@ export interface JoinPayload {
    * `join` refuses a code that has no room. Rejoins send a session token and ignore this.
    */
   intent?: RoomEntryIntent;
+  /** Optional vs-computer snapshot for seamless recovery after a server restart. */
+  vsBackup?: VsComputerBackup;
 }
 
 export interface GuessLinePayload {

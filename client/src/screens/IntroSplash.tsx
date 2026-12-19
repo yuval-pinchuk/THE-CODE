@@ -1,6 +1,7 @@
 // Default React import: the node test loader compiles this file with the classic JSX runtime.
 import React, { useEffect, useRef, useState } from "react";
 import { INTRO_VIDEO_PATH, launchElapsedMs, splashHoldAfterReady } from "../howToPlay";
+import { TRANSPARENT_VIDEO_POSTER } from "./LaunchSequence";
 
 type Props = {
   onDone: () => void;
@@ -36,10 +37,11 @@ export default function IntroSplash({ onDone }: Props) {
       <video
         className={`intro-video ${videoOk ? "on" : ""}`}
         src={INTRO_VIDEO_PATH}
+        poster={TRANSPARENT_VIDEO_POSTER}
         autoPlay
         muted
         playsInline
-        onCanPlay={() => setVideoOk(true)}
+        onPlaying={() => setVideoOk(true)}
         onEnded={finish}
         onError={() => setVideoOk(false)}
       />

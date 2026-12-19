@@ -61,6 +61,7 @@ import { vibrationEnabled } from "./vibration";
 import { clearRoomNotes } from "./notesStorage";
 import { homeRoomPrefill, readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
+import { clearVsBackup, isVsRoomCode, readVsBackup, saveVsBackup } from "./vsBackup";
 import {
   ensureConnected,
   findMatch,
@@ -99,6 +100,7 @@ function clearSeatStorage() {
   safeLocalStorage.removeItem(ROOM_KEY);
   safeLocalStorage.removeItem(SESSION_KEY);
   safeLocalStorage.removeItem(SESSION_SEEN_KEY);
+  clearVsBackup();
 }
 
 function touchSessionSeen() {
@@ -108,6 +110,7 @@ function touchSessionSeen() {
 
 function savedSessionIsRecent(): boolean {
   if (!hasSavedSession()) return false;
+  if (isVsRoomCode(safeLocalStorage.getItem(ROOM_KEY))) return true;
   return shouldColdRejoin(readSessionSeenAt(safeLocalStorage.getItem(SESSION_SEEN_KEY)), Date.now());
 }
 /** Pull room state on a live socket only after this long with no update. */
@@ -192,7 +195,11 @@ export default function App() {
     setState(next);
   }), []);
   useEffect(() => {
-    if (state) touchSessionSeen();
+    if (!state) return;
+    touchSessionSeen();
+    if (state.vsComputer) {
+      saveVsBackup(state, safeLocalStorage.getItem(NAME_KEY) ?? "");
+    }
   }, [state]);
   useEffect(() => {
     return onPending((payload) => {
@@ -342,7 +349,7 @@ export default function App() {
       if (coldStartRef.current) {
         coldStartRef.current = false;
         const seenAt = readSessionSeenAt(localStorage.getItem(SESSION_SEEN_KEY));
-        if (!shouldColdRejoin(seenAt, Date.now())) {
+        if (!isVsRoomCode(savedRoom) && !shouldColdRejoin(seenAt, Date.now())) {
           clearSeatStorage();
           setReconnecting(false);
           setNeedsResync(false);
@@ -360,6 +367,7 @@ export default function App() {
           roomCode: savedRoom,
           sessionToken: savedToken,
           deviceId: getDeviceId(),
+          vsBackup: isVsRoomCode(savedRoom) ? readVsBackup(savedRoom) : undefined,
         });
         if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
         if (replacedRef.current) return;
@@ -704,10 +712,21 @@ export default function App() {
     rememberSession(res.playerId, res.sessionToken, res.state?.code ?? "", name, res.state);
   }
 
+  async function withVsRetry<T extends { ok: boolean; errorCode?: string }>(
+    action: () => Promise<T>,
+  ): Promise<T> {
+    const first = await action();
+    if (!first.ok && first.errorCode === "NOT_IN_ROOM" && state?.vsComputer && rejoinRef.current) {
+      await rejoinRef.current();
+      return action();
+    }
+    return first;
+  }
+
   async function handleStartVsRound(difficulty: Difficulty, turnSeconds: number) {
     setBusy(true);
     setError(null);
-    const res = await startGame({ difficulty, turnSeconds });
+    const res = await withVsRetry(() => startGame({ difficulty, turnSeconds }));
     setBusy(false);
     if (!res.ok) setError(res);
   }
@@ -715,7 +734,7 @@ export default function App() {
   async function handleSetCode(grid: Grid) {
     setBusy(true);
     setError(null);
-    const res = await setCode({ grid });
+    const res = await withVsRetry(() => setCode({ grid }));
     setBusy(false);
     if (!res.ok) setError(res);
   }
@@ -723,7 +742,7 @@ export default function App() {
   async function handleGuess(axis: Axis, index: number, values: LineValues): Promise<boolean> {
     setBusy(true);
     setError(null);
-    const res = await guessLine({ axis, index, values });
+    const res = await withVsRetry(() => guessLine({ axis, index, values }));
     setBusy(false);
     if (!res.ok) setError(res);
     if (res.ok && vibrationEnabled() && Capacitor.isNativePlatform()) {
@@ -735,7 +754,7 @@ export default function App() {
   async function handleSolve(grid: Grid) {
     setBusy(true);
     setError(null);
-    const res = await solveCode({ grid });
+    const res = await withVsRetry(() => solveCode({ grid }));
     setBusy(false);
     if (!res.ok) setError(res);
   }
@@ -756,7 +775,7 @@ export default function App() {
     playAgainLock.current = true;
     setPlayAgainFailed(false);
     setBusy(true);
-    const res = await requestRestart();
+    const res = await withVsRetry(() => requestRestart());
     setBusy(false);
     if (!res.ok) {
       playAgainLock.current = false;
@@ -770,7 +789,7 @@ export default function App() {
     }
     setBusy(true);
     setError(null);
-    const res = await requestRestart();
+    const res = await withVsRetry(() => requestRestart());
     setBusy(false);
     if (!res.ok) setError(res);
   }

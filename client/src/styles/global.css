@@ -197,6 +197,14 @@ button {
   font-weight: 700;
 }
 
+.field-code::placeholder {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-align: center;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

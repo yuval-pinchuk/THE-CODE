@@ -205,6 +205,7 @@ io.on("connection", (socket) => {
       payload?.playerId,
       intent,
       payload?.deviceId,
+      payload?.vsBackup,
     );
 
     if (!result.ok) {

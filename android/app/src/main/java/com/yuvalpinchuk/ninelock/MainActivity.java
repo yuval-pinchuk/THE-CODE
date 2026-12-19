@@ -1,5 +1,6 @@
 package com.yuvalpinchuk.ninelock;
 
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,6 +17,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
     static final int INTRO_FRAME = 0xFF000000;
@@ -37,6 +39,7 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(() -> holdSplash);
         splashScreen.setOnExitAnimationListener(viewProvider -> viewProvider.remove());
         super.onCreate(savedInstanceState);
+        installVideoPosterClient();
         Window window = getWindow();
         // Edge-to-edge is required on targetSdk 35/36. Insets below keep the
         // WebView out of the nav bar; the navy window background shows through it.
@@ -61,6 +64,21 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         bindWebView();
+    }
+
+    /**
+     * Suppress Android WebView's built-in gray play-button default video poster
+     * while preserving Capacitor's BridgeWebChromeClient features. Must run in
+     * onCreate() while ActivityResultLauncher registration is still allowed.
+     */
+    private void installVideoPosterClient() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+            @Override
+            public Bitmap getDefaultVideoPoster() {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            }
+        });
     }
 
     private void bindWebView() {

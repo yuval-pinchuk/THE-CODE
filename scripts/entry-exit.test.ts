@@ -311,7 +311,7 @@ test("intro plays Botimon then the Nine Lock opening, with no Skip button, and i
     assert.equal(host.querySelector("button"), null);
     assert.match(host.innerHTML, /botimon-intro\.mp4/);
     assert.equal(host.querySelector("video")?.getAttribute("aria-hidden"), "true");
-    assert.ok(host.querySelector("video")?.classList.contains("on"));
+    assert.equal(host.querySelector("video")?.classList.contains("on"), false);
     assert.equal(host.querySelector(".intro-placeholder"), null);
     assert.equal(host.textContent?.includes("BOTIMON"), false);
     assert.ok(delays.some((ms) => ms === 1000));
@@ -807,4 +807,64 @@ test("client source has no window confirm or alert, and Android Back closes the 
   const dialog = readFileSync(path.join(repoRoot, "client/src/components/ConfirmDialog.tsx"), "utf8");
   assert.match(dialog, /data-testid="confirm-yes"/);
   assert.doesNotMatch(dialog, />\s*Confirm\s*</);
+});
+
+test("intro video uses transparent poster, stays hidden until first frame, and Android MainActivity overrides getDefaultVideoPoster", async () => {
+  const mainActivity = readFileSync(
+    path.join(repoRoot, "android/app/src/main/java/com/yuvalpinchuk/ninelock/MainActivity.java"),
+    "utf8",
+  );
+  assert.match(mainActivity, /new BridgeWebChromeClient\(getBridge\(\)\)/);
+  assert.match(mainActivity, /public Bitmap getDefaultVideoPoster\(\)/);
+  assert.match(mainActivity, /Bitmap\.createBitmap\(1,\s*1,\s*Bitmap\.Config\.ARGB_8888\)/);
+  const onCreateIdx = mainActivity.indexOf("protected void onCreate");
+  const installCallIdx = mainActivity.indexOf("installVideoPosterClient();", onCreateIdx);
+  const onStartIdx = mainActivity.indexOf("public void onStart");
+  assert.ok(onCreateIdx > 0 && installCallIdx > onCreateIdx && installCallIdx < onStartIdx);
+
+  const win = new Window({ url: "http://localhost/" });
+  const previous = {
+    window: globalThis.window,
+    document: globalThis.document,
+    HTMLElement: globalThis.HTMLElement,
+    Node: globalThis.Node,
+  };
+  globalThis.window = win as unknown as Window & typeof globalThis.window;
+  globalThis.document = win.document as unknown as Document;
+  globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+  globalThis.Node = win.Node as unknown as typeof Node;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = win.document.createElement("div");
+  win.document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(createElement(LaunchSequence, { onRevealHome: () => {}, onDone: () => {} }));
+    });
+    const video = host.querySelector("video");
+    assert.ok(video);
+    assert.match(video.getAttribute("poster") ?? "", /^data:image\/gif;base64,/);
+    assert.equal(video.classList.contains("on"), false, "video stays hidden until first frame/playing");
+
+    await act(async () => {
+      video.dispatchEvent(new win.Event("loadeddata"));
+    });
+    assert.equal(video.classList.contains("on"), true, "video reveals once first frame is ready");
+
+    await act(async () => {
+      root.render(createElement(IntroSplash, { onDone: () => {} }));
+    });
+    const splashVideo = host.querySelector("video");
+    assert.ok(splashVideo);
+    assert.match(splashVideo.getAttribute("poster") ?? "", /^data:image\/gif;base64,/);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    await win.happyDOM.close();
+    globalThis.window = previous.window;
+    globalThis.document = previous.document;
+    globalThis.HTMLElement = previous.HTMLElement;
+    globalThis.Node = previous.Node;
+  }
 });

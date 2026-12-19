@@ -50,9 +50,9 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI may set ANDROID_VERSION_CODE / ANDROID_VERSION_NAME (the preview
-        // workflow pins 1). Without those vars the app version is 59 / 1.0.59.
-        versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "59")
-        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.59"
+        // workflow pins 1). Without those vars the app version is 60 / 1.0.60.
+        versionCode Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "60")
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.60"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [
             appLinkHost: findProperty("appLinkHost") ?: "nine-lock.fly.dev",

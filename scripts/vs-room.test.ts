@@ -7,7 +7,8 @@ import { build } from "esbuild";
 import { Window } from "happy-dom";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { Grid, PublicRoomState } from "../shared/types.ts";
+import type { Grid, PublicRoomState, VsComputerBackup } from "../shared/types.ts";
+import { getLine, scoreLine } from "../server/game.ts";
 import { canContinueAfterSolve } from "../client/src/celebrationContinue.ts";
 import { homeRoomPrefill } from "../client/src/roomUrl.ts";
 import {
@@ -173,16 +174,131 @@ describe("vs-computer rooms stay outside the code pool", { concurrency: false },
     assert.equal(getRoom(code), undefined);
   });
 
-  test("a vs-computer room is deleted after the human's reconnect grace", async () => {
+  test("a vs-computer room stays alive after reconnect grace expires and can be resumed", async () => {
     setReconnectGraceForTests(20);
     const started = startVsComputer("Ada", "easy", 0, "sock-grace");
     assert.equal(started.ok, true);
     if (!started.ok) return;
+    const locked = setCode(started.room.code, started.playerId, humanGrid);
+    assert.equal(locked.ok, true);
+
     handleDisconnect("sock-grace", () => {}, () => {});
     assert.equal(getRoom(started.room.code)?.managerId, started.playerId);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(getRoom(started.room.code), undefined);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    // Must still exist well past RECONNECT_GRACE_MS
+    assert.ok(getRoom(started.room.code));
     assert.equal(countRoomCodes(), 0);
+
+    const resumed = joinRoom(started.room.code, "Ada", "sock-grace-back", started.sessionToken);
+    assert.equal(resumed.ok, true, resumed.ok ? "" : resumed.error);
+    if (!resumed.ok) return;
+    assert.equal(resumed.playerId, started.playerId);
+    assert.equal(resumed.state.phase, "playing");
+  });
+
+  test("normal multiplayer rooms still expire after reconnect grace", async () => {
+    setReconnectGraceForTests(20);
+    const created = joinRoom("5252", "Ada", "sock-mp-grace", undefined, undefined, "create");
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+    handleDisconnect("sock-mp-grace", () => {}, () => {});
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(getRoom("5252"), undefined);
+  });
+
+  test("server restart / missing vc_ room rehydrates cleanly with consistent bot grid and history", () => {
+    const started = startVsComputer("Ada", "medium", 45, "sock-restart");
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const code = started.room.code;
+    const token = started.sessionToken;
+    seat(code, true).secretGrid = botGrid;
+    const locked = setCode(code, started.playerId, humanGrid);
+    assert.equal(locked.ok, true);
+
+    const room = getRoom(code)!;
+    room.turnPlayerId = started.playerId;
+    const g1 = guessLine(code, started.playerId, "row", 0, [9, 8, 7]);
+    assert.equal(g1.ok, true);
+    const pub = toPublicState(getRoom(code)!, started.playerId);
+    const backup: VsComputerBackup = {
+      roomCode: code,
+      name: "Ada",
+      difficulty: "medium",
+      turnLimitSeconds: 45,
+      phase: pub.phase,
+      roundId: pub.roundId,
+      humanSecretGrid: pub.yourGrid,
+      history: pub.history,
+      humanHasSolved: false,
+      botHasSolved: false,
+      turnOwner: "human",
+    };
+
+    // Simulate full server restart wiping in-memory rooms
+    clearRoomsForTests();
+    assert.equal(getRoom(code), undefined);
+
+    // Stranger without valid sessionToken is still rejected
+    const stranger = joinRoom(code, "Eve", "sock-eve", undefined, undefined, "join");
+    assert.equal(stranger.ok, false);
+    if (!stranger.ok) assert.equal(stranger.errorCode, "ROOM_PRIVATE");
+
+    // Seated human reconnects and rehydrates seamlessly without NOT_IN_ROOM
+    const recovered = joinRoom(code, "Ada", "sock-after-restart", token, undefined, undefined, undefined, backup);
+    assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+    if (!recovered.ok) return;
+    assert.equal(recovered.room.code, code);
+    assert.equal(recovered.state.phase, "playing");
+    assert.deepEqual(recovered.state.yourGrid, humanGrid);
+    assert.equal(recovered.state.history.length, pub.history.length);
+
+    // Rehydrated bot grid must match the recorded human guess clues
+    const newBotGrid = seat(code, true).secretGrid!;
+    assert.ok(newBotGrid);
+    const checkScore = scoreLine(getLine(newBotGrid, "row", 0), [9, 8, 7]);
+    assert.deepEqual(checkScore, { gold: 3, silver: 0 });
+
+    // Next guess succeeds right away
+    const g2 = guessLine(code, recovered.playerId, "row", 1, [6, 5, 4]);
+    assert.equal(g2.ok, true, g2.ok ? "" : g2.error);
+  });
+
+  test("server restart during setup rehydrates a playable room with a bot code", () => {
+    const started = startVsComputer("Ada", "easy", 0, "sock-setup-restart");
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const code = started.room.code;
+    const token = started.sessionToken;
+    assert.equal(getRoom(code)?.phase, "setup");
+    const backup: VsComputerBackup = {
+      roomCode: code,
+      name: "Ada",
+      difficulty: "easy",
+      turnLimitSeconds: 0,
+      phase: "setup",
+      roundId: started.state.roundId,
+      humanSecretGrid: null,
+      history: [],
+      humanHasSolved: false,
+      botHasSolved: false,
+      turnOwner: null,
+    };
+
+    clearRoomsForTests();
+    assert.equal(getRoom(code), undefined);
+
+    const recovered = joinRoom(code, "Ada", "sock-setup-back", token, undefined, undefined, undefined, backup);
+    assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+    if (!recovered.ok) return;
+    assert.equal(recovered.state.phase, "setup");
+    const botCode = seat(code, true).secretGrid;
+    assert.ok(botCode);
+    assert.equal(seat(code, false).secretGrid, null);
+
+    const locked = setCode(code, recovered.playerId, humanGrid);
+    assert.equal(locked.ok, true, locked.ok ? "" : locked.error);
+    assert.equal(getRoom(code)?.phase, "playing");
   });
 
   test("a human room still hands the host to the other human", () => {

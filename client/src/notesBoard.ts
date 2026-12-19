@@ -269,3 +269,36 @@ export function toggleDigit(
   cascadeLocks(next);
   return { notes: next, event: { type: "lock", digit: survivor, col, row } };
 }
+
+/**
+ * Long-press one mini digit (1000ms) to lock it as the big digit in that cell.
+ * Crosses all other digits in the cell, auto-crosses this digit in other unlocked cells,
+ * and cascades any resulting sole survivors.
+ */
+export function lockDigit(
+  notes: NotesState,
+  r: number,
+  c: number,
+  digitIndex: number,
+): { notes: NotesState; event: NoteEvent | null } {
+  if (r < 0 || c < 0 || r > 2 || c > 2 || digitIndex < 0 || digitIndex > 8) {
+    return { notes, event: null };
+  }
+  const digit = digitIndex + 1;
+  if (notes.locked[r][c] === digit) {
+    return { notes, event: null };
+  }
+  const col = COL_LABELS[c];
+  const row = ROW_LABELS[r];
+  const next = cloneNotes(notes);
+  const before = lockedDigitSet(next);
+  const prevLocked = next.locked[r][c];
+  if (prevLocked !== null) {
+    next.locked[r][c] = null;
+    releaseAuto(next, prevLocked);
+  }
+  lockCell(next, r, c, digit);
+  cascadeLocks(next);
+  releaseFreed(next, before);
+  return { notes: next, event: { type: "lock", digit, col, row } };
+}

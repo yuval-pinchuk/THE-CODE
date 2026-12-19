@@ -16,6 +16,7 @@ import type {
   RoundResultEntry,
   RoundResults,
   TimeChoice,
+  VsComputerBackup,
 } from "../shared/types.js";
 import {
   leaveBannerText,
@@ -1053,6 +1054,244 @@ function queuePending(room: Room, name: string, socketId: string, deviceId: stri
   return { ok: true, pending: true, pendingId, room, stalePendingRooms };
 }
 
+
+interface LineConstraint {
+  axis: Axis;
+  index: number;
+  values: LineValues;
+  gold: number;
+  silver: number;
+}
+
+/**
+ * Find a valid 3x3 permutation of 1..9 consistent with every human line guess
+ * recorded before a server restart. Randomized digit order keeps solutions varied.
+ */
+function findConsistentBotGrid(constraints: LineConstraint[]): Grid | null {
+  if (constraints.length === 0) return randomCode();
+  const rowConstraints: LineConstraint[][] = [[], [], []];
+  const colConstraints: LineConstraint[][] = [[], [], []];
+  for (const c of constraints) {
+    if (c.axis === "row") rowConstraints[c.index].push(c);
+    else colConstraints[c.index].push(c);
+  }
+  const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  for (let i = digits.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [digits[i], digits[j]] = [digits[j], digits[i]];
+  }
+  const used = new Array<boolean>(10).fill(false);
+  const grid: number[][] = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+
+  function matches(list: LineConstraint[], line: LineValues): boolean {
+    for (const c of list) {
+      const scored = scoreLine(line, c.values);
+      if (scored.gold !== c.gold || scored.silver !== c.silver) return false;
+    }
+    return true;
+  }
+
+  function dfs(pos: number): boolean {
+    if (pos === 9) return true;
+    const r = Math.floor(pos / 3);
+    const c = pos % 3;
+    for (const d of digits) {
+      if (used[d]) continue;
+      grid[r][c] = d;
+      if (c === 2 && rowConstraints[r].length > 0) {
+        const line: LineValues = [grid[r][0], grid[r][1], grid[r][2]];
+        if (!matches(rowConstraints[r], line)) continue;
+      }
+      if (r === 2 && colConstraints[c].length > 0) {
+        const line: LineValues = [grid[0][c], grid[1][c], grid[2][c]];
+        if (!matches(colConstraints[c], line)) continue;
+      }
+      used[d] = true;
+      if (dfs(pos + 1)) return true;
+      used[d] = false;
+    }
+    return false;
+  }
+
+  return dfs(0) ? (grid as Grid) : null;
+}
+
+function rehydrateVsComputerRoom(
+  code: string,
+  nameRaw: unknown,
+  sessionToken: string,
+  socketId: string,
+  deviceId: string | null,
+  vsBackupRaw?: unknown,
+): JoinResult {
+  const backup =
+    vsBackupRaw && typeof vsBackupRaw === "object"
+      ? (vsBackupRaw as Partial<VsComputerBackup>)
+      : undefined;
+  const name = validateName(nameRaw) ?? validateName(backup?.name);
+  if (!name) return deny("Please enter a display name.", "NAME_REQUIRED");
+  if (namesMatch(name, "Computer")) {
+    return deny("That name is reserved.", "NAME_RESERVED");
+  }
+  const difficulty: Difficulty = isValidDifficulty(backup?.difficulty) ? backup.difficulty : "easy";
+  const turnSeconds =
+    typeof backup?.turnLimitSeconds === "number" && !validateTurnSeconds(backup.turnLimitSeconds)
+      ? backup.turnLimitSeconds
+      : 0;
+
+  const humanId = randomUUID();
+  const botId = randomUUID();
+  const human = newPlayer(humanId, name, socketId, deviceId);
+  human.sessionToken = sessionToken;
+  const bot = newPlayer(botId, "Computer", "");
+  bot.socketId = null;
+  bot.isBot = true;
+  bot.connected = true;
+
+  const room: Room = {
+    code,
+    managerId: humanId,
+    players: [human, bot],
+    phase: "setup",
+    roundId: typeof backup?.roundId === "string" && backup.roundId.trim() ? backup.roundId : randomUUID(),
+    turnPlayerId: null,
+    history: [],
+    assignments: new Map(),
+    orphans: new Map(),
+    celebration: null,
+    createdAt: Date.now(),
+    vsComputer: true,
+    difficulty: null,
+    turnLimitSeconds: 0,
+    turnDeadline: null,
+    turnClockKey: null,
+    turnSerial: 0,
+    automationGen: 0,
+    turnTimer: null,
+    botTimer: null,
+    botTurnKey: null,
+    kickedIds: new Set(),
+    kickedNames: new Set(),
+    kickedTokens: new Set(),
+    kickedDeviceIds: new Set(),
+    locked: false,
+    approvalRequired: false,
+    pending: [],
+    matchmade: false,
+    targetPlayers: null,
+    timeChoice: "any",
+    recentNotices: [],
+    revealedTargets: new Map(),
+    unrevealedDepartures: [],
+    roundEndLogged: false,
+    frozenResults: null,
+    resultsLeftIds: new Set(),
+    resultsWaitStartedAt: null,
+    resultsWaitTimer: null,
+  };
+  const settingsError = applyVsSettings(room, difficulty, turnSeconds);
+  if (settingsError) return denyKnown(settingsError);
+
+  const stalePendingRooms = clearPendingForSocket(socketId);
+  rooms.set(code, room);
+
+  const validHumanGrid = backup?.humanSecretGrid && isValidCode(backup.humanSecretGrid)
+    ? cloneGrid(backup.humanSecretGrid)
+    : null;
+
+  if (backup?.phase === "playing" && validHumanGrid) {
+    const rawHistory = Array.isArray(backup.history) ? backup.history.slice(-120) : [];
+    const constraints: LineConstraint[] = [];
+    const restoredHistory: HistoryEntry[] = [];
+    for (const item of rawHistory) {
+      if (!item || typeof item !== "object") continue;
+      const entry = item as Partial<HistoryEntry>;
+      const isBotGuess = entry.playerName === "Computer";
+      if (entry.kind === "guess") {
+        const axis = entry.axis === "row" || entry.axis === "col" ? entry.axis : null;
+        const index =
+          typeof entry.index === "number" && Number.isInteger(entry.index) && entry.index >= 0 && entry.index <= 2
+            ? entry.index
+            : null;
+        const values = isValidLineValues(entry.values) ? ([...entry.values] as LineValues) : null;
+        const gold =
+          typeof entry.gold === "number" && Number.isInteger(entry.gold) && entry.gold >= 0 && entry.gold <= 3
+            ? entry.gold
+            : null;
+        const silver =
+          typeof entry.silver === "number" && Number.isInteger(entry.silver) && entry.silver >= 0 && entry.silver <= 3
+            ? entry.silver
+            : null;
+        if (!axis || index === null || !values || gold === null || silver === null || gold + silver > 3) {
+          continue;
+        }
+        if (!isBotGuess) {
+          constraints.push({ axis, index, values, gold, silver });
+        }
+        restoredHistory.push({
+          id: typeof entry.id === "string" && entry.id ? entry.id : randomUUID(),
+          kind: "guess",
+          playerId: isBotGuess ? botId : humanId,
+          playerName: isBotGuess ? "Computer" : name,
+          axis,
+          index,
+          label: lineLabel(axis, index),
+          values,
+          gold,
+          silver,
+        });
+      }
+    }
+
+    const botGrid = findConsistentBotGrid(constraints);
+    if (botGrid) {
+      human.secretGrid = validHumanGrid;
+      bot.secretGrid = botGrid;
+      human.hasSolved = Boolean(backup.humanHasSolved);
+      bot.hasSolved = Boolean(backup.botHasSolved);
+      room.phase = "playing";
+      room.assignments = new Map([
+        [humanId, botId],
+        [botId, humanId],
+      ]);
+      room.history = restoredHistory;
+      room.turnPlayerId =
+        backup.turnOwner === "bot" && !bot.hasSolved
+          ? botId
+          : !human.hasSolved
+            ? humanId
+            : botId;
+      return {
+        ok: true,
+        room,
+        playerId: humanId,
+        sessionToken,
+        state: toPublicState(room, humanId),
+        stalePendingRooms,
+      };
+    }
+  }
+
+  // Fallback (setup / lobby / results / no consistent playing snapshot): fresh setup in same vc_ room.
+  // resetRoundState clears every secret. Deal a bot code, matching startVsComputer,
+  // or the human can lock a code and then wait forever for a bot that never has one.
+  room.phase = "setup";
+  resetRoundState(room);
+  bot.secretGrid = randomCode();
+  return {
+    ok: true,
+    room,
+    playerId: humanId,
+    sessionToken,
+    state: toPublicState(room, humanId),
+    stalePendingRooms,
+  };
+}
+
 export function joinRoom(
   roomCodeRaw: unknown,
   nameRaw: unknown,
@@ -1061,6 +1300,7 @@ export function joinRoom(
   legacyPlayerId?: unknown,
   intent?: RoomEntryIntent,
   deviceIdRaw?: unknown,
+  vsBackupRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
@@ -1071,10 +1311,14 @@ export function joinRoom(
     const raw = roomCodeRaw.trim();
     // The internal vs-computer id is not a room code. Only the seated human's
     // session may address it; everyone else is refused before a lookup leak.
-    if (isVsRoomId(raw) && rooms.has(raw)) {
+    if (isVsRoomId(raw)) {
       const tokenOk = typeof sessionToken === "string" && /^[a-f0-9]{64}$/.test(sessionToken);
       if (!tokenOk) return deny("This room is private.", "ROOM_PRIVATE");
-      roomCode = raw;
+      if (rooms.has(raw)) {
+        roomCode = raw;
+      } else {
+        return rehydrateVsComputerRoom(raw, nameRaw, sessionToken, socketId, deviceId, vsBackupRaw);
+      }
     }
   }
   if (!roomCode && intent === "create" && blankRoomCode(roomCodeRaw)) {
@@ -1845,6 +2089,15 @@ function noteDisconnect(
   if (!player.disconnectedAt) player.disconnectedAt = Date.now();
 
   if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+
+  if (room.vsComputer) {
+    // Vs-computer rooms sit outside the 4-digit pool and have no other human waiting.
+    // Keep them alive across long pauses (>15m); only explicit leaveRoom() deletes them.
+    player.disconnectTimer = null;
+    clearAutomationTimers(room);
+    onRoomUpdate(room, broadcastStates(room), false);
+    return;
+  }
 
   const graceMs =
     room.matchmade && room.phase === "lobby" ? MATCH_LOBBY_GRACE_MS : reconnectGraceMs;

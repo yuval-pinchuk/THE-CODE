@@ -301,6 +301,147 @@ describe("vs-computer rooms stay outside the code pool", { concurrency: false },
     assert.equal(getRoom(code)?.phase, "playing");
   });
 
+  test("server restart after human solves preserves solve order when bot solves next", () => {
+    const started = startVsComputer("Ada", "medium", 0, "sock-human-first");
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const code = started.room.code;
+    const token = started.sessionToken;
+    seat(code, true).secretGrid = botGrid;
+    assert.equal(setCode(code, started.playerId, humanGrid).ok, true);
+
+    getRoom(code)!.turnPlayerId = started.playerId;
+    assert.equal(solve(code, started.playerId, botGrid).ok, true);
+    const pub = toPublicState(getRoom(code)!, started.playerId);
+    const backup: VsComputerBackup = {
+      roomCode: code,
+      name: "Ada",
+      difficulty: "medium",
+      turnLimitSeconds: 0,
+      phase: pub.phase,
+      roundId: pub.roundId,
+      humanSecretGrid: pub.yourGrid,
+      history: pub.history,
+      humanHasSolved: true,
+      botHasSolved: false,
+      turnOwner: "bot",
+    };
+
+    clearRoomsForTests();
+    const recovered = joinRoom(code, "Ada", "sock-human-first-2", token, undefined, undefined, undefined, backup);
+    assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+    if (!recovered.ok) return;
+    const newBot = seat(code, true);
+    assert.equal(recovered.state.history.some((e) => e.kind === "solve" && e.correct && e.playerId === recovered.playerId), true);
+    assert.equal(recovered.room.turnPlayerId, newBot.id);
+
+    const botSolved = solve(code, newBot.id, humanGrid);
+    assert.equal(botSolved.ok, true, botSolved.ok ? "" : botSolved.error);
+    const finalState = toPublicState(getRoom(code)!, recovered.playerId);
+    assert.ok(finalState.results);
+    const humanRes = finalState.results.entries.find((e) => e.playerId === recovered.playerId);
+    const botRes = finalState.results.entries.find((e) => e.playerId === newBot.id);
+    assert.equal(humanRes?.solveOrder, 1);
+    assert.equal(botRes?.solveOrder, 2);
+    assert.ok(humanRes?.targetGrid);
+    assert.ok(botRes?.targetGrid);
+  });
+
+  test("server restart after bot solves preserves solve order when human solves next", () => {
+    const started = startVsComputer("Ada", "medium", 0, "sock-bot-first");
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const code = started.room.code;
+    const token = started.sessionToken;
+    seat(code, true).secretGrid = botGrid;
+    assert.equal(setCode(code, started.playerId, humanGrid).ok, true);
+
+    const origBot = seat(code, true);
+    getRoom(code)!.turnPlayerId = origBot.id;
+    assert.equal(solve(code, origBot.id, humanGrid).ok, true);
+    const pub = toPublicState(getRoom(code)!, started.playerId);
+    const backup: VsComputerBackup = {
+      roomCode: code,
+      name: "Ada",
+      difficulty: "medium",
+      turnLimitSeconds: 0,
+      phase: pub.phase,
+      roundId: pub.roundId,
+      humanSecretGrid: pub.yourGrid,
+      history: pub.history,
+      humanHasSolved: false,
+      botHasSolved: true,
+      turnOwner: "human",
+    };
+
+    clearRoomsForTests();
+    const recovered = joinRoom(code, "Ada", "sock-bot-first-2", token, undefined, undefined, undefined, backup);
+    assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+    if (!recovered.ok) return;
+    const newBot = seat(code, true);
+    assert.equal(recovered.room.turnPlayerId, recovered.playerId);
+
+    const humanSolved = solve(code, recovered.playerId, newBot.secretGrid!);
+    assert.equal(humanSolved.ok, true, humanSolved.ok ? "" : humanSolved.error);
+    const finalState = toPublicState(getRoom(code)!, recovered.playerId);
+    assert.ok(finalState.results);
+    const botRes = finalState.results.entries.find((e) => e.playerId === newBot.id);
+    const humanRes = finalState.results.entries.find((e) => e.playerId === recovered.playerId);
+    assert.equal(botRes?.solveOrder, 1);
+    assert.equal(humanRes?.solveOrder, 2);
+  });
+
+  test("server restart after both solved restores full results without getting stuck", () => {
+    const started = startVsComputer("Ada", "medium", 0, "sock-both-solved");
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const code = started.room.code;
+    const token = started.sessionToken;
+    seat(code, true).secretGrid = botGrid;
+    assert.equal(setCode(code, started.playerId, humanGrid).ok, true);
+
+    getRoom(code)!.turnPlayerId = started.playerId;
+    assert.equal(solve(code, started.playerId, botGrid).ok, true);
+    const origBot = seat(code, true);
+    getRoom(code)!.turnPlayerId = origBot.id;
+    assert.equal(solve(code, origBot.id, humanGrid).ok, true);
+
+    const pub = toPublicState(getRoom(code)!, started.playerId);
+    assert.ok(pub.results);
+    const backup: VsComputerBackup = {
+      roomCode: code,
+      name: "Ada",
+      difficulty: "medium",
+      turnLimitSeconds: 0,
+      phase: pub.phase,
+      roundId: pub.roundId,
+      humanSecretGrid: pub.yourGrid,
+      history: pub.history,
+      humanHasSolved: true,
+      botHasSolved: true,
+      turnOwner: null,
+    };
+
+    clearRoomsForTests();
+    const recovered = joinRoom(code, "Ada", "sock-both-solved-2", token, undefined, undefined, undefined, backup);
+    assert.equal(recovered.ok, true, recovered.ok ? "" : recovered.error);
+    if (!recovered.ok) return;
+    const newBot = seat(code, true);
+    assert.equal(recovered.state.phase, "playing");
+    assert.equal(recovered.state.turnPlayerId, null);
+    assert.ok(recovered.state.results);
+    const humanRes = recovered.state.results.entries.find((e) => e.playerId === recovered.playerId);
+    const botRes = recovered.state.results.entries.find((e) => e.playerId === newBot.id);
+    assert.equal(humanRes?.solveOrder, 1);
+    assert.equal(botRes?.solveOrder, 2);
+    assert.ok(humanRes?.targetGrid);
+    assert.ok(botRes?.targetGrid);
+
+    const again = requestRestart(code, recovered.playerId);
+    assert.equal(again.ok, true, again.ok ? "" : again.error);
+    assert.equal(getRoom(code)?.phase, "lobby");
+  });
+
   test("a human room still hands the host to the other human", () => {
     const created = joinRoom("5151", "Ada", "sock-ada", undefined, undefined, "create");
     assert.equal(created.ok, true);

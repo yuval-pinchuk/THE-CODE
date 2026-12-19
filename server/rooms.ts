@@ -1244,15 +1244,59 @@ function rehydrateVsComputerRoom(
           gold,
           silver,
         });
+      } else if (entry.kind === "solve" && typeof entry.correct === "boolean") {
+        restoredHistory.push({
+          id: typeof entry.id === "string" && entry.id ? entry.id : randomUUID(),
+          kind: "solve",
+          playerId: isBotGuess ? botId : humanId,
+          playerName: isBotGuess ? "Computer" : name,
+          targetId: isBotGuess ? humanId : botId,
+          targetName: isBotGuess ? name : "Computer",
+          correct: entry.correct,
+        });
       }
     }
 
     const botGrid = findConsistentBotGrid(constraints);
     if (botGrid) {
+      const hasHumanCorrectSolve = restoredHistory.some(
+        (item) => item.kind === "solve" && item.correct && item.playerId === humanId,
+      );
+      const hasBotCorrectSolve = restoredHistory.some(
+        (item) => item.kind === "solve" && item.correct && item.playerId === botId,
+      );
       human.secretGrid = validHumanGrid;
       bot.secretGrid = botGrid;
-      human.hasSolved = Boolean(backup.humanHasSolved);
-      bot.hasSolved = Boolean(backup.botHasSolved);
+      human.hasSolved = Boolean(backup.humanHasSolved) || hasHumanCorrectSolve;
+      bot.hasSolved = Boolean(backup.botHasSolved) || hasBotCorrectSolve;
+      if (human.hasSolved && !hasHumanCorrectSolve) {
+        restoredHistory.push({
+          id: randomUUID(),
+          kind: "solve",
+          playerId: humanId,
+          playerName: name,
+          targetId: botId,
+          targetName: "Computer",
+          correct: true,
+        });
+      }
+      if (bot.hasSolved && !hasBotCorrectSolve) {
+        restoredHistory.push({
+          id: randomUUID(),
+          kind: "solve",
+          playerId: botId,
+          playerName: "Computer",
+          targetId: humanId,
+          targetName: name,
+          correct: true,
+        });
+      }
+      if (human.hasSolved) {
+        room.revealedTargets.set(botId, cloneGrid(botGrid));
+      }
+      if (bot.hasSolved) {
+        room.revealedTargets.set(humanId, cloneGrid(validHumanGrid));
+      }
       room.phase = "playing";
       room.assignments = new Map([
         [humanId, botId],
@@ -1260,11 +1304,13 @@ function rehydrateVsComputerRoom(
       ]);
       room.history = restoredHistory;
       room.turnPlayerId =
-        backup.turnOwner === "bot" && !bot.hasSolved
-          ? botId
-          : !human.hasSolved
-            ? humanId
-            : botId;
+        human.hasSolved && bot.hasSolved
+          ? null
+          : backup.turnOwner === "bot" && !bot.hasSolved
+            ? botId
+            : !human.hasSolved
+              ? humanId
+              : botId;
       return {
         ok: true,
         room,

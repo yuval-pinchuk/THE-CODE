@@ -242,7 +242,7 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="settings-head">
-          <h2 id="settings-title" className="settings-title" tabIndex={0}>
+          <h2 id="settings-title" className="settings-title" tabIndex={-1} data-dialog-initial-focus="">
             {t("settings")}
           </h2>
           {midGame ? (

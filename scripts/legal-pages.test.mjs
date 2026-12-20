@@ -103,7 +103,8 @@ test("GET /privacy and /terms are public HTML pages", async () => {
     assert.ok(body.includes(phrase), route);
     assert.match(body, /<meta charset="utf-8">/);
     assert.match(body, /name="viewport"/);
-    assert.match(body, /Effective date \/ תאריך תחולה:<\/strong> 15 December 2026/);
+    assert.match(body, /<p dir="ltr"><strong>Effective date:<\/strong> 15 December 2026<\/p>/);
+    assert.match(body, /<p lang="he" dir="rtl"><strong>תאריך תחולה:<\/strong> 15 בדצמבר 2026<\/p>/);
     assert.doesNotMatch(body, /first published/);
     assert.doesNotMatch(body, /Render/i);
   }

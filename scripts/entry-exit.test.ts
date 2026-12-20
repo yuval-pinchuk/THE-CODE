@@ -528,13 +528,19 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.match(host.querySelector("#code-error")?.textContent ?? "", /4 digits/);
 
     await typeInto("#code", "1234");
-    await click("Join with code");
+    // Spec #102: the 4th digit joins by itself, through the same path as "Join with code".
     assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
+    await click("Join with code");
+    assert.deepEqual(calls, [
+      { name: "Ada", code: "1234", intent: "join" },
+      { name: "Ada", code: "1234", intent: "join" },
+    ]);
 
     await typeInto("#code", "");
     await click("Create room");
-    assert.equal(calls[1]?.intent, "create");
-    assert.equal(calls[1]?.code, "");
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2]?.intent, "create");
+    assert.equal(calls[2]?.code, "");
   });
 });
 

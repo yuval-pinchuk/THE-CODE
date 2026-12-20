@@ -1161,6 +1161,13 @@ export default function App() {
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
           onHowToPlay={openGuide}
+          homeFocusBlocked={
+            !launchDone ||
+            learnPrompt ||
+            settingsOpen ||
+            Boolean(confirmRequest) ||
+            (updateSurface === "home" && playUpdate.restartVisible)
+          }
         />
       ) : null}
 

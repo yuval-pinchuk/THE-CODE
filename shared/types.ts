@@ -1,3 +1,5 @@
+import type { AvatarConfig } from "./avatar.js";
+
 export type Phase = "lobby" | "setup" | "playing" | "finished";
 
 export type Axis = "row" | "col";
@@ -30,6 +32,10 @@ export interface PublicPlayer {
   wantsRestart: boolean;
   isManager: boolean;
   isBot: boolean;
+  /** Sanitized cosmetic identity. Omitted by older servers. */
+  avatar?: AvatarConfig;
+  /** Stopped blocking results after the reconnect countdown. Omitted by older servers. */
+  resultsForfeited?: boolean;
 }
 
 export interface AssignmentEdge {
@@ -106,6 +112,8 @@ export interface RoundResultEntry {
   playerName?: string;
   /** True when this player left after the results snapshot was frozen. */
   left?: boolean;
+  /** Last avatar from this room, including players who left before results. */
+  avatar?: AvatarConfig;
 }
 
 export interface RoundResults {
@@ -221,6 +229,8 @@ export interface JoinPayload {
   intent?: RoomEntryIntent;
   /** Optional vs-computer snapshot for seamless recovery after a server restart. */
   vsBackup?: VsComputerBackup;
+  /** Cosmetic identity. Older clients omit it. */
+  avatar?: AvatarConfig;
 }
 
 export interface GuessLinePayload {
@@ -246,6 +256,7 @@ export interface VsComputerPayload {
   difficulty: Difficulty;
   turnSeconds: number;
   deviceId?: string;
+  avatar?: AvatarConfig;
 }
 
 export interface StartGamePayload {
@@ -289,6 +300,7 @@ export interface FindMatchPayload {
   players: PlayerChoice;
   timeChoice: TimeChoice;
   deviceId?: string;
+  avatar?: AvatarConfig;
 }
 
 export const ROW_LABELS = ["X", "Y", "Z"] as const;

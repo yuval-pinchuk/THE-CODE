@@ -2442,3 +2442,288 @@ html[dir="rtl"] .settings-back-icon {
 [data-guide="guess-panel"] .guess-actions {
   margin-top: 0.9rem;
 }
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+
+.avatar-home-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.15rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.avatar-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 32px;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #12323c;
+  font-weight: 800;
+  box-shadow: 0 2px 0 rgba(11, 61, 74, 0.08);
+}
+
+.coin-glyph {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.avatar-root {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.avatar-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 256px;
+  height: 256px;
+  transform-origin: top left;
+  visibility: hidden;
+}
+
+.avatar-root.is-ready .avatar-stage {
+  visibility: visible;
+}
+
+.avatar-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.avatar-bg {
+  position: absolute;
+  inset: 0;
+  background: #fff8ef;
+}
+
+.avatar-base {
+  position: absolute;
+  inset: 0;
+  width: 256px;
+  height: 256px;
+}
+
+.avatar-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff8ef;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.avatar-root.is-ready .avatar-fallback {
+  visibility: hidden;
+}
+
+html[dir="rtl"] .avatar-root {
+  transform: none;
+}
+
+.avatar-lobby-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-align: start;
+}
+
+.roster-row .avatar-root {
+  align-self: center;
+}
+
+.avatar-shop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: #fff8ef;
+  color: #12323c;
+}
+
+.avatar-shop-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  padding-top: calc(0.4rem + env(safe-area-inset-top, 0px));
+}
+
+.avatar-shop-bar h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+.avatar-shop-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0.75rem 1.25rem;
+}
+
+.avatar-storage-error {
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  background: #3d2418;
+  color: #fff8ef;
+  font-weight: 800;
+}
+
+.avatar-preview-card {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 0.4rem;
+}
+
+.avatar-trying-badge {
+  position: absolute;
+  top: 0.35rem;
+  inset-inline-end: 0.2rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #0b3d4a;
+  color: #fff8ef;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.avatar-buy {
+  width: 100%;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.avatar-buy:disabled {
+  background: #5c5348;
+  color: #fff8ef;
+}
+
+.avatar-tabs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.45rem;
+}
+
+.avatar-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+  min-height: 44px;
+  padding: 0.35rem 0.7rem;
+  border: 2px solid #0b3d4a;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #0b3d4a;
+  font-weight: 800;
+}
+
+.avatar-tab[aria-selected="true"] {
+  background: #0b3d4a;
+  color: #fff8ef;
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (min-width: 431px) {
+  .avatar-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.avatar-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0.45rem 0.25rem 0.4rem;
+  border: 2px solid #c8bba8;
+  border-radius: 14px;
+  background: #fff;
+  color: #12323c;
+  font: inherit;
+  font-weight: 800;
+}
+
+.avatar-tile.is-equipped,
+.avatar-tile[data-state="equipped"] {
+  border-color: #1a7f6e;
+  background: #e7f6f2;
+  color: #0b3d4a;
+}
+
+.avatar-tile.is-trying {
+  border-color: #0b3d4a;
+}
+
+.avatar-tile-name,
+.avatar-tile-state {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.avatar-tile-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: #12323c;
+}
+
+.avatar-tile[data-state="locked"] .avatar-tile-state {
+  color: #3d3428;
+}
+
+.avatar-check,
+.avatar-lock {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.avatar-tile .coin-glyph {
+  width: 14px;
+  height: 14px;
+}

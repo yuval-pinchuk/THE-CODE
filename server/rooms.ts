@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { botAvatar, defaultAvatar, sanitizeAvatar, type AvatarConfig } from "../shared/avatar.js";
 import type {
   AssignmentEdge,
   Axis,
@@ -110,6 +111,7 @@ interface Player {
   disconnectedAt: number | null;
   /** Stopped blocking results after the reconnect countdown. Their code stays hidden. */
   resultsForfeited: boolean;
+  avatar: AvatarConfig;
 }
 
 export interface OrphanTarget {
@@ -183,6 +185,8 @@ export interface Room {
   /** When every remaining blocker was already disconnected. */
   resultsWaitStartedAt: number | null;
   resultsWaitTimer: ReturnType<typeof setTimeout> | null;
+  /** Last avatar sent by each player id, kept after they leave. */
+  knownAvatars: Map<string, AvatarConfig>;
 }
 
 const rooms = new Map<string, Room>();
@@ -573,7 +577,14 @@ function newPlayer(id: string, name: string, socketId: string, deviceId: string 
     disconnectTimer: null,
     disconnectedAt: null,
     resultsForfeited: false,
+    avatar: defaultAvatar(),
   };
+}
+
+function adoptAvatar(room: Room, player: Player, raw: unknown): void {
+  if (player.isBot) player.avatar = botAvatar();
+  else if (raw !== undefined) player.avatar = sanitizeAvatar(raw);
+  room.knownAvatars.set(player.id, player.avatar);
 }
 
 /** Keep a left player's code when someone is still cracking it. */
@@ -713,6 +724,7 @@ function resultEntry(
     targetId,
     targetName,
     playerName: playerDisplayName(room, playerId),
+    avatar: room.knownAvatars.get(playerId) ?? room.players.find((player) => player.id === playerId)?.avatar ?? defaultAvatar(),
   };
   if (grid) entry.targetGrid = cloneGrid(grid);
   return entry;
@@ -782,8 +794,9 @@ function roundResultsOrNull(room: Room): RoundResults | null {
   }
 
   for (const left of room.unrevealedDepartures) {
-    if (seated.has(left.id) || covered.has(left.id)) continue;
-    entries.push(resultEntry(room, left.id, null, left.id, left.name, null));
+    if (seated.has(left.id) || entries.some((entry) => entry.playerId === left.id)) continue;
+    // The code stays hidden. The row still carries the avatar they left with.
+    entries.push(resultEntry(room, left.id, null, null, null, null));
   }
 
   return {
@@ -943,6 +956,8 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       wantsRestart: p.wantsRestart,
       isManager: p.id === room.managerId,
       isBot: p.isBot,
+      avatar: p.isBot ? botAvatar() : p.avatar,
+      resultsForfeited: p.resultsForfeited,
     })),
     turnPlayerId: room.turnPlayerId,
     history: room.history,
@@ -1127,6 +1142,7 @@ function rehydrateVsComputerRoom(
   socketId: string,
   deviceId: string | null,
   vsBackupRaw?: unknown,
+  avatarRaw?: unknown,
 ): JoinResult {
   const backup =
     vsBackupRaw && typeof vsBackupRaw === "object"
@@ -1192,12 +1208,15 @@ function rehydrateVsComputerRoom(
     resultsLeftIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
+    knownAvatars: new Map(),
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return denyKnown(settingsError);
 
   const stalePendingRooms = clearPendingForSocket(socketId);
   rooms.set(code, room);
+  adoptAvatar(room, human, avatarRaw);
+  adoptAvatar(room, bot, undefined);
 
   const validHumanGrid = backup?.humanSecretGrid && isValidCode(backup.humanSecretGrid)
     ? cloneGrid(backup.humanSecretGrid)
@@ -1347,6 +1366,7 @@ export function joinRoom(
   intent?: RoomEntryIntent,
   deviceIdRaw?: unknown,
   vsBackupRaw?: unknown,
+  avatarRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
@@ -1363,7 +1383,7 @@ export function joinRoom(
       if (rooms.has(raw)) {
         roomCode = raw;
       } else {
-        return rehydrateVsComputerRoom(raw, nameRaw, sessionToken, socketId, deviceId, vsBackupRaw);
+        return rehydrateVsComputerRoom(raw, nameRaw, sessionToken, socketId, deviceId, vsBackupRaw, avatarRaw);
       }
     }
   }
@@ -1395,6 +1415,7 @@ export function joinRoom(
       return deny("Leave your current seat before rejoining another.", "LEAVE_CURRENT_SEAT");
     }
     if (deviceId) player.deviceId = deviceId;
+    adoptAvatar(room, player, avatarRaw);
     const previousSocketId = claimSocket(player, socketId);
     promoteManager(room);
     return { ok: true, playerId: player.id, sessionToken: player.sessionToken,
@@ -1469,8 +1490,10 @@ export function joinRoom(
       resultsLeftIds: new Set(),
       resultsWaitStartedAt: null,
       resultsWaitTimer: null,
+      knownAvatars: new Map(),
     };
     rooms.set(roomCode, room);
+    adoptAvatar(room, player, avatarRaw);
     return {
       ok: true,
       playerId,
@@ -1505,6 +1528,7 @@ export function joinRoom(
   const player = newPlayer(playerId, name, socketId, deviceId);
   const stalePendingRooms = clearPendingForSocket(socketId);
   room.players.push(player);
+  adoptAvatar(room, player, avatarRaw);
 
   return {
     ok: true,
@@ -1581,6 +1605,7 @@ export function findMatch(
   timeRaw: unknown,
   socketId: string,
   deviceIdRaw?: unknown,
+  avatarRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
@@ -1628,6 +1653,7 @@ export function findMatch(
     const player = newPlayer(playerId, name, socketId, deviceId);
     const stalePendingRooms = clearPendingForSocket(socketId);
     room.players.push(player);
+    adoptAvatar(room, player, avatarRaw);
     return {
       ok: true,
       playerId,
@@ -1690,8 +1716,10 @@ export function findMatch(
     resultsLeftIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
+    knownAvatars: new Map(),
   };
   rooms.set(code, room);
+  adoptAvatar(room, player, avatarRaw);
   return {
     ok: true,
     playerId,
@@ -1779,6 +1807,7 @@ export function startVsComputer(
   turnSeconds: unknown,
   socketId: string,
   deviceIdRaw?: unknown,
+  avatarRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   if (isRetiredSocket(socketId)) {
@@ -1849,12 +1878,15 @@ export function startVsComputer(
     resultsLeftIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
+    knownAvatars: new Map(),
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return denyKnown(settingsError);
 
   const stalePendingRooms = clearPendingForSocket(socketId);
   rooms.set(code, room);
+  adoptAvatar(room, human, avatarRaw);
+  adoptAvatar(room, bot, undefined);
   room.phase = "setup";
   resetRoundState(room);
   bot.secretGrid = randomCode();
@@ -1867,6 +1899,19 @@ export function startVsComputer(
     state: toPublicState(room, humanId),
     stalePendingRooms,
   };
+}
+
+/** Cosmetic update. Applied only while the player is seated and the room is in the lobby. */
+export function updateAvatar(
+  roomCode: string,
+  playerId: string,
+  raw: unknown,
+): { applied: boolean; room?: Room; states?: Map<string, PublicRoomState> } {
+  const room = rooms.get(roomCode);
+  const player = room?.players.find((item) => item.id === playerId && !item.isBot);
+  if (!room || !player || room.phase !== "lobby") return { applied: false };
+  adoptAvatar(room, player, raw);
+  return { applied: true, room, states: broadcastStates(room) };
 }
 
 export function startGame(
@@ -2368,6 +2413,7 @@ export function approvePending(roomCode: string, managerId: string, pendingId: u
   const playerId = randomUUID();
   const player = newPlayer(playerId, req.name, req.socketId, req.deviceId);
   room.players.push(player);
+  adoptAvatar(room, player, undefined);
   return {
     ok: true,
     approved: true,

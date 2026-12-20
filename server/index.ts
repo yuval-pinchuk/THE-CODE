@@ -40,6 +40,7 @@ import {
   setCode,
   startGame,
   startVsComputer,
+  updateAvatar,
   setTurnLimit,
   solve,
   toPublicState,
@@ -206,6 +207,7 @@ io.on("connection", (socket) => {
       intent,
       payload?.deviceId,
       payload?.vsBackup,
+      payload?.avatar,
     );
 
     if (!result.ok) {
@@ -263,6 +265,7 @@ io.on("connection", (socket) => {
       payload?.timeChoice,
       socket.id,
       payload?.deviceId,
+      payload?.avatar,
     );
     if (!result.ok) {
       failAck(ack, result);
@@ -429,6 +432,17 @@ io.on("connection", (socket) => {
     ack?.({ ok: true });
   }));
 
+  socket.on("avatar:update", safeHandler("avatar:update", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ roomCode?: string; avatar?: unknown }>(args);
+    const roomCode = data.roomCode && data.roomCode === payload?.roomCode ? data.roomCode : "";
+    const playerId = data.playerId ?? "";
+    const result = updateAvatar(roomCode, playerId, payload?.avatar);
+    if (result.applied && result.room && result.states) {
+      publishRoom(result.room.code, result.states);
+    }
+    ack?.({ ok: true });
+  }));
+
   socket.on("room:cancelPending", safeHandler("room:cancelPending", (...args: unknown[]) => {
     const { ack } = splitAck(args);
     const touched = clearPendingForSocket(socket.id);
@@ -444,6 +458,7 @@ io.on("connection", (socket) => {
       payload?.turnSeconds,
       socket.id,
       payload?.deviceId,
+      payload?.avatar,
     );
     if (!result.ok) {
       failAck(ack, result);

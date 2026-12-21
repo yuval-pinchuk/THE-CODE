@@ -460,7 +460,7 @@ export default function Lobby({
             : <RichText id="matchAny" values={{ count: connectedCount }} />
           : <RichText id="lobbyRatio" values={{ connected: connectedCount, max: MAX_PLAYERS }} />}
       </p>
-      <ul className="player-list">
+      <ul className="player-list player-list--lobby">
         {state.players.map((p) => {
           const face = (
             <Avatar

@@ -1,18 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BASE_IDS,
-  BASE_NAMES,
-  FACIAL_IDS,
-  SKIN_IDS,
+  BODY_IDS,
+  BODY_NAMES,
+  FACE_IDS,
+  FACE_NAMES,
   itemsForSlot,
   shopItem,
-  supportsFacial,
-  withBase,
   type AvatarConfig,
-  type BaseId,
   type ShopItem,
   type ShopSlot,
-  type SkinId,
 } from "../../../shared/avatar";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useAvatar } from "../avatar/AvatarContext";
@@ -21,25 +17,22 @@ import Avatar from "../components/Avatar";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../copy";
 
-type TabId = "base" | "skin" | "hair" | "clothing" | "facial" | "hats" | "glasses" | "necklaces" | "earrings";
+type TabId = "color" | "face" | "hats" | "glasses" | "finish" | "side";
 
-const TABS: { id: TabId; label: MessageKey; shop: boolean; facialOnly?: boolean }[] = [
-  { id: "base", label: "avatarTabBase", shop: false },
-  { id: "skin", label: "avatarTabSkin", shop: false },
-  { id: "hair", label: "avatarTabHair", shop: false },
-  { id: "clothing", label: "avatarTabClothing", shop: false },
-  { id: "facial", label: "avatarTabFacial", shop: false, facialOnly: true },
+const TABS: { id: TabId; label: MessageKey; shop: boolean }[] = [
+  { id: "color", label: "avatarTabColor", shop: false },
+  { id: "face", label: "avatarTabFace", shop: false },
   { id: "hats", label: "avatarTabHats", shop: true },
   { id: "glasses", label: "avatarTabGlasses", shop: true },
-  { id: "necklaces", label: "avatarTabNecklaces", shop: true },
-  { id: "earrings", label: "avatarTabEarrings", shop: true },
+  { id: "finish", label: "avatarTabFinish", shop: true },
+  { id: "side", label: "avatarTabSide", shop: true },
 ];
 
 const SLOT_FOR_TAB: Partial<Record<TabId, ShopSlot>> = {
   hats: "hat",
   glasses: "glasses",
-  necklaces: "necklace",
-  earrings: "earrings",
+  finish: "finish",
+  side: "side",
 };
 
 type TryOn = { slot: ShopSlot; id: string };
@@ -106,14 +99,11 @@ function applyOption(avatar: AvatarConfig, patch: Partial<AvatarConfig>): Avatar
 export default function AvatarShop({ playerName, onClose }: { playerName: string; onClose: () => void }) {
   const { t, locale } = useI18n();
   const { avatar, economy, storageError, setAvatar, buyAndEquip } = useAvatar();
-  const [tab, setTab] = useState<TabId>("base");
+  const [tab, setTab] = useState<TabId>("color");
   const [tryOn, setTryOn] = useState<TryOn | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const buyLock = useRef(false);
-
-  const tabs = TABS.filter((item) => !item.facialOnly || supportsFacial(avatar.base));
-  const active = tabs.some((item) => item.id === tab) ? tab : "base";
 
   const preview = useMemo(() => {
     if (!tryOn) return avatar;
@@ -163,6 +153,8 @@ export default function AvatarShop({ playerName, onClose }: { playerName: string
     if (bought) setTryOn(null);
   }
 
+  const activeSlot = SLOT_FOR_TAB[tab];
+
   return (
     <div className="avatar-shop">
       <div className="avatar-shop-bar">
@@ -200,14 +192,14 @@ export default function AvatarShop({ playerName, onClose }: { playerName: string
           </button>
         ) : null}
         <div className="avatar-tabs" role="tablist" aria-label={t("avatarEditorTitle")}>
-          {tabs.map((item) => (
+          {TABS.map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
               className="avatar-tab"
               id={`avatar-tab-${item.id}`}
-              aria-selected={active === item.id}
+              aria-selected={tab === item.id}
               aria-controls="avatar-tab-panel"
               onClick={() => selectTab(item.id)}
             >
@@ -216,127 +208,59 @@ export default function AvatarShop({ playerName, onClose }: { playerName: string
             </button>
           ))}
         </div>
-        <div id="avatar-tab-panel" role="tabpanel" aria-labelledby={`avatar-tab-${active}`} className="avatar-grid">
-          {active === "base"
-            ? BASE_IDS.map((id) => (
-                <OptionTile
-                  key={id}
-                  name={locale === "he" ? BASE_NAMES[id].he : BASE_NAMES[id].en}
-                  avatar={withBase(avatar, id)}
-                  playerName={playerName}
-                  kind={avatar.base === id ? "equipped" : "free"}
-                  onPress={() => {
-                    if (avatar.base !== id) equipFree(withBase(avatar, id as BaseId));
-                  }}
-                />
-              ))
-            : null}
-          {active === "skin"
-            ? SKIN_IDS.map((id, index) => (
-                <OptionTile
-                  key={id}
-                  name={t("avatarSkinTone", { n: index + 1 })}
-                  avatar={applyOption(avatar, { skin: id })}
-                  playerName={playerName}
-                  kind={avatar.skin === id ? "equipped" : "free"}
-                  onPress={() => {
-                    if (avatar.skin !== id) equipFree(applyOption(avatar, { skin: id as SkinId }));
-                  }}
-                />
-              ))
-            : null}
-          {active === "hair"
-            ? (["default", "alt"] as const).map((variant) => {
-                const id = `${avatar.base}_${variant}`;
+        <div id="avatar-tab-panel" role="tabpanel" aria-labelledby={`avatar-tab-${tab}`} className="avatar-grid">
+          {tab === "color"
+            ? BODY_IDS.map((id) => {
+                const equipped = avatar.finish == null && avatar.body === id;
                 return (
                   <OptionTile
                     key={id}
-                    name={t(variant === "alt" ? "avatarHairAlt" : "avatarHairDefault")}
-                    avatar={applyOption(avatar, { hair: id })}
+                    name={locale === "he" ? BODY_NAMES[id].he : BODY_NAMES[id].en}
+                    avatar={applyOption(avatar, { body: id, finish: null })}
                     playerName={playerName}
-                    kind={avatar.hair === id ? "equipped" : "free"}
-                    onPress={() => {
-                      if (avatar.hair !== id) equipFree(applyOption(avatar, { hair: id }));
-                    }}
+                    kind={equipped ? "equipped" : "free"}
+                    onPress={() => equipFree(applyOption(avatar, { body: id, finish: null }))}
                   />
                 );
               })
             : null}
-          {active === "clothing"
-            ? (["default", "color1", "color2", "color3"] as const).map((variant) => {
-                const id = variant === "default" ? `${avatar.base}_default` : `${avatar.base}_${variant}`;
-                const label =
-                  variant === "color1"
-                    ? "avatarClothColor1"
-                    : variant === "color2"
-                      ? "avatarClothColor2"
-                      : variant === "color3"
-                        ? "avatarClothColor3"
-                        : "avatarClothDefault";
-                return (
-                  <OptionTile
-                    key={id}
-                    name={t(label)}
-                    avatar={applyOption(avatar, { cloth: id })}
-                    playerName={playerName}
-                    kind={avatar.cloth === id ? "equipped" : "free"}
-                    onPress={() => {
-                      if (avatar.cloth !== id) equipFree(applyOption(avatar, { cloth: id }));
-                    }}
-                  />
-                );
-              })
+          {tab === "face"
+            ? FACE_IDS.map((id) => (
+                <OptionTile
+                  key={id}
+                  name={locale === "he" ? FACE_NAMES[id].he : FACE_NAMES[id].en}
+                  avatar={applyOption(avatar, { face: id })}
+                  playerName={playerName}
+                  kind={avatar.face === id ? "equipped" : "free"}
+                  onPress={() => {
+                    if (avatar.face !== id) equipFree(applyOption(avatar, { face: id }));
+                  }}
+                />
+              ))
             : null}
-          {active === "facial" ? (
+          {activeSlot ? (
             <>
-              <OptionTile
-                name={t("avatarNone")}
-                avatar={applyOption(avatar, { facial: null })}
+              <ShopNone
+                slot={activeSlot}
+                avatar={avatar}
                 playerName={playerName}
-                kind={avatar.facial == null ? "equipped" : "free"}
-                onPress={() => {
-                  if (avatar.facial != null) equipFree(applyOption(avatar, { facial: null }));
-                }}
+                onEquip={() => equipFree(applyOption(avatar, { [activeSlot]: null }))}
               />
-              {FACIAL_IDS.map((id) => (
-                <OptionTile
-                  key={id}
-                  name={locale === "he" ? FACIAL_NAMES[id].he : FACIAL_NAMES[id].en}
-                  avatar={applyOption(avatar, { facial: id })}
+              {itemsForSlot(activeSlot).map((item) => (
+                <ShopTile
+                  key={item.id}
+                  item={item}
+                  avatar={avatar}
                   playerName={playerName}
-                  kind={avatar.facial === id ? "equipped" : "free"}
-                  onPress={() => {
-                    if (avatar.facial !== id) equipFree(applyOption(avatar, { facial: id }));
-                  }}
+                  coins={economy.coins}
+                  ownedIds={economy.ownedItemIds}
+                  trying={tryOn?.id === item.id}
+                  onTry={() => setTryOn({ slot: item.slot, id: item.id })}
+                  onEquip={() => equipFree(applyOption(avatar, { [item.slot]: item.id }))}
                 />
               ))}
             </>
           ) : null}
-          {SLOT_FOR_TAB[active]
-            ? (
-              <>
-                <ShopNone
-                  slot={SLOT_FOR_TAB[active]!}
-                  avatar={avatar}
-                  playerName={playerName}
-                  onEquip={() => equipFree(applyOption(avatar, { [SLOT_FOR_TAB[active]!]: null }))}
-                />
-                {itemsForSlot(SLOT_FOR_TAB[active]!).map((item) => (
-                  <ShopTile
-                    key={item.id}
-                    item={item}
-                    avatar={avatar}
-                    playerName={playerName}
-                    coins={economy.coins}
-                    ownedIds={economy.ownedItemIds}
-                    trying={tryOn?.id === item.id}
-                    onTry={() => setTryOn({ slot: item.slot, id: item.id })}
-                    onEquip={() => equipFree(applyOption(avatar, { [item.slot]: item.id }))}
-                  />
-                ))}
-              </>
-            )
-            : null}
         </div>
       </div>
     </div>
@@ -401,11 +325,6 @@ function ShopNone({
     />
   );
 }
-
-const FACIAL_NAMES = {
-  beard_short: { en: "Short beard", he: "זקן קצר" },
-  mustache_goatee: { en: "Mustache and goatee", he: "שפם וזקן תיש" },
-} as const;
 
 function ShopTile({
   item,

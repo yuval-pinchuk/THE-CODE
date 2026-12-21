@@ -1,6 +1,7 @@
 import {
   STARTER_ITEM_IDS,
   sanitizeAvatar,
+  shopItem,
   type AvatarConfig,
 } from "../../../shared/avatar";
 import { safeLocalStorage } from "../safeStorage";
@@ -72,7 +73,7 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
 }
 
 function normalizeOwned(value: unknown): string[] {
-  const list = Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.length <= 64) : [];
+  const list = Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.length <= 64 && Boolean(shopItem(item))) : [];
   const ids = new Set(list);
   for (const starter of STARTER_ITEM_IDS) ids.add(starter);
   return [...ids];

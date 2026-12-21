@@ -35,18 +35,21 @@ import {
 } from "../client/src/avatar/storage.ts";
 import AvatarShop from "../client/src/screens/AvatarShop.tsx";
 import {
-  ANCHORS,
   AVATAR_MAX_BYTES,
-  BASE_IDS,
-  BOT_AVATAR,
+  BG_IDS,
+  BODY_IDS,
+  BODY_NAMES,
   COMPOSITE_MAX_BYTES,
+  FACE_IDS,
+  FACE_NAMES,
   LAYER_MAX_BYTES,
+  RENDER_Z_ORDER,
   SHOP_ITEMS,
   STARTER_ITEM_IDS,
+  botAvatar,
+  defaultAvatar,
   equippedLayerPaths,
   sanitizeAvatar,
-  showsFacial,
-  withBase,
   type AvatarConfig,
 } from "../shared/avatar.ts";
 import type { Grid } from "../shared/types.ts";
@@ -67,15 +70,6 @@ import {
 const repoRoot = path.join(import.meta.dirname, "..");
 const assetRoot = path.join(repoRoot, "client/public/avatars");
 
-const EXPECTED_LEFT = {
-  teen_boy: { x: 78, y: 126, scale: 0.14 },
-  teen_girl: { x: 86, y: 128, scale: 0.16 },
-  young_man: { x: 82, y: 118, scale: 0.14 },
-  young_woman: { x: 92, y: 124, scale: 0.17 },
-  older_man: { x: 84, y: 118, scale: 0.14 },
-  older_woman: { x: 86, y: 126, scale: 0.16 },
-} as const;
-
 function rewardInput(patch: Partial<RewardInput> & Pick<RewardInput, "playerId">): RewardInput {
   return {
     vsComputer: false,
@@ -94,84 +88,125 @@ function economy(patch: Partial<EconomyState> = {}): EconomyState {
 }
 
 describe("avatar catalog and sanitizer", () => {
-  test("six bases, fifteen shop items, and the approved earring prices", () => {
-    assert.equal(BASE_IDS.length, 6);
+  test("8 bodies, 6 faces, 15 shop items, locked Lock-Bot copy and prices", () => {
+    assert.equal(BG_IDS.length, 2);
+    assert.equal(BODY_IDS.length, 8);
+    assert.equal(FACE_IDS.length, 6);
     assert.equal(SHOP_ITEMS.length, 15);
-    const price = Object.fromEntries(SHOP_ITEMS.map((item) => [item.id, item.price]));
-    assert.equal(price.hat_cap, 0);
-    assert.equal(price.glasses_round, 0);
-    assert.equal(price.ear_studs, 120);
-    assert.equal(price.ear_hoops, 180);
-    assert.equal(price.ear_drops, 950);
-    assert.deepEqual([...STARTER_ITEM_IDS], ["hat_cap", "glasses_round"]);
-    assert.equal(BOT_AVATAR.base, "older_man");
-    assert.equal(BOT_AVATAR.glasses, "glasses_round");
-    assert.equal(BOT_AVATAR.hat, null);
+    assert.deepEqual(BODY_NAMES.body_orange, { en: "Orange", he: "כתום" });
+    assert.deepEqual(FACE_NAMES.face_happy, { en: "Happy", he: "שמח" });
+    const byId = Object.fromEntries(SHOP_ITEMS.map((item) => [item.id, item]));
+    assert.equal(byId.hat_wizard.price, 0);
+    assert.equal(byId.hat_wizard.nameHe, "כובע קוסם");
+    assert.equal(byId.hat_beanie.price, 150);
+    assert.equal(byId.hat_fedora.price, 1000);
+    assert.equal(byId.hat_crown.price, 3200);
+    assert.equal(byId.glasses_round.price, 0);
+    assert.equal(byId.glasses_aviator.price, 180);
+    assert.equal(byId.glasses_star.price, 950);
+    assert.equal(byId.glasses_cyber.price, 1000);
+    assert.equal(byId.finish_chrome.price, 150);
+    assert.equal(byId.finish_cyber.price, 200);
+    assert.equal(byId.finish_gold.price, 950);
+    assert.equal(byId.finish_diamond.price, 3500);
+    assert.equal(byId.side_antennas.price, 120);
+    assert.equal(byId.side_headphones.price, 180);
+    assert.equal(byId.side_wings.price, 950);
+    assert.deepEqual([...STARTER_ITEM_IDS], ["hat_wizard", "glasses_round"]);
+    const bot = botAvatar();
+    assert.equal(bot.bg, "circle_cream");
+    assert.equal(bot.body, "body_graphite");
+    assert.equal(bot.face, "face_cool");
+    assert.equal(bot.glasses, "glasses_round");
+    assert.equal(bot.side, "side_antennas");
+    assert.equal(bot.hat, null);
   });
 
-  test("anchors match the calibrated 256 board, including an inset right ear", () => {
-    assert.deepEqual(ANCHORS.teen_boy.hat, { x: 132, y: 48, scale: 0.56, rotation: 0 });
-    assert.deepEqual(ANCHORS.young_woman.glasses, { x: 144, y: 114, scale: 0.42, rotation: 0 });
-    assert.deepEqual(ANCHORS.older_man.necklace, { x: 124, y: 214, scale: 0.4, rotation: 0 });
-    assert.deepEqual(ANCHORS.young_man.facial, { x: 142, y: 138, scale: 0.46, rotation: 0 });
-    for (const base of BASE_IDS) {
-      const left = ANCHORS[base].earrings.left;
-      const right = ANCHORS[base].earrings.right;
-      assert.equal(left.x, EXPECTED_LEFT[base].x);
-      assert.equal(left.y, EXPECTED_LEFT[base].y);
-      assert.equal(left.scale, EXPECTED_LEFT[base].scale);
-      assert.ok(right.x > left.x && right.x < 200, `${base} right ear stays on the head`);
-      assert.ok(right.scale <= left.scale);
-    }
-  });
-
-  test("sanitize drops unknown keys, clamps size, and keeps facial hair for later", () => {
-    const noisy = sanitizeAvatar({
+  test("sanitize drops unknown keys, clamps size, and migrates legacy human saves cleanly", () => {
+    const legacy = sanitizeAvatar({
+      v: 1,
       base: "teen_girl",
       skin: "skin_2",
       hair: "teen_girl_alt",
       cloth: "teen_girl_color2",
       facial: "beard_short",
-      hat: "nope",
+      hat: "hat_cap",
       glasses: "glasses_star",
+      necklace: "neck_goldlock",
+      earrings: "ear_drops",
       extra: "drop-me",
-      necklace: "x".repeat(40),
     });
-    assert.equal(noisy.base, "teen_girl");
-    assert.equal(noisy.skin, "skin_2");
-    assert.equal(noisy.hair, "teen_girl_alt");
-    assert.equal(noisy.cloth, "teen_girl_color2");
-    assert.equal(noisy.facial, "beard_short");
-    assert.equal(noisy.hat, null);
-    assert.equal(noisy.glasses, "glasses_star");
-    assert.equal(noisy.necklace, null);
-    assert.equal("extra" in noisy, false);
-    assert.equal(showsFacial(noisy), false);
+    assert.equal(legacy.bg, "circle_mint");
+    assert.equal(legacy.body, "body_teal");
+    assert.equal(legacy.face, "face_happy");
+    assert.equal(legacy.hat, null);
+    assert.equal(legacy.glasses, "glasses_star");
+    assert.equal(legacy.finish, null);
+    assert.equal(legacy.side, null);
+    assert.equal("extra" in legacy, false);
+    assert.equal("base" in legacy, false);
 
-    const restored = withBase(noisy, "older_man");
-    assert.equal(restored.facial, "beard_short");
-    assert.equal(restored.hair, "older_man_alt");
-    assert.equal(restored.cloth, "older_man_color2");
-    assert.equal(showsFacial(restored), true);
-    const hidden = withBase(restored, "young_woman");
-    assert.equal(hidden.facial, "beard_short");
-    assert.equal(showsFacial(hidden), false);
-
-    assert.equal(sanitizeAvatar("nope").base, "young_man");
-    assert.equal(sanitizeAvatar({ base: "wizard" }).base, "young_man");
-    assert.equal(sanitizeAvatar({ base: "teen_boy", skin: "skin_9" }).skin, "skin_3");
-    const huge: Record<string, string> = { base: "teen_boy" };
+    assert.equal(sanitizeAvatar("nope").body, "body_teal");
+    assert.equal(sanitizeAvatar({ body: "unknown" }).body, "body_teal");
+    assert.equal(sanitizeAvatar({ face: "unknown" }).face, "face_happy");
+    const huge: Record<string, string> = { body: "body_coral" };
     huge.pad = "a".repeat(AVATAR_MAX_BYTES);
-    assert.equal(sanitizeAvatar(huge).base, "young_man");
-    assert.equal(sanitizeAvatar({ base: "teen_boy", hair: "older_man_alt" }).hair, "teen_boy_default");
+    assert.equal(sanitizeAvatar(huge).body, "body_teal");
   });
 
-  test("a hat swaps the base for the under-hat layer", () => {
-    const bare = sanitizeAvatar({ base: "teen_boy" });
-    assert.deepEqual(equippedLayerPaths(bare), ["bases/teen_boy.webp"]);
-    const hatted = sanitizeAvatar({ ...bare, hat: "hat_cap" });
-    assert.ok(equippedLayerPaths(hatted).includes("bases/teen_boy_underhat.webp"));
-    assert.equal(equippedLayerPaths(hatted).includes("bases/teen_boy.webp"), false);
+  test("renderZOrder enforces finishReplacesBody, hideShackleWhenHat, and side_behind vs side_over", () => {
+    assert.deepEqual([...RENDER_Z_ORDER], [
+      "bg",
+      "side_behind",
+      "body_or_finish",
+      "side_over",
+      "shackle_if_no_hat",
+      "face",
+      "glasses",
+      "hat",
+    ]);
+
+    const bare = defaultAvatar();
+    assert.deepEqual(equippedLayerPaths(bare), [
+      "bg/circle_mint.webp",
+      "bodies/body_teal.webp",
+      "shackle/shackle_gold.webp",
+      "faces/face_happy.webp",
+    ]);
+
+    // side_wings sits in side_behind (before body), hat hides shackle
+    const wingedHat = sanitizeAvatar({
+      body: "body_orange",
+      face: "face_starry",
+      side: "side_wings",
+      glasses: "glasses_star",
+      hat: "hat_wizard",
+    });
+    assert.deepEqual(equippedLayerPaths(wingedHat), [
+      "bg/circle_mint.webp",
+      "accessories/side_wings.webp",
+      "bodies/body_orange.webp",
+      "faces/face_starry.webp",
+      "accessories/glasses_star.webp",
+      "accessories/hat_wizard.webp",
+    ]);
+
+    // finish replaces body; side_headphones sits in side_over (after body/finish, before shackle)
+    const diamondHeadphones = sanitizeAvatar({
+      body: "body_coral",
+      finish: "finish_diamond",
+      side: "side_headphones",
+      face: "face_cool",
+      glasses: "glasses_cyber",
+    });
+    assert.deepEqual(equippedLayerPaths(diamondHeadphones), [
+      "bg/circle_mint.webp",
+      "accessories/finish_diamond.webp",
+      "accessories/side_headphones.webp",
+      "shackle/shackle_gold.webp",
+      "faces/face_cool.webp",
+      "accessories/glasses_cyber.webp",
+    ]);
   });
 });
 
@@ -194,7 +229,7 @@ describe("avatar storage", () => {
     window.localStorage.setItem(AVATAR_STORAGE_KEY, "{");
     const corrupt = loadAvatar();
     assert.equal(corrupt.preserve, false);
-    assert.equal(corrupt.value.base, "young_man");
+    assert.equal(corrupt.value.body, "body_teal");
     assert.equal(window.localStorage.getItem(AVATAR_STORAGE_KEY), "{");
 
     const future = JSON.stringify({ v: 9, coins: 777, base: "teen_girl" });
@@ -208,7 +243,7 @@ describe("avatar storage", () => {
     window.localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify({ v: 4, base: "older_woman" }));
     const avatar = loadAvatar();
     assert.equal(avatar.preserve, true);
-    assert.equal(avatar.value.base, "young_man");
+    assert.equal(avatar.value.body, "body_teal");
     saveAvatar(avatar.value, true);
     assert.match(window.localStorage.getItem(AVATAR_STORAGE_KEY) ?? "", /"v":4/);
   });
@@ -385,8 +420,8 @@ describe("coin economy", () => {
   });
 
   test("buying the same item twice charges once", () => {
-    const avatar = sanitizeAvatar({ base: "young_man" });
-    const rich = economy({ coins: 500, ownedItemIds: ["hat_cap", "glasses_round"] });
+    const avatar = sanitizeAvatar({ body: "body_teal" });
+    const rich = economy({ coins: 500, ownedItemIds: ["hat_wizard", "glasses_round"] });
     const once = purchase(rich, avatar, "hat_beanie");
     assert.equal(once.ok, true);
     assert.equal(once.economy.coins, 350);
@@ -394,7 +429,7 @@ describe("coin economy", () => {
     const twice = purchase(once.economy, once.avatar, "hat_beanie");
     assert.equal(twice.ok, true);
     assert.equal(twice.economy.coins, 350);
-    const broke = purchase(economy({ coins: 10 }), avatar, "ear_drops");
+    const broke = purchase(economy({ coins: 10 }), avatar, "side_wings");
     assert.equal(broke.ok, false);
     assert.equal(broke.economy.coins, 10);
     assert.equal(broke.avatar.hat, null);
@@ -410,13 +445,13 @@ describe("room avatar sync", { concurrency: false }, () => {
   });
 
   test("join and vs-computer sanitize avatars, and the bot stays fixed", () => {
-    const custom = { base: "teen_girl", skin: "skin_5", hair: "teen_girl_default", cloth: "teen_girl_default", glasses: "not-real", hat: "hat_crown" };
+    const custom = { body: "body_coral", face: "face_wink", glasses: "not-real", hat: "hat_crown" };
     const joined = joinRoom("4242", "Ada", "sock-a", undefined, undefined, "create", undefined, undefined, custom);
     assert.equal(joined.ok, true);
     if (!joined.ok) return;
     const view = toPublicState(joined.room, joined.playerId);
     const ada = view.players.find((player) => player.id === joined.playerId);
-    assert.equal(ada?.avatar?.base, "teen_girl");
+    assert.equal(ada?.avatar?.body, "body_coral");
     assert.equal(ada?.avatar?.hat, "hat_crown");
     assert.equal(ada?.avatar?.glasses, null);
 
@@ -425,35 +460,35 @@ describe("room avatar sync", { concurrency: false }, () => {
     if (!again.ok) return;
     assert.equal(toPublicState(again.room, again.playerId).players.find((player) => player.id === again.playerId)?.avatar?.hat, "hat_crown");
 
-    const vs = startVsComputer("Bea", "hard", 0, "sock-vs", undefined, { base: "nope", hat: "hat_beanie" });
+    const vs = startVsComputer("Bea", "hard", 0, "sock-vs", undefined, { body: "nope", hat: "hat_beanie" });
     assert.equal(vs.ok, true);
     if (!vs.ok) return;
     const bot = vs.state.players.find((player) => player.isBot);
     const human = vs.state.players.find((player) => !player.isBot);
-    assert.equal(bot?.avatar?.base, "older_man");
+    assert.equal(bot?.avatar?.body, "body_graphite");
     assert.equal(bot?.avatar?.glasses, "glasses_round");
     assert.equal(bot?.avatar?.hat, null);
-    assert.equal(human?.avatar?.base, "young_man");
+    assert.equal(human?.avatar?.body, "body_teal");
     assert.equal(human?.avatar?.hat, "hat_beanie");
   });
 
   test("avatar:update applies only in the lobby and a leaver keeps the last avatar", () => {
-    const ada = joinRoom("5151", "Ada", "sock-ada", undefined, undefined, "create", undefined, undefined, { base: "young_woman", skin: "skin_1" });
-    const bea = joinRoom("5151", "Bea", "sock-bea", undefined, undefined, "join", undefined, undefined, { base: "older_man", facial: "mustache_goatee", hat: "hat_fedora" });
+    const ada = joinRoom("5151", "Ada", "sock-ada", undefined, undefined, "create", undefined, undefined, { body: "body_plum", face: "face_calm" });
+    const bea = joinRoom("5151", "Bea", "sock-bea", undefined, undefined, "join", undefined, undefined, { body: "body_navy", face: "face_cool", hat: "hat_fedora" });
     const cam = joinRoom("5151", "Cam", "sock-cam", undefined, undefined, "join");
     assert.equal(ada.ok && bea.ok && cam.ok, true);
     if (!ada.ok || !bea.ok || !cam.ok) return;
-    const ignored = updateAvatar("5151", "missing", { base: "teen_boy" });
+    const ignored = updateAvatar("5151", "missing", { body: "body_sky" });
     assert.equal(ignored.applied, false);
-    const updated = updateAvatar("5151", ada.playerId, { base: "teen_boy", skin: "skin_6", earrings: "ear_hoops" });
+    const updated = updateAvatar("5151", ada.playerId, { body: "body_orange", face: "face_starry", side: "side_headphones" });
     assert.equal(updated.applied, true);
-    assert.equal(updated.states?.get(bea.playerId)?.players.find((player) => player.id === ada.playerId)?.avatar?.earrings, "ear_hoops");
+    assert.equal(updated.states?.get(bea.playerId)?.players.find((player) => player.id === ada.playerId)?.avatar?.side, "side_headphones");
 
     const started = startGame("5151", ada.playerId);
     assert.equal(started.ok, true);
-    const duringPlay = updateAvatar("5151", ada.playerId, { base: "older_woman" });
+    const duringPlay = updateAvatar("5151", ada.playerId, { body: "body_sage" });
     assert.equal(duringPlay.applied, false);
-    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.base, "teen_boy");
+    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.body, "body_orange");
 
     const room = getRoom("5151");
     assert.ok(room);
@@ -472,16 +507,16 @@ describe("room avatar sync", { concurrency: false }, () => {
     const entries = finished.results?.entries ?? [];
     const beaEntry = entries.find((entry) => entry.playerId === bea.playerId);
     assert.ok(beaEntry, JSON.stringify(entries.map((entry) => entry.playerId)));
-    assert.equal(beaEntry.avatar?.base, "older_man");
+    assert.equal(beaEntry.avatar?.body, "body_navy");
     assert.equal(beaEntry.avatar?.hat, "hat_fedora");
-    assert.equal(beaEntry.avatar?.facial, "mustache_goatee");
+    assert.equal(beaEntry.avatar?.face, "face_cool");
   });
 });
 
 describe("webp budget", () => {
   test("every layer is within 15 KB and a full composite is within 80 KB", () => {
     const files = walkWebp(assetRoot);
-    assert.equal(files.length, 35);
+    assert.equal(files.length, 32);
     let min = Infinity;
     let max = 0;
     const byName = new Map<string, number>();
@@ -494,20 +529,21 @@ describe("webp budget", () => {
     }
     let composite = 0;
     let compositeLabel = "";
-    for (const base of BASE_IDS) {
+    for (const body of BODY_IDS) {
       const avatar = sanitizeAvatar({
-        base,
-        facial: "beard_short",
-        hat: "hat_crown",
-        glasses: "glasses_cyber",
-        necklace: "neck_goldlock",
-        earrings: "ear_drops",
+        bg: "circle_mint",
+        body,
+        face: "face_starry",
+        finish: "finish_gold",
+        side: "side_headphones",
+        glasses: "glasses_star",
+        hat: "hat_wizard",
       });
       const paths = equippedLayerPaths(avatar);
       const total = paths.reduce((sum, item) => sum + (byName.get(item) ?? Number.POSITIVE_INFINITY), 0);
       if (total > composite) {
         composite = total;
-        compositeLabel = `${base} ${paths.join("+")}`;
+        compositeLabel = `${body} ${paths.join("+")}`;
       }
     }
     assert.ok(composite <= COMPOSITE_MAX_BYTES, `${compositeLabel} = ${composite}`);
@@ -536,7 +572,7 @@ describe("avatar copy", () => {
     assert.equal(copy.avatarEquipped, "Equipped");
     assert.equal(hebrew.avatarEquipped, "בלבישה");
     assert.equal(copy.avatarOwned, "Owned");
-    assert.equal(hebrew.avatarOwned, "בבעלותכם");
+    assert.equal(hebrew.avatarOwned, "בבעלותך");
     assert.equal(copy.avatarFree, "Free");
     assert.equal(hebrew.avatarFree, "חינם");
     assert.equal(copy.avatarNone, "None");
@@ -558,13 +594,12 @@ describe("avatar copy", () => {
     window.localStorage.setItem(ECONOMY_STORAGE_KEY, JSON.stringify({
       v: 1,
       coins: 500,
-      ownedItemIds: ["hat_cap", "glasses_round"],
+      ownedItemIds: ["hat_wizard", "glasses_round"],
     }));
     window.localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify({
       v: 1,
-      base: "teen_girl",
-      skin: "skin_3",
-      facial: "beard_short",
+      body: "body_orange",
+      face: "face_wink",
     }));
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -577,7 +612,7 @@ describe("avatar copy", () => {
       });
       assert.equal(host.querySelector(".avatar-root")?.getAttribute("dir"), "ltr");
       assert.equal(host.querySelector(".avatar-root")?.getAttribute("aria-hidden"), "true");
-      assert.equal(host.textContent?.includes("Facial hair"), false);
+      assert.equal(host.textContent?.includes("Finish"), true);
       const hats = [...host.querySelectorAll("[role='tab']")].find((tab) => tab.textContent?.includes("Hats"));
       assert.ok(hats);
       await act(async () => {

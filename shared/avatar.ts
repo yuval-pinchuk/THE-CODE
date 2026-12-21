@@ -1,177 +1,113 @@
-/**
- * Avatar catalog, anchors, and server/client sanitizer (issue #103).
- * Art lives in client/public/avatars as 256×256 transparent WebP layers.
- */
+export const BG_IDS = ["circle_mint", "circle_cream"] as const;
+export type BgId = (typeof BG_IDS)[number];
 
-export const BASE_IDS = [
-  "teen_boy",
-  "teen_girl",
-  "young_man",
-  "young_woman",
-  "older_man",
-  "older_woman",
+export const BODY_IDS = [
+  "body_teal",
+  "body_coral",
+  "body_navy",
+  "body_orange",
+  "body_plum",
+  "body_sage",
+  "body_sky",
+  "body_graphite",
 ] as const;
+export type BodyId = (typeof BODY_IDS)[number];
 
-export type BaseId = (typeof BASE_IDS)[number];
+export const BODY_NAMES: Record<BodyId, { en: string; he: string }> = {
+  body_teal: { en: "Teal", he: "טורקיז" },
+  body_coral: { en: "Coral Red", he: "קורל-אדום" },
+  body_navy: { en: "Navy", he: "נייבי" },
+  body_orange: { en: "Orange", he: "כתום" },
+  body_plum: { en: "Plum", he: "שזיף" },
+  body_sage: { en: "Sage", he: "מרווה" },
+  body_sky: { en: "Sky Blue", he: "תכלת" },
+  body_graphite: { en: "Graphite", he: "גרפיט" },
+};
 
-export const SKIN_IDS = ["skin_1", "skin_2", "skin_3", "skin_4", "skin_5", "skin_6"] as const;
-export type SkinId = (typeof SKIN_IDS)[number];
+export const FACE_IDS = [
+  "face_happy",
+  "face_wink",
+  "face_cool",
+  "face_starry",
+  "face_surprised",
+  "face_calm",
+] as const;
+export type FaceId = (typeof FACE_IDS)[number];
 
-export const FACIAL_IDS = ["beard_short", "mustache_goatee"] as const;
-export type FacialId = (typeof FACIAL_IDS)[number];
+export const FACE_NAMES: Record<FaceId, { en: string; he: string }> = {
+  face_happy: { en: "Happy", he: "שמח" },
+  face_wink: { en: "Wink", he: "קורץ" },
+  face_cool: { en: "Cool", he: "קול" },
+  face_starry: { en: "Starry", he: "נלהב" },
+  face_surprised: { en: "Surprised", he: "מופתע" },
+  face_calm: { en: "Calm", he: "רגוע" },
+};
 
-export const FACIAL_BASES: readonly BaseId[] = ["young_man", "older_man"];
-
-export type ShopSlot = "hat" | "glasses" | "necklace" | "earrings";
-export type ShopTier = "free" | "common" | "rare" | "legendary";
+export const SHOP_SLOTS = ["hat", "glasses", "finish", "side"] as const;
+export type ShopSlot = (typeof SHOP_SLOTS)[number];
+export type ItemTier = "free" | "common" | "rare" | "legendary";
+export type SideLayerSlot = "side_behind" | "side_over";
 
 export interface ShopItem {
   id: string;
   slot: ShopSlot;
-  tier: ShopTier;
   price: number;
+  tier: ItemTier;
   nameEn: string;
   nameHe: string;
+  layerSlot?: SideLayerSlot;
 }
 
-/** Table 6.4, including the three approved earrings. */
 export const SHOP_ITEMS: readonly ShopItem[] = [
-  { id: "hat_cap", slot: "hat", tier: "free", price: 0, nameEn: "Street cap", nameHe: "כובע מצחייה רחוב" },
-  { id: "hat_beanie", slot: "hat", tier: "common", price: 150, nameEn: "Knit beanie", nameHe: "כובע צמר סרוג" },
-  { id: "hat_fedora", slot: "hat", tier: "rare", price: 1000, nameEn: "Detective fedora", nameHe: "מגבעת בלש" },
-  { id: "hat_crown", slot: "hat", tier: "legendary", price: 3200, nameEn: "Jeweled gold crown", nameHe: "כתר זהב משובץ" },
-  { id: "glasses_round", slot: "glasses", tier: "free", price: 0, nameEn: "Classic round glasses", nameHe: "משקפיים עגולים קלאסיים" },
-  { id: "glasses_aviator", slot: "glasses", tier: "common", price: 180, nameEn: "Aviator glasses", nameHe: "משקפי טייסים" },
-  { id: "glasses_star", slot: "glasses", tier: "rare", price: 950, nameEn: "Star glasses", nameHe: "משקפי כוכב" },
-  { id: "glasses_cyber", slot: "glasses", tier: "rare", price: 1000, nameEn: "Cyber visor", nameHe: "מגן סייבר" },
-  { id: "neck_bowtie", slot: "necklace", tier: "common", price: 100, nameEn: "Bow tie", nameHe: "עניבת פרפר" },
-  { id: "neck_scarf", slot: "necklace", tier: "common", price: 200, nameEn: "Striped scarf", nameHe: "צעיף פסים" },
-  { id: "neck_silver", slot: "necklace", tier: "rare", price: 900, nameEn: "Silver medal pendant", nameHe: "תליון מדליית כסף" },
-  { id: "neck_goldlock", slot: "necklace", tier: "legendary", price: 3500, nameEn: "Gold Nine Lock chain", nameHe: "שרשרת זהב עם מנעול Nine Lock" },
-  { id: "ear_studs", slot: "earrings", tier: "common", price: 120, nameEn: "Stud earrings", nameHe: "עגילי נקודה" },
-  { id: "ear_hoops", slot: "earrings", tier: "common", price: 180, nameEn: "Hoop earrings", nameHe: "עגילי חישוק" },
-  { id: "ear_drops", slot: "earrings", tier: "rare", price: 950, nameEn: "Gem drop earrings", nameHe: "עגילי טיפה משובצים" },
-];
+  { id: "hat_wizard", slot: "hat", price: 0, tier: "free", nameEn: "Wizard Hat", nameHe: "כובע קוסם" },
+  { id: "hat_beanie", slot: "hat", price: 150, tier: "common", nameEn: "Knit Beanie", nameHe: "כובע צמר" },
+  { id: "hat_fedora", slot: "hat", price: 1000, tier: "rare", nameEn: "Detective Fedora", nameHe: "מגבעת בלש" },
+  { id: "hat_crown", slot: "hat", price: 3200, tier: "legendary", nameEn: "Gold Crown", nameHe: "כתר זהב" },
+  { id: "glasses_round", slot: "glasses", price: 0, tier: "free", nameEn: "Round Glasses", nameHe: "משקפיים עגולים" },
+  { id: "glasses_aviator", slot: "glasses", price: 180, tier: "common", nameEn: "Aviator Sunglasses", nameHe: "משקפי טייסים" },
+  { id: "glasses_star", slot: "glasses", price: 950, tier: "rare", nameEn: "Star Glasses", nameHe: "משקפי כוכב" },
+  { id: "glasses_cyber", slot: "glasses", price: 1000, tier: "rare", nameEn: "Cyber Visor", nameHe: "מגן סייבר" },
+  { id: "finish_chrome", slot: "finish", price: 150, tier: "common", nameEn: "Chrome Titanium", nameHe: "כרום טיטניום" },
+  { id: "finish_cyber", slot: "finish", price: 200, tier: "common", nameEn: "Neon Carbon", nameHe: "קרבון ניאון" },
+  { id: "finish_gold", slot: "finish", price: 950, tier: "rare", nameEn: "Brushed Gold", nameHe: "זהב טהור מוברש" },
+  { id: "finish_diamond", slot: "finish", price: 3500, tier: "legendary", nameEn: "Diamond Crystal", nameHe: "קריסטל יהלום" },
+  { id: "side_antennas", slot: "side", price: 120, tier: "common", nameEn: "Cyber Antennas", nameHe: "אנטנות סייבר", layerSlot: "side_behind" },
+  { id: "side_headphones", slot: "side", price: 180, tier: "common", nameEn: "Gaming Headphones", nameHe: "אוזניות גיימינג", layerSlot: "side_over" },
+  { id: "side_wings", slot: "side", price: 950, tier: "rare", nameEn: "Jet Wings", nameHe: "כנפי סילון", layerSlot: "side_behind" },
+] as const;
 
-export const STARTER_ITEM_IDS = ["hat_cap", "glasses_round"] as const;
+export const STARTER_ITEM_IDS: readonly string[] = SHOP_ITEMS.filter((item) => item.price === 0).map((item) => item.id);
 
-export const BASE_NAMES: Record<BaseId, { en: string; he: string }> = {
-  teen_boy: { en: "Teen Boy", he: "נער" },
-  teen_girl: { en: "Teen Girl", he: "נערה" },
-  young_man: { en: "Young Man", he: "גבר צעיר" },
-  young_woman: { en: "Young Woman", he: "אישה צעירה" },
-  older_man: { en: "Older Man", he: "גבר מבוגר" },
-  older_woman: { en: "Older Woman", he: "אישה מבוגרת" },
-};
+export const RENDER_Z_ORDER = [
+  "bg",
+  "side_behind",
+  "body_or_finish",
+  "side_over",
+  "shackle_if_no_hat",
+  "face",
+  "glasses",
+  "hat",
+] as const;
 
 export interface AvatarConfig {
-  base: BaseId;
-  skin: SkinId;
-  hair: string;
-  facial: FacialId | null;
-  cloth: string;
+  bg: BgId;
+  body: BodyId;
+  face: FaceId;
   hat: string | null;
   glasses: string | null;
-  necklace: string | null;
-  earrings: string | null;
+  finish: string | null;
+  side: string | null;
 }
-
-export interface Anchor {
-  x: number;
-  y: number;
-  scale: number;
-  rotation: number;
-}
-
-export interface BaseAnchors {
-  hat: Anchor;
-  glasses: Anchor;
-  necklace: Anchor;
-  earrings: { left: Anchor; right: Anchor };
-  facial?: Anchor;
-}
-
-/**
- * 256×256 artboard anchors. `earrings.right` sits on the far side of the 3/4
- * face, inset so it stays on the head instead of floating in empty space.
- */
-export const ANCHORS: Record<BaseId, BaseAnchors> = {
-  teen_boy: {
-    hat: { x: 132, y: 48, scale: 0.56, rotation: 0 },
-    glasses: { x: 140, y: 114, scale: 0.44, rotation: 0 },
-    necklace: { x: 124, y: 212, scale: 0.48, rotation: 0 },
-    earrings: {
-      left: { x: 78, y: 126, scale: 0.14, rotation: 0 },
-      right: { x: 168, y: 126, scale: 0.12, rotation: 0 },
-    },
-  },
-  teen_girl: {
-    hat: { x: 136, y: 46, scale: 0.54, rotation: 0 },
-    glasses: { x: 142, y: 116, scale: 0.42, rotation: 0 },
-    necklace: { x: 130, y: 212, scale: 0.42, rotation: 0 },
-    earrings: {
-      left: { x: 86, y: 128, scale: 0.16, rotation: 0 },
-      right: { x: 166, y: 128, scale: 0.13, rotation: 0 },
-    },
-  },
-  young_man: {
-    hat: { x: 136, y: 48, scale: 0.54, rotation: 0 },
-    glasses: { x: 144, y: 110, scale: 0.42, rotation: 0 },
-    necklace: { x: 124, y: 212, scale: 0.46, rotation: 0 },
-    earrings: {
-      left: { x: 82, y: 118, scale: 0.14, rotation: 0 },
-      right: { x: 178, y: 118, scale: 0.12, rotation: 0 },
-    },
-    facial: { x: 142, y: 138, scale: 0.46, rotation: 0 },
-  },
-  young_woman: {
-    hat: { x: 136, y: 46, scale: 0.52, rotation: 0 },
-    glasses: { x: 144, y: 114, scale: 0.42, rotation: 0 },
-    necklace: { x: 128, y: 212, scale: 0.42, rotation: 0 },
-    earrings: {
-      left: { x: 92, y: 124, scale: 0.17, rotation: 0 },
-      right: { x: 168, y: 124, scale: 0.14, rotation: 0 },
-    },
-  },
-  older_man: {
-    hat: { x: 134, y: 46, scale: 0.54, rotation: 0 },
-    glasses: { x: 142, y: 110, scale: 0.42, rotation: 0 },
-    necklace: { x: 124, y: 214, scale: 0.4, rotation: 0 },
-    earrings: {
-      left: { x: 84, y: 118, scale: 0.14, rotation: 0 },
-      right: { x: 172, y: 118, scale: 0.12, rotation: 0 },
-    },
-    facial: { x: 142, y: 138, scale: 0.46, rotation: 0 },
-  },
-  older_woman: {
-    hat: { x: 136, y: 46, scale: 0.54, rotation: 0 },
-    glasses: { x: 144, y: 114, scale: 0.42, rotation: 0 },
-    necklace: { x: 128, y: 214, scale: 0.46, rotation: 0 },
-    earrings: {
-      left: { x: 86, y: 126, scale: 0.16, rotation: 0 },
-      right: { x: 170, y: 126, scale: 0.13, rotation: 0 },
-    },
-  },
-};
-
-const SHOP_BY_ID = new Map(SHOP_ITEMS.map((item) => [item.id, item]));
-const HAT_IDS = new Set(SHOP_ITEMS.filter((item) => item.slot === "hat").map((item) => item.id));
-const GLASSES_IDS = new Set(SHOP_ITEMS.filter((item) => item.slot === "glasses").map((item) => item.id));
-const NECK_IDS = new Set(SHOP_ITEMS.filter((item) => item.slot === "necklace").map((item) => item.id));
-const EAR_IDS = new Set(SHOP_ITEMS.filter((item) => item.slot === "earrings").map((item) => item.id));
-
-const HAIR_IDS = new Set(BASE_IDS.flatMap((base) => [`${base}_default`, `${base}_alt`]));
-const CLOTH_IDS = new Set(
-  BASE_IDS.flatMap((base) => [`${base}_default`, `${base}_color1`, `${base}_color2`, `${base}_color3`]),
-);
 
 export const AVATAR_MAX_BYTES = 512;
-export const LAYER_MAX_BYTES = 15 * 1024;
-export const COMPOSITE_MAX_BYTES = 80 * 1024;
+export const AVATAR_FIELD_MAX_LEN = 32;
+export const LAYER_MAX_BYTES = 15_000;
+export const COMPOSITE_MAX_BYTES = 80_000;
 
-export function supportsFacial(base: BaseId): boolean {
-  return base === "young_man" || base === "older_man";
-}
+const BG_SET = new Set<string>(BG_IDS);
+const BODY_SET = new Set<string>(BODY_IDS);
+const FACE_SET = new Set<string>(FACE_IDS);
+const SHOP_BY_ID = new Map<string, ShopItem>(SHOP_ITEMS.map((item) => [item.id, item]));
 
 export function shopItem(id: string): ShopItem | undefined {
   return SHOP_BY_ID.get(id);
@@ -183,174 +119,105 @@ export function itemsForSlot(slot: ShopSlot): ShopItem[] {
 
 export function defaultAvatar(): AvatarConfig {
   return {
-    base: "young_man",
-    skin: "skin_3",
-    hair: "young_man_default",
-    facial: null,
-    cloth: "young_man_default",
+    bg: "circle_mint",
+    body: "body_teal",
+    face: "face_happy",
     hat: null,
     glasses: null,
-    necklace: null,
-    earrings: null,
+    finish: null,
+    side: null,
   };
 }
 
-/** Fixed computer opponent. */
 export function botAvatar(): AvatarConfig {
   return {
-    base: "older_man",
-    skin: "skin_3",
-    hair: "older_man_default",
-    facial: null,
-    cloth: "older_man_default",
+    bg: "circle_cream",
+    body: "body_graphite",
+    face: "face_cool",
     hat: null,
     glasses: "glasses_round",
-    necklace: null,
-    earrings: null,
+    finish: null,
+    side: "side_antennas",
   };
 }
 
-export const BOT_AVATAR: AvatarConfig = botAvatar();
-
-function isBaseId(value: string): value is BaseId {
-  return (BASE_IDS as readonly string[]).includes(value);
+function readString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (value.length === 0 || value.length > AVATAR_FIELD_MAX_LEN) return null;
+  return value;
 }
 
-function isSkinId(value: string): value is SkinId {
-  return (SKIN_IDS as readonly string[]).includes(value);
+function readSlot(value: unknown, slot: ShopSlot): string | null {
+  const id = readString(value);
+  if (!id) return null;
+  const item = SHOP_BY_ID.get(id);
+  return item && item.slot === slot ? item.id : null;
 }
 
-function isFacialId(value: string): value is FacialId {
-  return (FACIAL_IDS as readonly string[]).includes(value);
-}
-
-function readOptional(value: unknown, allowed: Set<string>): string | null {
-  if (value == null) return null;
-  if (typeof value !== "string" || value.length === 0 || value.length > 32) return null;
-  return allowed.has(value) ? value : null;
-}
-
-export function hairForBase(base: BaseId, variant: "default" | "alt"): string {
-  return `${base}_${variant}`;
-}
-
-export function clothForBase(base: BaseId, variant: "default" | "color1" | "color2" | "color3"): string {
-  return variant === "default" ? `${base}_default` : `${base}_${variant}`;
-}
-
-export function hairVariant(hair: string): "default" | "alt" {
-  return hair.endsWith("_alt") ? "alt" : "default";
-}
-
-export function clothVariant(cloth: string): "default" | "color1" | "color2" | "color3" {
-  if (cloth.endsWith("_color1")) return "color1";
-  if (cloth.endsWith("_color2")) return "color2";
-  if (cloth.endsWith("_color3")) return "color3";
-  return "default";
-}
-
-/** Keep facial hair in the config when the base hides it, so switching back restores it. */
-export function withBase(avatar: AvatarConfig, base: BaseId): AvatarConfig {
-  return sanitizeAvatar({
-    ...avatar,
-    base,
-    hair: hairForBase(base, hairVariant(avatar.hair)),
-    cloth: clothForBase(base, clothVariant(avatar.cloth)),
-  });
-}
-
-export function equipSlot(avatar: AvatarConfig, slot: ShopSlot | "facial", id: string | null): AvatarConfig {
-  return sanitizeAvatar({ ...avatar, [slot]: id });
-}
-
-export function avatarsEqual(a: AvatarConfig | null | undefined, b: AvatarConfig | null | undefined): boolean {
-  if (!a || !b) return a === b;
-  return (
-    a.base === b.base &&
-    a.skin === b.skin &&
-    a.hair === b.hair &&
-    a.facial === b.facial &&
-    a.cloth === b.cloth &&
-    a.hat === b.hat &&
-    a.glasses === b.glasses &&
-    a.necklace === b.necklace &&
-    a.earrings === b.earrings
-  );
+function serializedBytes(raw: unknown): number {
+  try {
+    const text = JSON.stringify(raw);
+    if (typeof text !== "string") return Infinity;
+    return typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length * 2;
+  } catch {
+    return Infinity;
+  }
 }
 
 /**
- * Drop unknown keys, reject oversized payloads, and keep only whitelist ids.
- * Unknown base becomes young_man. Other unknown ids become null or the base default.
- * A valid facial id is kept even on a base that hides it.
+ * Validates and normalizes any avatar payload (including legacy human-avatar saves)
+ * into a clean Lock-Bot AvatarConfig. Unknown/legacy fields fall back safely without throwing.
  */
-export function sanitizeAvatar(input: unknown): AvatarConfig {
-  const fallback = defaultAvatar();
-  if (input == null || typeof input !== "object" || Array.isArray(input)) return fallback;
-  let serialized: string;
-  try {
-    serialized = JSON.stringify(input);
-  } catch {
-    return fallback;
-  }
-  if (typeof serialized !== "string" || serialized.length > AVATAR_MAX_BYTES) return fallback;
-
-  const raw = input as Record<string, unknown>;
-  const baseValue = raw.base;
-  const base: BaseId =
-    typeof baseValue === "string" && baseValue.length <= 32 && isBaseId(baseValue) ? baseValue : "young_man";
-
-  const skinValue = raw.skin;
-  const skin: SkinId =
-    typeof skinValue === "string" && skinValue.length <= 32 && isSkinId(skinValue) ? skinValue : "skin_3";
-
-  const hairRaw = raw.hair;
-  const hair =
-    typeof hairRaw === "string" && hairRaw.length <= 32 && HAIR_IDS.has(hairRaw) && hairRaw.startsWith(`${base}_`)
-      ? hairRaw
-      : hairForBase(base, "default");
-
-  const clothRaw = raw.cloth;
-  const cloth =
-    typeof clothRaw === "string" && clothRaw.length <= 32 && CLOTH_IDS.has(clothRaw) && clothRaw.startsWith(`${base}_`)
-      ? clothRaw
-      : clothForBase(base, "default");
-
-  const facialRaw = raw.facial;
-  const facial =
-    facialRaw == null
-      ? null
-      : typeof facialRaw === "string" && facialRaw.length <= 32 && isFacialId(facialRaw)
-        ? facialRaw
-        : null;
-
+export function sanitizeAvatar(raw: unknown): AvatarConfig {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaultAvatar();
+  if (serializedBytes(raw) > AVATAR_MAX_BYTES) return defaultAvatar();
+  const obj = raw as Record<string, unknown>;
+  const bgRaw = readString(obj.bg);
+  const bg: BgId = bgRaw && BG_SET.has(bgRaw) ? (bgRaw as BgId) : "circle_mint";
+  const bodyRaw = readString(obj.body);
+  const body: BodyId = bodyRaw && BODY_SET.has(bodyRaw) ? (bodyRaw as BodyId) : "body_teal";
+  const faceRaw = readString(obj.face);
+  const face: FaceId = faceRaw && FACE_SET.has(faceRaw) ? (faceRaw as FaceId) : "face_happy";
   return {
-    base,
-    skin,
-    hair,
-    facial,
-    cloth,
-    hat: readOptional(raw.hat, HAT_IDS),
-    glasses: readOptional(raw.glasses, GLASSES_IDS),
-    necklace: readOptional(raw.necklace, NECK_IDS),
-    earrings: readOptional(raw.earrings, EAR_IDS),
+    bg,
+    body,
+    face,
+    hat: readSlot(obj.hat, "hat"),
+    glasses: readSlot(obj.glasses, "glasses"),
+    finish: readSlot(obj.finish, "finish"),
+    side: readSlot(obj.side, "side"),
   };
 }
 
-/** Relative paths under /avatars for the layers this avatar actually paints. */
-export function equippedLayerPaths(avatar: AvatarConfig): string[] {
-  const clean = sanitizeAvatar(avatar);
-  const paths = [`bases/${clean.base}${clean.hat ? "_underhat" : ""}.webp`];
-  if (clean.necklace) paths.push(`accessories/${clean.necklace}.webp`);
-  if (clean.facial && supportsFacial(clean.base)) paths.push(`facial/${clean.facial}.webp`);
-  if (clean.earrings) {
-    paths.push(`accessories/${clean.earrings}_left.webp`);
-    paths.push(`accessories/${clean.earrings}_right.webp`);
-  }
-  if (clean.glasses) paths.push(`accessories/${clean.glasses}.webp`);
-  if (clean.hat) paths.push(`accessories/${clean.hat}.webp`);
-  return paths;
+export function equipSlot(avatar: AvatarConfig, slot: ShopSlot, itemId: string | null): AvatarConfig {
+  const next = itemId == null ? null : readSlot(itemId, slot);
+  return { ...avatar, [slot]: next };
 }
 
-export function showsFacial(avatar: AvatarConfig): boolean {
-  return Boolean(avatar.facial && supportsFacial(avatar.base));
+/**
+ * Relative asset paths under /avatars/ in exact renderZOrder:
+ * bg -> side_behind -> body_or_finish -> side_over -> shackle_if_no_hat -> face -> glasses -> hat
+ */
+export function equippedLayerPaths(avatar: AvatarConfig): string[] {
+  const clean = sanitizeAvatar(avatar);
+  const sideItem = clean.side ? SHOP_BY_ID.get(clean.side) : undefined;
+  const paths: string[] = [`bg/${clean.bg}.webp`];
+  if (sideItem && sideItem.layerSlot === "side_behind") {
+    paths.push(`accessories/${sideItem.id}.webp`);
+  }
+  paths.push(clean.finish ? `accessories/${clean.finish}.webp` : `bodies/${clean.body}.webp`);
+  if (sideItem && sideItem.layerSlot === "side_over") {
+    paths.push(`accessories/${sideItem.id}.webp`);
+  }
+  if (!clean.hat) {
+    paths.push("shackle/shackle_gold.webp");
+  }
+  paths.push(`faces/${clean.face}.webp`);
+  if (clean.glasses) {
+    paths.push(`accessories/${clean.glasses}.webp`);
+  }
+  if (clean.hat) {
+    paths.push(`accessories/${clean.hat}.webp`);
+  }
+  return paths;
 }

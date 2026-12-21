@@ -1,0 +1,157 @@
+{
+  "artboard": 256,
+  "preAligned": true,
+  "hideShackleWhenHat": true,
+  "finishReplacesBody": true,
+  "containerClip": "circle (border-radius: 50%; overflow: hidden)",
+  "backgroundCircle": {
+    "cx": 128,
+    "cy": 128,
+    "r": 112
+  },
+  "renderTransform": {
+    "note": "All layers are exported pre-aligned on the 256x256 artboard; stack them with position:absolute; inset:0; width:100%; height:100%. No offsets, scaling or per-item positioning needed.",
+    "sourceDesignScale": 1.2,
+    "sourceDesignOrigin": [
+      128,
+      128
+    ]
+  },
+  "renderZOrder": [
+    "bg",
+    "side_behind",
+    "body_or_finish",
+    "side_over",
+    "shackle_if_no_hat",
+    "face",
+    "glasses",
+    "hat"
+  ],
+  "anchorsDesignCoords": {
+    "eyes": {
+      "left": [
+        105,
+        124
+      ],
+      "right": [
+        151,
+        124
+      ]
+    },
+    "visor": {
+      "x": 80,
+      "y": 95,
+      "w": 96,
+      "h": 64,
+      "rx": 28
+    },
+    "headTop": [
+      128,
+      70
+    ],
+    "sideBolts": {
+      "left": [
+        63,
+        131
+      ],
+      "right": [
+        193,
+        131
+      ]
+    },
+    "keyhole": [
+      128,
+      181
+    ],
+    "note": "Design coords before the 1.2 render scale; output = 128 + (v-128)*1.2. Informational only, layers are pre-aligned."
+  },
+  "slots": {
+    "bg": {
+      "files": [
+        "bg/circle_mint.webp",
+        "bg/circle_cream.webp"
+      ]
+    },
+    "side_behind": {
+      "files": [
+        "accessories/side_wings.webp",
+        "accessories/side_antennas.webp"
+      ],
+      "optional": true,
+      "drawnBehind": "body_or_finish",
+      "shopSlot": "side"
+    },
+    "body_or_finish": {
+      "bodyFiles": [
+        "bodies/body_teal.webp",
+        "bodies/body_coral.webp",
+        "bodies/body_navy.webp",
+        "bodies/body_orange.webp",
+        "bodies/body_plum.webp",
+        "bodies/body_sage.webp",
+        "bodies/body_sky.webp",
+        "bodies/body_graphite.webp"
+      ],
+      "finishFiles": [
+        "accessories/finish_chrome.webp",
+        "accessories/finish_cyber.webp",
+        "accessories/finish_gold.webp",
+        "accessories/finish_diamond.webp"
+      ],
+      "rule": "if a finish is equipped render the finish file, else render the chosen body color"
+    },
+    "shackle_if_no_hat": {
+      "file": "shackle/shackle_gold.webp",
+      "rule": "render only when no hat is equipped"
+    },
+    "face": {
+      "files": [
+        "faces/face_happy.webp",
+        "faces/face_wink.webp",
+        "faces/face_cool.webp",
+        "faces/face_starry.webp",
+        "faces/face_surprised.webp",
+        "faces/face_calm.webp"
+      ]
+    },
+    "side_over": {
+      "files": [
+        "accessories/side_headphones.webp"
+      ],
+      "optional": true,
+      "drawnOver": "body_or_finish (after body/finish, before shackle)",
+      "shopSlot": "side",
+      "reason": "Earcups must physically cover the side bolts (ears), so they draw over the body; the headband must sit behind the golden shackle, so side_over draws before shackle_if_no_hat.",
+      "drawnUnder": "shackle_if_no_hat (the golden padlock shackle renders in front of the black headphone headband)"
+    },
+    "glasses": {
+      "files": [
+        "accessories/glasses_round.webp",
+        "accessories/glasses_aviator.webp",
+        "accessories/glasses_star.webp",
+        "accessories/glasses_cyber.webp"
+      ],
+      "optional": true
+    },
+    "hat": {
+      "files": [
+        "accessories/hat_wizard.webp",
+        "accessories/hat_beanie.webp",
+        "accessories/hat_fedora.webp",
+        "accessories/hat_crown.webp"
+      ],
+      "optional": true
+    }
+  },
+  "slotMigration": {
+    "neck -> finish": "The human necklace slot (neck) is replaced by the robot-native finish slot. A finish is NOT an overlay: when equipped it REPLACES the body layer entirely (same Lock-Bot silhouette, side bolts, feet, dark visor and keyhole, different material). Unequipping returns to the player's chosen free body color.",
+    "ear -> side": "The human earrings slot (ear) is replaced by the robot-native side slot (headphones, wings, antennas). Side layers are drawn right BEHIND body_or_finish, so only the parts extending beyond the body silhouette are visible. Within side: side_wings and side_antennas render in side_behind; side_headphones renders in side_over (above body/finish, below the golden shackle, face, glasses and hat).",
+    "savedData": "Map legacy saved cosmetics: neck_* -> none (or the finish mapped by tier if already owned), ear_* -> none. Old neck_/ear_ asset files must not be shipped."
+  },
+  "clipNote": "bodies/* and accessories/finish_* include the soft ground shadow, which extends to y~255, below the r=112 background circle (bottom y=240). Clip the avatar container with border-radius:50%; overflow:hidden (or an SVG clipPath circle r=112) so the shadow is trimmed to the circle.",
+  "layerSlotByItem": {
+    "side_wings": "side_behind",
+    "side_antennas": "side_behind",
+    "side_headphones": "side_over"
+  }
+}

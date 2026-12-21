@@ -47,6 +47,10 @@
 }
 
 .results-kicker:focus {
+  outline: none;
+}
+
+.results-kicker:focus-visible {
   outline: 3px solid #0b3d4a;
   outline-offset: 2px;
 }

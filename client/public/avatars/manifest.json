@@ -1,41 +1,517 @@
 {
-  "count": 35,
-  "maxBytes": 11990,
-  "files": {
-    "bases/older_man.webp": 9418,
-    "bases/older_man_underhat.webp": 8584,
-    "bases/older_woman.webp": 10364,
-    "bases/older_woman_underhat.webp": 9198,
-    "bases/teen_boy.webp": 10196,
-    "bases/teen_boy_underhat.webp": 9368,
-    "bases/teen_girl.webp": 11990,
-    "bases/teen_girl_underhat.webp": 11122,
-    "bases/young_man.webp": 7552,
-    "bases/young_man_underhat.webp": 6850,
-    "bases/young_woman.webp": 11140,
-    "bases/young_woman_underhat.webp": 10392,
-    "accessories/ear_drops.webp": 8570,
-    "accessories/ear_drops_left.webp": 4498,
-    "accessories/ear_drops_right.webp": 4526,
-    "accessories/ear_hoops.webp": 7316,
-    "accessories/ear_hoops_left.webp": 3824,
-    "accessories/ear_hoops_right.webp": 3754,
-    "accessories/ear_studs.webp": 6808,
-    "accessories/ear_studs_left.webp": 3570,
-    "accessories/ear_studs_right.webp": 3624,
-    "accessories/glasses_aviator.webp": 5906,
-    "accessories/glasses_cyber.webp": 5134,
-    "accessories/glasses_round.webp": 8424,
-    "accessories/glasses_star.webp": 5628,
-    "accessories/hat_beanie.webp": 5274,
-    "accessories/hat_cap.webp": 5408,
-    "accessories/hat_crown.webp": 9346,
-    "accessories/hat_fedora.webp": 4742,
-    "accessories/neck_bowtie.webp": 4482,
-    "accessories/neck_goldlock.webp": 7798,
-    "accessories/neck_scarf.webp": 9472,
-    "accessories/neck_silver.webp": 6392,
-    "facial/beard_short.webp": 954,
-    "facial/mustache_goatee.webp": 730
-  }
+  "feature": "Lock-Bot avatars (#103)",
+  "artboard": 256,
+  "format": "webp (lossy q90, alpha)",
+  "generatedBy": [
+    "scripts/build-lockbot.mjs",
+    "scripts/build-accessories.mjs"
+  ],
+  "counts": {
+    "bg": 2,
+    "shackle": 1,
+    "bodies": 8,
+    "faces": 6,
+    "accessories": 15,
+    "total": 32
+  },
+  "layers": [
+    {
+      "file": "accessories/finish_chrome.webp",
+      "bytes": 4684,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/finish_cyber.webp",
+      "bytes": 5468,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/finish_diamond.webp",
+      "bytes": 6460,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/finish_gold.webp",
+      "bytes": 7234,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/glasses_aviator.webp",
+      "bytes": 1508,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/glasses_cyber.webp",
+      "bytes": 1814,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/glasses_round.webp",
+      "bytes": 2872,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/glasses_star.webp",
+      "bytes": 3138,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/hat_beanie.webp",
+      "bytes": 1552,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/hat_wizard.webp",
+      "bytes": 2944,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/hat_crown.webp",
+      "bytes": 2040,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/hat_fedora.webp",
+      "bytes": 1848,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/side_antennas.webp",
+      "bytes": 4504,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/side_headphones.webp",
+      "bytes": 5460,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/side_wings.webp",
+      "bytes": 3712,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bg/circle_cream.webp",
+      "bytes": 2552,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bg/circle_mint.webp",
+      "bytes": 2328,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_coral.webp",
+      "bytes": 4966,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_graphite.webp",
+      "bytes": 4046,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_navy.webp",
+      "bytes": 4408,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_orange.webp",
+      "bytes": 5188,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_plum.webp",
+      "bytes": 4338,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_sage.webp",
+      "bytes": 4348,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_sky.webp",
+      "bytes": 4882,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "bodies/body_teal.webp",
+      "bytes": 4498,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_calm.webp",
+      "bytes": 2788,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_cool.webp",
+      "bytes": 2764,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_happy.webp",
+      "bytes": 2858,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_starry.webp",
+      "bytes": 3358,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_surprised.webp",
+      "bytes": 3250,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "faces/face_wink.webp",
+      "bytes": 2022,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "shackle/shackle_gold.webp",
+      "bytes": 1906,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    }
+  ],
+  "shop": [
+    {
+      "id": "hat_wizard",
+      "slot": "hat",
+      "tier": "free",
+      "price": 0,
+      "file": "accessories/hat_wizard.webp",
+      "bytes": 2944,
+      "exists": true,
+      "hidesShackle": true
+    },
+    {
+      "id": "hat_beanie",
+      "slot": "hat",
+      "tier": "common",
+      "price": 150,
+      "file": "accessories/hat_beanie.webp",
+      "bytes": 1552,
+      "exists": true,
+      "hidesShackle": true
+    },
+    {
+      "id": "hat_fedora",
+      "slot": "hat",
+      "tier": "rare",
+      "price": 1000,
+      "file": "accessories/hat_fedora.webp",
+      "bytes": 1848,
+      "exists": true,
+      "hidesShackle": true
+    },
+    {
+      "id": "hat_crown",
+      "slot": "hat",
+      "tier": "legendary",
+      "price": 3200,
+      "file": "accessories/hat_crown.webp",
+      "bytes": 2040,
+      "exists": true,
+      "hidesShackle": true
+    },
+    {
+      "id": "glasses_round",
+      "slot": "glasses",
+      "tier": "free",
+      "price": 0,
+      "file": "accessories/glasses_round.webp",
+      "bytes": 2872,
+      "exists": true
+    },
+    {
+      "id": "glasses_aviator",
+      "slot": "glasses",
+      "tier": "common",
+      "price": 180,
+      "file": "accessories/glasses_aviator.webp",
+      "bytes": 1508,
+      "exists": true
+    },
+    {
+      "id": "glasses_star",
+      "slot": "glasses",
+      "tier": "rare",
+      "price": 950,
+      "file": "accessories/glasses_star.webp",
+      "bytes": 3138,
+      "exists": true
+    },
+    {
+      "id": "glasses_cyber",
+      "slot": "glasses",
+      "tier": "rare",
+      "price": 1000,
+      "file": "accessories/glasses_cyber.webp",
+      "bytes": 1814,
+      "exists": true
+    },
+    {
+      "id": "finish_chrome",
+      "slot": "finish",
+      "tier": "common",
+      "price": 150,
+      "file": "accessories/finish_chrome.webp",
+      "bytes": 4684,
+      "exists": true,
+      "replacesBody": true,
+      "replacesFormerSlot": "neck"
+    },
+    {
+      "id": "finish_cyber",
+      "slot": "finish",
+      "tier": "common",
+      "price": 200,
+      "file": "accessories/finish_cyber.webp",
+      "bytes": 5468,
+      "exists": true,
+      "replacesBody": true,
+      "replacesFormerSlot": "neck"
+    },
+    {
+      "id": "finish_gold",
+      "slot": "finish",
+      "tier": "rare",
+      "price": 950,
+      "file": "accessories/finish_gold.webp",
+      "bytes": 7234,
+      "exists": true,
+      "replacesBody": true,
+      "replacesFormerSlot": "neck"
+    },
+    {
+      "id": "finish_diamond",
+      "slot": "finish",
+      "tier": "legendary",
+      "price": 3500,
+      "file": "accessories/finish_diamond.webp",
+      "bytes": 6460,
+      "exists": true,
+      "replacesBody": true,
+      "replacesFormerSlot": "neck"
+    },
+    {
+      "id": "side_antennas",
+      "slot": "side",
+      "tier": "common",
+      "price": 120,
+      "file": "accessories/side_antennas.webp",
+      "bytes": 4504,
+      "exists": true,
+      "replacesFormerSlot": "ear",
+      "layerSlot": "side_behind"
+    },
+    {
+      "id": "side_headphones",
+      "slot": "side",
+      "tier": "common",
+      "price": 180,
+      "file": "accessories/side_headphones.webp",
+      "bytes": 5460,
+      "exists": true,
+      "replacesFormerSlot": "ear",
+      "layerSlot": "side_over"
+    },
+    {
+      "id": "side_wings",
+      "slot": "side",
+      "tier": "rare",
+      "price": 950,
+      "file": "accessories/side_wings.webp",
+      "bytes": 3712,
+      "exists": true,
+      "replacesFormerSlot": "ear",
+      "layerSlot": "side_behind"
+    }
+  ],
+  "stats": {
+    "maxFileBytes": 7234,
+    "avgFileBytes": 3617,
+    "totalBytes": 115738,
+    "limitPerFileBytes": 15000,
+    "worstCaseCompositeBytes": 31096,
+    "worstCaseCompositeBreakdown": {
+      "bg": 2552,
+      "side_behind": 4504,
+      "body_or_finish": 7234,
+      "shackle": 1906,
+      "face": 3358,
+      "side_over": 5460,
+      "glasses": 3138,
+      "hat": 2944
+    },
+    "limitCompositeBytes": 80000,
+    "worstCaseNote": "Conservative upper bound: sums max side_behind + side_over although only one side item can be equipped.",
+    "allFilesWithinLimit": true,
+    "allPathsExist": true,
+    "allAre256": true
+  },
+  "defaults": {
+    "firstLaunch": {
+      "bg": "circle_mint",
+      "body": "body_teal",
+      "face": "face_happy",
+      "accessories": [],
+      "shackleVisible": true
+    },
+    "botAvatar": {
+      "bg": "circle_cream",
+      "body": "body_graphite",
+      "face": "face_cool",
+      "glasses": "glasses_round",
+      "side": "side_antennas",
+      "hat": null,
+      "shackleVisible": true
+    }
+  },
+  "freeUnlocks": {
+    "bodies": "all 8 body colors free",
+    "faces": "all 6 faces free",
+    "bg": "both backgrounds free"
+  },
+  "renderZOrder": [
+    "bg",
+    "side_behind",
+    "body_or_finish",
+    "side_over",
+    "shackle_if_no_hat",
+    "face",
+    "glasses",
+    "hat"
+  ]
 }

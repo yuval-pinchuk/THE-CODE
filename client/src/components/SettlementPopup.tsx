@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PublicRoomState, RoundResults } from "@shared/types";
 import { useI18n } from "../i18n/I18nProvider";
 import { podiumSteps } from "../roundResultsCopy";
@@ -43,6 +43,22 @@ function snapshotState(results: RoundResults, viewerId: string): PublicRoomState
     targetPlayers: null,
     results,
   };
+}
+
+/** Keep "+N" LTR so the plus stays on the left in Hebrew RTL. */
+function withLtrAmount(text: string, amount: number): ReactNode {
+  const token = `+${amount}`;
+  const index = text.indexOf(token);
+  if (index < 0) return text;
+  return (
+    <>
+      {text.slice(0, index)}
+      <span className="settlement-ltr-amount" dir="ltr">
+        {token}
+      </span>
+      {text.slice(index + token.length)}
+    </>
+  );
 }
 
 export default function SettlementPopup({
@@ -105,8 +121,8 @@ export default function SettlementPopup({
               </li>
             ))}
           </ul>
-          <div className="row">
-            <button type="button" className="primary" onClick={onDismiss}>
+          <div className="btn-row">
+            <button type="button" className="btn btn-primary" onClick={onDismiss}>
               {t("settlementGotIt")}
             </button>
           </div>
@@ -124,19 +140,25 @@ export default function SettlementPopup({
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
       >
-        <h2>{title}</h2>
+        <h2>{withLtrAmount(title, total)}</h2>
         {settlements.length > 1 ? (
           <ul className="settlement-list">
             {settlements.map((item) => (
-              <li key={item.roundId}>{t("settlementGameCoins", { n: item.coins })}</li>
+              <li key={item.roundId}>
+                {withLtrAmount(t("settlementGameCoins", { n: item.coins }), item.coins)}
+              </li>
             ))}
           </ul>
         ) : null}
-        <div className="row">
-          <button type="button" className="primary" onClick={() => setPodium(settlements[0]?.results ?? null)}>
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-primary btn-half"
+            onClick={() => setPodium(settlements[0]?.results ?? null)}
+          >
             {t("settlementViewPodium")}
           </button>
-          <button type="button" onClick={onDismiss}>
+          <button type="button" className="btn btn-ghost btn-half" onClick={onDismiss}>
             {t("settlementGotIt")}
           </button>
         </div>

@@ -875,6 +875,19 @@ button {
   font-size: 1.15rem;
 }
 
+.settlement-modal .btn-row {
+  gap: 0.6rem;
+}
+
+.settlement-modal .btn-ghost {
+  width: 100%;
+}
+
+.settlement-ltr-amount {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .settlement-list {
   list-style: none;
   margin: 0 0 1rem;

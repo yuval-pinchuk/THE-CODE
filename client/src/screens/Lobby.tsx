@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
@@ -7,7 +7,9 @@ import type { MessageKey } from "../copy";
 import {
   CODE_INVALID,
   NAME_REQUIRED,
+  decideAutoJoin,
   entryErrorField,
+  hasSavedDisplayName,
   isMissingRoomMessage,
   isTakenRoomMessage,
   validateHomeEntry,
@@ -51,6 +53,8 @@ type Props = {
   onApprove?: (pendingId: string) => void;
   onDeny?: (pendingId: string) => void;
   onToggleLock?: (locked: boolean) => void;
+  /** Spec #102 AC11: an intro or modal dialog covers the home form, so do not move focus yet. */
+  homeFocusBlocked?: boolean;
 };
 
 export default function Lobby({
@@ -80,9 +84,11 @@ export default function Lobby({
   onApprove,
   onDeny,
   onToggleLock,
+  homeFocusBlocked = false,
 }: Props) {
   const { t } = useI18n();
-  const [name, setName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
+  const [savedName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
+  const [name, setName] = useState(savedName);
   const [roomCode, setRoomCode] = useState(() => homeCode(initialRoomCode));
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -119,18 +125,55 @@ export default function Lobby({
     [state],
   );
 
-  function submit(intent: RoomEntryIntent) {
-    const code = fromInviteLink ? (initialRoomCode ?? roomCode) : roomCode;
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  // Synchronous guard: two events in one render tick both see the old busy flag.
+  const requestInFlight = useRef(false);
+  // Last code sent by auto-join. Not cleared when the code gets shorter (AC6).
+  const lastAutoJoinCode = useRef<string | null>(null);
+  // It only needs to cover the current event turn: React handles the input or
+  // click, then re-renders with busy=true before the next user event. Clearing
+  // it in a microtask keeps a manual retry possible even when a fast response
+  // batches busy=true and busy=false into one commit.
+  function markRequestSent() {
+    requestInFlight.current = true;
+    queueMicrotask(() => {
+      requestInFlight.current = false;
+    });
+  }
+
+  // Spec #102 AC11: focus the Room code once for a returning player, never on the invite screen.
+  const autoFocusDone = useRef(false);
+  const userMovedFocus = useRef(false);
+  useEffect(() => {
+    if (autoFocusDone.current || state || fromInviteLink || joinWait) return;
+    if (!hasSavedDisplayName(savedName)) {
+      autoFocusDone.current = true;
+      return;
+    }
+    if (homeFocusBlocked || vsOpen || findOpen) return;
+    autoFocusDone.current = true;
+    if (userMovedFocus.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    codeInputRef.current?.focus();
+  }, [homeFocusBlocked, state, fromInviteLink, joinWait, vsOpen, findOpen, savedName]);
+
+  function submit(intent: RoomEntryIntent, codeOverride?: string) {
+    if (busy || requestInFlight.current) return;
+    const code = fromInviteLink ? (initialRoomCode ?? roomCode) : (codeOverride ?? roomCode);
     const next = validateHomeEntry(name, code, intent);
     setNameError(next.nameError);
     setCodeError(next.codeError);
     if (next.nameError || next.codeError) return;
     const trimmedName = name.trim();
     safeLocalStorage.setItem("ofiny_name", trimmedName);
+    markRequestSent();
     onJoin(trimmedName, code.trim(), intent);
   }
 
   function createNewRoom() {
+    if (busy || requestInFlight.current) return;
     const next = validateHomeEntry(name, "", "create");
     setNameError(next.nameError);
     if (next.nameError) return;
@@ -140,7 +183,43 @@ export default function Lobby({
     setRoomCode("");
     setCodeError(null);
     safeLocalStorage.setItem("ofiny_name", trimmedName);
+    markRequestSent();
     onCreateNewRoom(trimmedName);
+  }
+
+  /** Spec #102 AC1-AC2: Enter / Next in the Name field moves on to the Room code, never submits. */
+  function handleNameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (fromInviteLink || e.key !== "Enter") return;
+    e.preventDefault();
+    if (!name.trim()) {
+      setNameError(NAME_REQUIRED);
+      return;
+    }
+    codeInputRef.current?.focus();
+  }
+
+  function handleCodeChange(value: string) {
+    const nextCode = value.slice(0, 4);
+    setRoomCode(nextCode);
+    setCodeError(null);
+    const decision = decideAutoJoin({
+      fromInviteLink,
+      code: nextCode,
+      name,
+      busy,
+      inFlight: requestInFlight.current,
+      lastAutoCode: lastAutoJoinCode.current,
+    });
+    if (decision === "need-name") {
+      setNameError(NAME_REQUIRED);
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (decision !== "join") return;
+    lastAutoJoinCode.current = nextCode;
+    submit("join", nextCode);
+    // Close the soft keyboard.
+    codeInputRef.current?.blur();
   }
 
   function handleSubmit(e: FormEvent) {
@@ -277,13 +356,26 @@ export default function Lobby({
         {shownForm ? (
           <div className="error" role="alert">{shownForm}</div>
         ) : null}
-        <form onSubmit={handleSubmit} noValidate>
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={busy ? "true" : undefined}
+          onFocusCapture={(e) => {
+            // Remember that the player chose a field, so a deferred AC11 focus does not steal it.
+            if ((e.target as EventTarget) !== codeInputRef.current) {
+              userMovedFocus.current = true;
+            }
+          }}
+        >
           <label className="label" htmlFor="name">
             {t("displayName")}
           </label>
           <input
             id="name"
+            ref={nameInputRef}
             className="field"
+            enterKeyHint={fromInviteLink ? "go" : "next"}
+            onKeyDown={handleNameKeyDown}
             value={name}
             maxLength={20}
             onChange={(e) => {
@@ -310,15 +402,14 @@ export default function Lobby({
               </p>
               <input
                 id="code"
+                ref={codeInputRef}
                 className="field field-code"
                 dir="ltr"
                 value={roomCode}
                 inputMode="numeric"
+                enterKeyHint="go"
                 maxLength={4}
-                onChange={(e) => {
-                  setRoomCode(e.target.value.slice(0, 4));
-                  setCodeError(null);
-                }}
+                onChange={(e) => handleCodeChange(e.target.value)}
                 placeholder={t("roomCodePlaceholder")}
                 autoComplete="off"
                 aria-invalid={shownCode ? true : undefined}

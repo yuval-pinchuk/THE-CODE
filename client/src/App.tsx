@@ -784,7 +784,8 @@ export default function App() {
   }
 
   async function handleRestart() {
-    if (!(await askConfirm(t("restartAsk"), t("restart")))) {
+    const prompt = state?.vsComputer ? t("restartAskVsComputer") : t("restartAsk");
+    if (!(await askConfirm(prompt, t("restart")))) {
       return;
     }
     setBusy(true);
@@ -1160,6 +1161,13 @@ export default function App() {
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
           onHowToPlay={openGuide}
+          homeFocusBlocked={
+            !launchDone ||
+            learnPrompt ||
+            settingsOpen ||
+            Boolean(confirmRequest) ||
+            (updateSurface === "home" && playUpdate.restartVisible)
+          }
         />
       ) : null}
 

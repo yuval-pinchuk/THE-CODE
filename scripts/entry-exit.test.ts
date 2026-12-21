@@ -528,13 +528,19 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.match(host.querySelector("#code-error")?.textContent ?? "", /4 digits/);
 
     await typeInto("#code", "1234");
-    await click("Join with code");
+    // Spec #102: the 4th digit joins by itself, through the same path as "Join with code".
     assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
+    await click("Join with code");
+    assert.deepEqual(calls, [
+      { name: "Ada", code: "1234", intent: "join" },
+      { name: "Ada", code: "1234", intent: "join" },
+    ]);
 
     await typeInto("#code", "");
     await click("Create room");
-    assert.equal(calls[1]?.intent, "create");
-    assert.equal(calls[1]?.code, "");
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2]?.intent, "create");
+    assert.equal(calls[2]?.code, "");
   });
 });
 
@@ -764,7 +770,9 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.ok(confirmAt < back.indexOf("leaveAppAsk"));
   assert.ok(confirmAt < back.indexOf("handleLeave"));
   assert.match(app, /askConfirm\([\s\S]*t\("removeAsk"/);
-  assert.match(app, /askConfirm\(t\("restartAsk"\)/);
+  const handleRestartBlock = app.slice(app.indexOf("async function handleRestart()"), app.indexOf("async function handleLeave()"));
+  assert.match(handleRestartBlock, /state\?\.vsComputer \? t\("restartAskVsComputer"\) : t\("restartAsk"\)/);
+  assert.match(handleRestartBlock, /askConfirm\(prompt, t\("restart"\)\)/);
   assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
   assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
   const skip = app.slice(app.indexOf("function shouldSkipLaunch"), app.indexOf("export default function App"));
@@ -867,4 +875,13 @@ test("intro video uses transparent poster, stays hidden until first frame, and A
     globalThis.HTMLElement = previous.HTMLElement;
     globalThis.Node = previous.Node;
   }
+});
+
+test("vs-computer restart confirmation uses short copy in Hebrew and English without changing multiplayer copy", async () => {
+  const { copy } = await import("../client/src/copy.ts");
+  const { hebrew } = await import("../client/src/i18n/he.ts");
+  assert.equal(copy.restartAskVsComputer, "Start a new game?");
+  assert.equal(hebrew.restartAskVsComputer, "להתחיל משחק חדש?");
+  assert.equal(copy.restartAsk, "Restart this game? You’ll wait until everyone restarts or leaves.");
+  assert.equal(hebrew.restartAsk, "להתחיל מחדש? ההמתנה נמשכת עד להתחלה מחדש או ליציאה של כולם.");
 });

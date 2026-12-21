@@ -1,10 +1,22 @@
 # Nine Lock terms of service / תנאי השימוש של Nine Lock
 
-**Effective date / תאריך תחולה:** 15 December 2026 / 15 בדצמבר 2026
-**Contact / יצירת קשר:** ninelock.app@gmail.com
-**App / אפליקציה:** Nine Lock
+**Effective date:** 15 December 2026
+
+**תאריך תחולה:** 15 בדצמבר 2026
+
+**Contact:** ninelock.app@gmail.com
+
+**יצירת קשר:** ninelock.app@gmail.com
+
+**App:** Nine Lock
+
+**אפליקציה:** Nine Lock
+
 **Android application id:** `com.yuvalpinchuk.ninelock`
-**Publisher / מפרסם:** Yuval Pinchuk
+
+**Publisher:** Yuval Pinchuk
+
+**מפרסם:** Yuval Pinchuk
 
 ---
 

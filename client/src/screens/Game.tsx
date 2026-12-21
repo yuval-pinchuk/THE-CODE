@@ -765,7 +765,7 @@ export default function Game({
                 <RichText id="namedGuessed" values={{ name: shownPlayerName(t, guessPopup.playerName) }} />
               )}
             </p>
-            <h2 id="guess-result-title" className="guess-result-title">
+            <h2 id="guess-result-title" className="guess-result-title" tabIndex={-1} data-dialog-initial-focus="">
               <span dir="ltr">{t("lineLabel", { label: guessPopup.label })}</span>
             </h2>
             <div className="guess-result-digits" dir="ltr" aria-label={t("guessDigits", { digits: guessPopup.values.join(" ") })}>

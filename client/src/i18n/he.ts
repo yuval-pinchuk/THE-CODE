@@ -65,6 +65,7 @@ export const hebrew: Record<MessageKey, string> = {
   removeAsk: "להסיר את {name} מהחדר?",
   removeAskBot: "להסיר את המחשב מהחדר?",
   restartAsk: "להתחיל מחדש? ההמתנה נמשכת עד להתחלה מחדש או ליציאה של כולם.",
+  restartAskVsComputer: "להתחיל משחק חדש?",
   leaveAsk: "לצאת מהמשחק?",
   leaveAppAsk: "יש משחק פעיל. לצאת מהאפליקציה?",
   nameRequired: "יש להזין שם תצוגה.",

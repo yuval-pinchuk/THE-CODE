@@ -1,0 +1,242 @@
+import type { Difficulty } from "@shared/types";
+import { STARTER_ITEM_IDS, equipSlot, shopItem, type AvatarConfig, type ShopSlot } from "../../../shared/avatar";
+
+export const AVATAR_STORAGE_KEY = "ofiny_avatar_v1";
+export const ECONOMY_STORAGE_KEY = "ofiny_economy_v1";
+export const VS_COMPUTER_DAILY_CAP = 100;
+
+export interface EconomyState {
+  v: 1;
+  coins: number;
+  ownedItemIds: string[];
+  dailyVsComputerDate: string | null;
+  dailyVsComputerEarned: number;
+  lastAwardedRoundId: string | null;
+  /** Coins actually added for lastAwardedRoundId, so the results pill stays stable. */
+  lastAwardedCoins: number | null;
+  lastAwardCapped: boolean;
+}
+
+export type RewardKind = "none" | "plus" | "plus-cap" | "cap" | "zero";
+
+export interface RewardView {
+  roundId: string | null;
+  uncapped: number;
+  awarded: number;
+  capped: boolean;
+  duplicate: boolean;
+  kind: RewardKind;
+}
+
+export interface RewardInput {
+  vsComputer: boolean;
+  difficulty: Difficulty | null;
+  results: {
+    roundId: string;
+    entries: { playerId: string; solveOrder: number | null }[];
+  } | null;
+  players: { id: string; isBot?: boolean; resultsForfeited?: boolean }[];
+  playerId: string;
+}
+
+export function defaultEconomy(): EconomyState {
+  return {
+    v: 1,
+    coins: 0,
+    ownedItemIds: [...STARTER_ITEM_IDS],
+    dailyVsComputerDate: null,
+    dailyVsComputerEarned: 0,
+    lastAwardedRoundId: null,
+    lastAwardedCoins: null,
+    lastAwardCapped: false,
+  };
+}
+
+export function localDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function formatPrice(amount: number): string {
+  return Math.max(0, Math.floor(amount)).toLocaleString("en-US");
+}
+
+/** Same calendar day, or a clock moved backwards, keeps the stored earnings. A later local date resets. */
+export function vsBucket(economy: EconomyState, today: string): { date: string; earned: number } {
+  const stored = economy.dailyVsComputerDate;
+  if (!stored || !/^\d{4}-\d{2}-\d{2}$/.test(stored) || stored < today) {
+    return { date: today, earned: 0 };
+  }
+  const earned = Number.isFinite(economy.dailyVsComputerEarned)
+    ? Math.max(0, Math.min(VS_COMPUTER_DAILY_CAP, Math.floor(economy.dailyVsComputerEarned)))
+    : 0;
+  return { date: stored, earned };
+}
+
+export function toRewardInput(
+  state: {
+    vsComputer: boolean;
+    difficulty: Difficulty | null;
+    results?: RewardInput["results"];
+    players: RewardInput["players"];
+  },
+  playerId: string,
+): RewardInput {
+  return {
+    vsComputer: state.vsComputer,
+    difficulty: state.difficulty,
+    results: state.results ?? null,
+    players: state.players,
+    playerId,
+  };
+}
+
+function kindOf(hasResults: boolean, awarded: number, capped: boolean): RewardKind {
+  if (!hasResults) return "none";
+  if (awarded > 0 && capped) return "plus-cap";
+  if (awarded > 0) return "plus";
+  if (capped) return "cap";
+  return "zero";
+}
+
+export function uncappedReward(input: RewardInput): number {
+  if (!input.results) return 0;
+  if (input.vsComputer) return vsComputerReward(input);
+  return multiplayerReward(input);
+}
+
+function vsComputerReward(input: RewardInput): number {
+  const results = input.results;
+  if (!results) return 0;
+  const mine = results.entries.find((entry) => entry.playerId === input.playerId);
+  const bot = input.players.find((player) => player.isBot);
+  const botEntry = bot ? results.entries.find((entry) => entry.playerId === bot.id) : undefined;
+  const playerOrder = mine?.solveOrder ?? null;
+  const botOrder = botEntry?.solveOrder ?? null;
+  if (playerOrder === 1) {
+    if (input.difficulty === "easy") return 15;
+    if (input.difficulty === "hard") return 25;
+    return 20;
+  }
+  if (botOrder != null && playerOrder == null) return 5;
+  if (botOrder != null && playerOrder != null && botOrder < playerOrder) return 10;
+  return 0;
+}
+
+function multiplayerReward(input: RewardInput): number {
+  const results = input.results;
+  if (!results) return 0;
+  if (!results.entries.some((entry) => entry.solveOrder != null)) return 0;
+  const me = input.players.find((player) => player.id === input.playerId);
+  if (me?.resultsForfeited) return 0;
+  const mine = results.entries.find((entry) => entry.playerId === input.playerId);
+  if (!mine) return 0;
+  const order = mine.solveOrder;
+  if (order == null) return 10;
+  if (order === 1) return 30;
+  if (order === 2) return 25;
+  if (order === 3) return 20;
+  return 15;
+}
+
+function viewFromStored(economy: EconomyState, roundId: string): RewardView {
+  const awarded = economy.lastAwardedCoins ?? 0;
+  const capped = economy.lastAwardCapped;
+  return {
+    roundId,
+    uncapped: awarded,
+    awarded,
+    capped,
+    duplicate: true,
+    kind: kindOf(true, awarded, capped),
+  };
+}
+
+export function computeReward(input: RewardInput, economy: EconomyState, today: string): RewardView {
+  if (!input.results) {
+    return { roundId: null, uncapped: 0, awarded: 0, capped: false, duplicate: false, kind: "none" };
+  }
+  const uncapped = uncappedReward(input);
+  let awarded = uncapped;
+  let capped = false;
+  if (input.vsComputer) {
+    const bucket = vsBucket(economy, today);
+    const room = Math.max(0, VS_COMPUTER_DAILY_CAP - bucket.earned);
+    awarded = Math.min(uncapped, room);
+    capped = awarded < uncapped;
+  }
+  return {
+    roundId: input.results.roundId,
+    uncapped,
+    awarded,
+    capped,
+    duplicate: false,
+    kind: kindOf(true, awarded, capped),
+  };
+}
+
+/** Display for a results screen. Repeating a round uses the stored award, not a second clamp. */
+export function describeReward(input: RewardInput, economy: EconomyState, today: string): RewardView {
+  if (
+    input.results &&
+    economy.lastAwardedRoundId === input.results.roundId &&
+    economy.lastAwardedCoins != null
+  ) {
+    return viewFromStored(economy, input.results.roundId);
+  }
+  return computeReward(input, economy, today);
+}
+
+/** Add coins once per roundId. Returns the same object when nothing changes. */
+export function applyReward(economy: EconomyState, input: RewardInput, today: string): EconomyState {
+  if (!input.results) return economy;
+  if (economy.lastAwardedRoundId === input.results.roundId) return economy;
+  const view = computeReward(input, economy, today);
+  const next: EconomyState = {
+    ...economy,
+    v: 1,
+    coins: economy.coins + view.awarded,
+    lastAwardedRoundId: input.results.roundId,
+    lastAwardedCoins: view.awarded,
+    lastAwardCapped: view.capped,
+  };
+  if (input.vsComputer) {
+    const bucket = vsBucket(economy, today);
+    next.dailyVsComputerDate = bucket.date;
+    next.dailyVsComputerEarned = bucket.earned + view.awarded;
+  }
+  return next;
+}
+
+export function ownsItem(economy: EconomyState, itemId: string): boolean {
+  const item = shopItem(itemId);
+  if (item?.price === 0) return true;
+  return economy.ownedItemIds.includes(itemId);
+}
+
+export interface PurchaseResult {
+  ok: boolean;
+  economy: EconomyState;
+  avatar: AvatarConfig;
+}
+
+/** Charge at most once. A second call equips without spending again. */
+export function purchase(economy: EconomyState, avatar: AvatarConfig, itemId: string): PurchaseResult {
+  const item = shopItem(itemId);
+  if (!item) return { ok: false, economy, avatar };
+  const already = economy.ownedItemIds.includes(itemId) || item.price === 0;
+  if (!already && economy.coins < item.price) return { ok: false, economy, avatar };
+  const nextEconomy = already
+    ? economy
+    : {
+        ...economy,
+        coins: economy.coins - item.price,
+        ownedItemIds: economy.ownedItemIds.includes(itemId)
+          ? economy.ownedItemIds
+          : [...economy.ownedItemIds, itemId],
+      };
+  const nextAvatar = equipSlot(avatar, item.slot as ShopSlot, item.id);
+  return { ok: true, economy: nextEconomy, avatar: nextAvatar };
+}

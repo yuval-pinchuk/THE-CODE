@@ -19,6 +19,9 @@ import { RichText } from "../i18n/RichText";
 import { roomInviteUrl } from "../roomUrl";
 import { safeLocalStorage } from "../safeStorage";
 import PlayerName, { isComputerName } from "../components/PlayerName";
+import Avatar from "../components/Avatar";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { displayedAvatar } from "../avatar/display";
 import RoomEndedBanner from "../components/RoomEndedBanner";
 import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
@@ -53,6 +56,7 @@ type Props = {
   onApprove?: (pendingId: string) => void;
   onDeny?: (pendingId: string) => void;
   onToggleLock?: (locked: boolean) => void;
+  onEditAvatar?: () => void;
   /** Spec #102 AC11: an intro or modal dialog covers the home form, so do not move focus yet. */
   homeFocusBlocked?: boolean;
 };
@@ -84,9 +88,11 @@ export default function Lobby({
   onApprove,
   onDeny,
   onToggleLock,
+  onEditAvatar,
   homeFocusBlocked = false,
 }: Props) {
   const { t } = useI18n();
+  const avatarApi = useAvatarOptional();
   const [savedName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [name, setName] = useState(savedName);
   const [roomCode, setRoomCode] = useState(() => homeCode(initialRoomCode));
@@ -545,29 +551,63 @@ export default function Lobby({
             : <RichText id="matchAny" values={{ count: connectedCount }} />
           : <RichText id="lobbyRatio" values={{ connected: connectedCount, max: MAX_PLAYERS }} />}
       </p>
-      <ul className="player-list">
-        {state.players.map((p) => (
-          <li key={p.id}>
+      <ul className="player-list player-list--lobby">
+        {state.players.map((p) => {
+          const face = (
+            <Avatar
+              avatar={displayedAvatar({
+                player: p,
+                selfId: playerId,
+                selfAvatar: avatarApi?.avatar ?? null,
+              })}
+              name={p.name}
+              size={44}
+              decorative
+            />
+          );
+          const identity = (
             <span>
               <PlayerName name={p.name} bot={p.isBot} />
               {!p.connected ? t("away") : ""}
             </span>
-            {p.isManager ? <span className="badge">{t("manager")}</span> : null}
-            {me?.isManager && !p.isManager ? (
-              <button
-                type="button"
-                className="kick-btn"
-                disabled={busy}
-                aria-label={
-                  isComputerName(p.name, p.isBot) ? t("removePlayerBot") : t("removePlayer", { name: p.name })
-                }
-                onClick={() => onKick(p.id, p.name)}
-              >
-                {t("remove")}
-              </button>
-            ) : null}
-          </li>
-        ))}
+          );
+          const mine = Boolean(onEditAvatar && p.id === playerId);
+          return (
+            <li key={p.id}>
+              {mine ? (
+                <button
+                  type="button"
+                  className="avatar-lobby-row"
+                  aria-label={t("avatarLobbyOwnRowAria")}
+                  onClick={onEditAvatar}
+                >
+                  {face}
+                  {identity}
+                  {p.isManager ? <span className="badge">{t("manager")}</span> : null}
+                </button>
+              ) : (
+                <>
+                  {face}
+                  {identity}
+                  {p.isManager ? <span className="badge">{t("manager")}</span> : null}
+                  {me?.isManager && !p.isManager ? (
+                    <button
+                      type="button"
+                      className="kick-btn"
+                      disabled={busy}
+                      aria-label={
+                        isComputerName(p.name, p.isBot) ? t("removePlayerBot") : t("removePlayer", { name: p.name })
+                      }
+                      onClick={() => onKick(p.id, p.name)}
+                    >
+                      {t("remove")}
+                    </button>
+                  ) : null}
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       {waitingForPlayers && state.matchmade ? (

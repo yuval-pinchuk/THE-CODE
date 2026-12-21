@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import type { AvatarConfig } from "../../../shared/avatar";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { displayedAvatar } from "../avatar/display";
+import { defaultEconomy, describeReward, localDateString, toRewardInput, type RewardView } from "../avatar/economy";
+import Avatar from "../components/Avatar";
 import Coins from "../components/Coins";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { ConfettiBurst } from "../components/SolveCelebration";
@@ -75,6 +80,16 @@ export default function RoundResults({
   }
   const replay = replayRef.current?.key === roundKey && replayRef.current.replay;
   const { t, locale } = useI18n();
+  const avatarApi = useAvatarOptional();
+  const compact = useCompactResults();
+  const reward = avatarApi
+    ? avatarApi.previewReward(state, playerId)
+    : describeReward(toRewardInput(state, playerId), defaultEconomy(), localDateString(new Date()));
+
+  useEffect(() => {
+    if (!state.results) return;
+    avatarApi?.commitReward(state, playerId);
+  }, [avatarApi, state, playerId]);
 
   const announcedWinner = state.results ? winnerName(state) : "";
   const announcedBot = Boolean(
@@ -217,11 +232,19 @@ export default function RoundResults({
             </p>
           ) : null}
         </div>
+        <RewardLine view={reward} />
 
         {steps.length > 0 ? (
           <ol className="podium" dir="ltr" aria-label={t("podiumLabel")} data-steps={steps.length}>
             {steps.map((entry) => (
-              <PodiumStep key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
+              <PodiumStep
+                key={entry.playerId}
+                state={state}
+                entry={entry}
+                viewerId={playerId}
+                selfAvatar={avatarApi?.avatar ?? null}
+                avatarSize={compact ? 44 : 56}
+              />
             ))}
           </ol>
         ) : null}
@@ -229,7 +252,13 @@ export default function RoundResults({
         <h3 className="results-section-title">{t("ranking")}</h3>
         <ul className="player-list">
           {ranking.map((entry) => (
-            <RankRow key={entry.playerId} state={state} entry={entry} viewerId={playerId} />
+            <RankRow
+              key={entry.playerId}
+              state={state}
+              entry={entry}
+              viewerId={playerId}
+              selfAvatar={avatarApi?.avatar ?? null}
+            />
           ))}
         </ul>
 
@@ -344,14 +373,60 @@ function StatPhrase({ text }: { text: string }) {
   );
 }
 
+function useCompactResults(): boolean {
+  const query = "(max-width: 360px) and (max-height: 640px)";
+  const [compact, setCompact] = useState(() =>
+    typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const apply = () => setCompact(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  return compact;
+}
+
+function SplitAmount({ text, amount }: { text: string; amount: string }) {
+  const index = text.indexOf(amount);
+  if (index < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, index)}
+      <bdi dir="ltr">{amount}</bdi>
+      {text.slice(index + amount.length)}
+    </>
+  );
+}
+
+function RewardLine({ view }: { view: RewardView }) {
+  const { t } = useI18n();
+  if (view.kind === "none") return null;
+  if (view.kind === "zero") return <p className="results-coins">{t("avatarRewardZero")}</p>;
+  if (view.kind === "cap") return <p className="results-coins">{t("avatarCapReached")}</p>;
+  const amount = `+${view.awarded}`;
+  return (
+    <p className="results-coins">
+      <SplitAmount text={t("avatarReward", { n: view.awarded })} amount={amount} />
+      {view.kind === "plus-cap" ? <span className="results-coins-cap">{t("avatarCapReached")}</span> : null}
+    </p>
+  );
+}
+
 function PodiumStep({
   state,
   entry,
   viewerId,
+  selfAvatar,
+  avatarSize,
 }: {
   state: PublicRoomState;
   entry: RoundResultEntry;
   viewerId: string;
+  selfAvatar: AvatarConfig | null;
+  avatarSize: number;
 }) {
   const { t, locale } = useI18n();
   const player = state.players.find((item) => item.id === entry.playerId);
@@ -375,6 +450,18 @@ function PodiumStep({
       tabIndex={0}
       aria-label={label}
     >
+      <Avatar
+        avatar={displayedAvatar({
+          player,
+          entryAvatar: entry.avatar,
+          selfId: viewerId,
+          selfAvatar,
+        })}
+        name={raw}
+        size={avatarSize}
+        decorative
+        className="podium-avatar"
+      />
       <span className={`podium-medal podium-medal-${place}`} aria-hidden="true">
         <span className="podium-medal-num">{place}</span>
       </span>
@@ -392,10 +479,12 @@ function RankRow({
   state,
   entry,
   viewerId,
+  selfAvatar,
 }: {
   state: PublicRoomState;
   entry: RoundResultEntry;
   viewerId: string;
+  selfAvatar: AvatarConfig | null;
 }) {
   const { t, locale } = useI18n();
   const player = state.players.find((item) => item.id === entry.playerId);
@@ -418,6 +507,17 @@ function RankRow({
   return (
     <li className="results-rank" aria-label={label}>
       <div className="results-rank-top">
+        <Avatar
+          avatar={displayedAvatar({
+            player,
+            entryAvatar: entry.avatar,
+            selfId: viewerId,
+            selfAvatar,
+          })}
+          name={raw}
+          size={38}
+          decorative
+        />
         <span className={`results-place${solved ? "" : " unranked"}${placeTone}`} dir="ltr" aria-hidden="true">
           {solved ? entry.solveOrder : "–"}
         </span>

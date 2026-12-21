@@ -61,6 +61,12 @@ import { vibrationEnabled } from "./vibration";
 import { clearRoomNotes } from "./notesStorage";
 import { homeRoomPrefill, readRoomFromUrl, setRoomInUrl } from "./roomUrl";
 import { safeLocalStorage } from "./safeStorage";
+import { AvatarProvider, useAvatar } from "./avatar/AvatarContext";
+import { displayedAvatar } from "./avatar/display";
+import { formatPrice } from "./avatar/economy";
+import { preloadAvatar } from "./avatar/layers";
+import Avatar from "./components/Avatar";
+import AvatarShop from "./screens/AvatarShop";
 import { clearVsBackup, isVsRoomCode, readVsBackup, saveVsBackup } from "./vsBackup";
 import {
   ensureConnected,
@@ -89,6 +95,7 @@ import {
   startVsComputer,
   setRoomLocked,
   setTurnLimit,
+  updateAvatar,
 } from "./socket";
 
 const PLAYER_KEY = "ofiny_player_id";
@@ -126,13 +133,11 @@ function hasSavedSession(): boolean {
   );
 }
 
-function shouldSkipLaunch(): boolean {
-  // Every cold start plays the intro. This component stays mounted on resume.
-  return false;
-}
-
-export default function App() {
+function AppShell() {
   const { t, locale } = useI18n();
+  const { avatar, economy } = useAvatar();
+  const avatarRef = useRef(avatar);
+  avatarRef.current = avatar;
   // Call sites in this component keep the name `localStorage`, but it is the
   // wrapper. A blocked WebView throws on the real object before getItem runs,
   // including from the how-to prompt effect after the first paint.
@@ -160,6 +165,8 @@ export default function App() {
   const [guide, setGuide] = useState(() => Boolean(readGuideHash(window.location.hash)));
   const [learnPrompt, setLearnPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [avatarShop, setAvatarShop] = useState(false);
+  const sentAvatarKey = useRef("");
   const openedOnResultsRef = useRef(false);
   const rejoinInFlight = useRef(false);
   const leavingRef = useRef(false);
@@ -368,6 +375,7 @@ export default function App() {
           sessionToken: savedToken,
           deviceId: getDeviceId(),
           vsBackup: isVsRoomCode(savedRoom) ? readVsBackup(savedRoom) : undefined,
+          avatar: avatarRef.current,
         });
         if (leavingRef.current || localStorage.getItem(SESSION_KEY) !== savedToken) return;
         if (replacedRef.current) return;
@@ -589,6 +597,7 @@ export default function App() {
       intent,
       sessionToken: sessionTokenForRoom(localStorage, ROOM_KEY, SESSION_KEY, roomCode),
       deviceId: getDeviceId(),
+      avatar: avatarRef.current,
     });
     setBusy(false);
     if (!res.ok) {
@@ -671,7 +680,13 @@ export default function App() {
   async function handleVsComputer(name: string, difficulty: Difficulty, turnSeconds: number) {
     setBusy(true);
     setError(null);
-    const res = await startVsComputer({ name, difficulty, turnSeconds, deviceId: getDeviceId() });
+    const res = await startVsComputer({
+      name,
+      difficulty,
+      turnSeconds,
+      deviceId: getDeviceId(),
+      avatar: avatarRef.current,
+    });
     setBusy(false);
     if (!res.ok) {
       setError(res);
@@ -698,7 +713,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     setRoomEndedCode(null);
-    const res = await findMatch({ name, players, timeChoice, deviceId: getDeviceId() });
+    const res = await findMatch({ name, players, timeChoice, deviceId: getDeviceId(), avatar: avatarRef.current });
     setBusy(false);
     if (!res.ok) {
       setError(res);
@@ -1051,6 +1066,39 @@ export default function App() {
   useBackButton(handleBackButton);
 
   const inGame = Boolean(state && (phase === "setup" || phase === "playing"));
+  const showHomeAvatar = Boolean(launchDone && gearMode === "screen" && !state);
+  const shopName =
+    state?.players.find((player) => player.id === playerId)?.name || localStorage.getItem(NAME_KEY) || "";
+
+  useEffect(() => {
+    if (state && state.phase !== "lobby") setAvatarShop(false);
+  }, [state]);
+
+  useEffect(() => {
+    if (!state || state.phase !== "lobby" || !playerId) return;
+    const me = state.players.find((player) => player.id === playerId);
+    if (!me || me.isBot) return;
+    const json = JSON.stringify(avatar);
+    if (me.avatar && JSON.stringify(me.avatar) === json) return;
+    const key = `${state.code}:${json}`;
+    if (sentAvatarKey.current === key) return;
+    sentAvatarKey.current = key;
+    void updateAvatar(state.code, avatar);
+  }, [state, playerId, avatar]);
+
+  useEffect(() => {
+    if (!state) return;
+    for (const player of state.players) {
+      preloadAvatar(displayedAvatar({
+        player,
+        selfId: playerId,
+        selfAvatar: player.id === playerId ? avatar : null,
+      }));
+    }
+    for (const entry of state.results?.entries ?? []) {
+      if (entry.avatar) preloadAvatar(displayedAvatar({ entryAvatar: entry.avatar, player: { isBot: false } }));
+    }
+  }, [state, playerId, avatar]);
 
   return (
     <>
@@ -1071,7 +1119,28 @@ export default function App() {
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {gearMode ? (
-            <div className="settings-gear-bar">
+            <div className="header-tools">
+              {showHomeAvatar ? (
+                <button
+                  type="button"
+                  className="avatar-home-entry"
+                  aria-label={t("avatarHomeEntryAria", { n: economy.coins })}
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setAvatarShop(true);
+                  }}
+                >
+                  <Avatar avatar={avatar} name={shopName} size={44} decorative />
+                  <span className="avatar-coin-pill">
+                    <svg className="coin-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" fill="#f5c518" stroke="#8a6d0b" strokeWidth="2" />
+                    </svg>
+                    <bdi dir="ltr">{formatPrice(economy.coins)}</bdi>
+                  </span>
+                </button>
+              ) : (
+                <span />
+              )}
               <SettingsGear onClick={openSettings} />
             </div>
           ) : null}
@@ -1161,6 +1230,14 @@ export default function App() {
           onStartVsRound={handleStartVsRound}
           onSetTurnLimit={handleSetTurnLimit}
           onHowToPlay={openGuide}
+          onEditAvatar={
+            state && phase === "lobby"
+              ? () => {
+                  setSettingsOpen(false);
+                  setAvatarShop(true);
+                }
+              : undefined
+          }
           homeFocusBlocked={
             !launchDone ||
             learnPrompt ||
@@ -1241,6 +1318,12 @@ export default function App() {
       </div>
     </>
       ) : null}
+      {avatarShop ? (
+        <AvatarShop
+          playerName={shopName}
+          onClose={() => setAvatarShop(false)}
+        />
+      ) : null}
       {gearMode &&
       settingsPanelVisible({
         open: settingsOpen,
@@ -1265,5 +1348,18 @@ export default function App() {
         />
       ) : null}
     </>
+  );
+}
+
+function shouldSkipLaunch(): boolean {
+  // Every cold start plays the intro. This component stays mounted on resume.
+  return false;
+}
+
+export default function App() {
+  return (
+    <AvatarProvider>
+      <AppShell />
+    </AvatarProvider>
   );
 }

@@ -1,6 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import type { PublicRoomState } from "@shared/types";
 import PlayerName from "./PlayerName";
+import Avatar from "./Avatar";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { displayedAvatar } from "../avatar/display";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../copy";
 import { playerPresenceLabel } from "../playerPresence";
@@ -18,6 +21,7 @@ type Props = {
 
 export default function RoomRoster({ state, playerId }: Props) {
   const { t } = useI18n();
+  const avatarApi = useAvatarOptional();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const count = state.players.length;
@@ -57,6 +61,16 @@ export default function RoomRoster({ state, playerId }: Props) {
               const away = !player.connected && !player.isBot;
               return (
                 <li key={player.id} className="roster-row">
+                  <Avatar
+                    avatar={displayedAvatar({
+                      player,
+                      selfId: playerId,
+                      selfAvatar: avatarApi?.avatar ?? null,
+                    })}
+                    name={player.name}
+                    size={38}
+                    decorative
+                  />
                   <span>
                     <PlayerName name={player.name} bot={player.isBot} />
                     {player.id === playerId ? t("youParen") : ""}

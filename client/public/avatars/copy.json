@@ -1,0 +1,173 @@
+{
+  "tabs": {
+    "color": {
+      "he": "צבע",
+      "en": "Color"
+    },
+    "face": {
+      "he": "הבעה",
+      "en": "Face"
+    },
+    "hats": {
+      "he": "כובעים",
+      "en": "Hats"
+    },
+    "glasses": {
+      "he": "משקפיים",
+      "en": "Glasses"
+    },
+    "finish": {
+      "he": "גימור",
+      "en": "Finish"
+    },
+    "side": {
+      "he": "תוספות צד",
+      "en": "Side"
+    }
+  },
+  "colors": {
+    "body_teal": {
+      "he": "טורקיז",
+      "en": "Teal"
+    },
+    "body_coral": {
+      "he": "קורל-אדום",
+      "en": "Coral Red"
+    },
+    "body_navy": {
+      "he": "נייבי",
+      "en": "Navy"
+    },
+    "body_orange": {
+      "he": "כתום",
+      "en": "Orange"
+    },
+    "body_plum": {
+      "he": "שזיף",
+      "en": "Plum"
+    },
+    "body_sage": {
+      "he": "מרווה",
+      "en": "Sage"
+    },
+    "body_sky": {
+      "he": "תכלת",
+      "en": "Sky Blue"
+    },
+    "body_graphite": {
+      "he": "גרפיט",
+      "en": "Graphite"
+    }
+  },
+  "faces": {
+    "face_happy": {
+      "he": "שמח",
+      "en": "Happy"
+    },
+    "face_wink": {
+      "he": "קורץ",
+      "en": "Wink"
+    },
+    "face_cool": {
+      "he": "קול",
+      "en": "Cool"
+    },
+    "face_starry": {
+      "he": "נלהב",
+      "en": "Starry"
+    },
+    "face_surprised": {
+      "he": "מופתע",
+      "en": "Surprised"
+    },
+    "face_calm": {
+      "he": "רגוע",
+      "en": "Calm"
+    }
+  },
+  "shop": {
+    "hat_wizard": {
+      "he": "כובע קוסם",
+      "en": "Wizard Hat"
+    },
+    "hat_beanie": {
+      "he": "כובע צמר",
+      "en": "Knit Beanie"
+    },
+    "hat_fedora": {
+      "he": "מגבעת בלש",
+      "en": "Detective Fedora"
+    },
+    "hat_crown": {
+      "he": "כתר זהב",
+      "en": "Gold Crown"
+    },
+    "glasses_round": {
+      "he": "משקפיים עגולים",
+      "en": "Round Glasses"
+    },
+    "glasses_aviator": {
+      "he": "משקפי טייסים",
+      "en": "Aviator Sunglasses"
+    },
+    "glasses_star": {
+      "he": "משקפי כוכב",
+      "en": "Star Glasses"
+    },
+    "glasses_cyber": {
+      "he": "מגן סייבר",
+      "en": "Cyber Visor"
+    },
+    "finish_gold": {
+      "he": "זהב טהור מוברש",
+      "en": "Brushed Gold"
+    },
+    "finish_chrome": {
+      "he": "כרום טיטניום",
+      "en": "Chrome Titanium"
+    },
+    "finish_diamond": {
+      "he": "קריסטל יהלום",
+      "en": "Diamond Crystal"
+    },
+    "finish_cyber": {
+      "he": "קרבון ניאון",
+      "en": "Neon Carbon"
+    },
+    "side_headphones": {
+      "he": "אוזניות גיימינג",
+      "en": "Gaming Headphones"
+    },
+    "side_wings": {
+      "he": "כנפי סילון",
+      "en": "Jet Wings"
+    },
+    "side_antennas": {
+      "he": "אנטנות סייבר",
+      "en": "Cyber Antennas"
+    }
+  },
+  "badges": {
+    "free": {
+      "he": "חינם",
+      "en": "Free"
+    },
+    "equipped": {
+      "he": "בלבישה",
+      "en": "Equipped"
+    },
+    "buyAndEquip": {
+      "he": "קנו ולבשו",
+      "en": "Buy & equip"
+    },
+    "owned": {
+      "he": "בבעלותך",
+      "en": "Owned"
+    }
+  },
+  "none": {
+    "he": "ללא",
+    "en": "None"
+  },
+  "notes": "Hebrew is gender-neutral, no slash forms."
+}

@@ -1,5 +1,6 @@
 import { io, Socket } from "socket.io-client";
 import { Capacitor } from "@capacitor/core";
+import type { AvatarConfig } from "../../shared/avatar";
 import type {
   Difficulty,
   FindMatchPayload,
@@ -205,8 +206,13 @@ export function startVsComputer(payload: {
   difficulty: Difficulty;
   turnSeconds: number;
   deviceId?: string;
+  avatar?: AvatarConfig;
 }) {
   return emitAck("game:vsComputer", payload);
+}
+
+export function updateAvatar(roomCode: string, avatar: AvatarConfig) {
+  return emitAck("avatar:update", { roomCode, avatar });
 }
 
 export function setTurnLimit(turnSeconds: number) {

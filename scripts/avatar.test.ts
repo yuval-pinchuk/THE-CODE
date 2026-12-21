@@ -17,7 +17,9 @@ import {
   defaultEconomy,
   describeReward,
   purchase,
+  toRewardInput,
   vsBucket,
+  VS_COMPUTER_DAILY_CAP,
   type EconomyState,
   type RewardInput,
 } from "../client/src/avatar/economy.ts";
@@ -381,6 +383,89 @@ describe("coin economy", () => {
     assert.equal(held.coins, 28);
     assert.equal(held.dailyVsComputerDate, "2099-01-02");
     assert.equal(held.dailyVsComputerEarned, 65);
+  });
+
+  test("vs-computer solo win with null results still awards via toRewardInput", () => {
+    const today = "2026-12-20";
+    const human = "p1";
+    const bot = "bot";
+    function soloWinState(difficulty: RewardInput["difficulty"], patch: {
+      meSolved?: boolean;
+      botSolved?: boolean;
+      results?: RewardInput["results"];
+      roundId?: string;
+    } = {}) {
+      return {
+        vsComputer: true as const,
+        difficulty,
+        phase: "playing",
+        roundId: patch.roundId ?? "r-solo-win",
+        results: patch.results === undefined ? null : patch.results,
+        players: [
+          { id: human, hasSolved: patch.meSolved ?? true },
+          { id: bot, isBot: true, hasSolved: patch.botSolved ?? false },
+        ],
+      };
+    }
+
+    for (const [difficulty, expected] of [
+      ["easy", 15],
+      ["medium", 20],
+      ["hard", 25],
+    ] as const) {
+      const input = toRewardInput(soloWinState(difficulty), human);
+      assert.equal(input.results?.roundId, "r-solo-win");
+      assert.deepEqual(input.results?.entries, [
+        { playerId: human, solveOrder: 1 },
+        { playerId: bot, solveOrder: null },
+      ]);
+      const awarded = applyReward(economy(), input, today);
+      assert.equal(awarded.coins, expected);
+      assert.equal(awarded.lastAwardedRoundId, "r-solo-win");
+      assert.equal(awarded.lastAwardedCoins, expected);
+      assert.equal(awarded.dailyVsComputerEarned, expected);
+    }
+
+    const nearCap = economy({ dailyVsComputerDate: today, dailyVsComputerEarned: 90, coins: 0 });
+    const capped = applyReward(nearCap, toRewardInput(soloWinState("hard", { roundId: "r-cap" }), human), today);
+    assert.equal(capped.coins, 10);
+    assert.equal(capped.dailyVsComputerEarned, VS_COMPUTER_DAILY_CAP);
+    assert.equal(capped.lastAwardCapped, true);
+    assert.equal(capped.lastAwardedRoundId, "r-cap");
+
+    const full = economy({ dailyVsComputerDate: today, dailyVsComputerEarned: VS_COMPUTER_DAILY_CAP });
+    const blocked = applyReward(full, toRewardInput(soloWinState("easy", { roundId: "r-full" }), human), today);
+    assert.equal(blocked.coins, 0);
+    assert.equal(blocked.lastAwardedRoundId, "r-full");
+    assert.equal(blocked.lastAwardedCoins, 0);
+
+    // Idempotent when RoundResults later mounts with the same roundId.
+    const first = applyReward(economy(), toRewardInput(soloWinState("easy"), human), today);
+    assert.equal(first.coins, 15);
+    const withResults = toRewardInput({
+      ...soloWinState("easy", {
+        results: {
+          roundId: "r-solo-win",
+          entries: [
+            { playerId: human, solveOrder: 1 },
+            { playerId: bot, solveOrder: null },
+          ],
+        },
+      }),
+      human,
+    });
+    const second = applyReward(first, withResults, today);
+    assert.equal(second, first);
+    assert.equal(second.coins, 15);
+    const shown = describeReward(withResults, second, today);
+    assert.equal(shown.awarded, 15);
+    assert.equal(shown.kind, "plus");
+
+    // No synthesis when the human has not solved, or the bot already has.
+    assert.equal(toRewardInput(soloWinState("easy", { meSolved: false }), human).results, null);
+    assert.equal(applyReward(economy(), toRewardInput(soloWinState("easy", { meSolved: false }), human), today).coins, 0);
+    assert.equal(toRewardInput(soloWinState("easy", { botSolved: true }), human).results, null);
+    assert.equal(applyReward(economy(), toRewardInput(soloWinState("easy", { botSolved: true }), human), today).coins, 0);
   });
 
   test("multiplayer places, forfeits, and roundId dedup", () => {

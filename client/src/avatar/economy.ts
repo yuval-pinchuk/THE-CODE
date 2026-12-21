@@ -79,15 +79,38 @@ export function toRewardInput(
   state: {
     vsComputer: boolean;
     difficulty: Difficulty | null;
+    phase?: string;
+    roundId?: string | null;
     results?: RewardInput["results"];
-    players: RewardInput["players"];
+    players: (RewardInput["players"][number] & { hasSolved?: boolean })[];
   },
   playerId: string,
 ): RewardInput {
+  let results = state.results ?? null;
+  // Vs-computer solo win keeps phase "playing" with results null until the bot finishes
+  // or the human leaves/restarts — synthesize a first-place award so Leave/Restart still pay.
+  if (
+    !results &&
+    state.vsComputer &&
+    state.phase === "playing" &&
+    state.roundId
+  ) {
+    const me = state.players.find((p) => p.id === playerId);
+    const bot = state.players.find((p) => p.isBot);
+    if (me?.hasSolved === true && !bot?.hasSolved) {
+      results = {
+        roundId: state.roundId,
+        entries: [
+          { playerId, solveOrder: 1 },
+          ...(bot ? [{ playerId: bot.id, solveOrder: null }] : []),
+        ],
+      };
+    }
+  }
   return {
     vsComputer: state.vsComputer,
     difficulty: state.difficulty,
-    results: state.results ?? null,
+    results,
     players: state.players,
     playerId,
   };

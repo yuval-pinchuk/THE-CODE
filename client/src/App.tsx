@@ -135,7 +135,7 @@ function hasSavedSession(): boolean {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const { avatar, economy } = useAvatar();
+  const { avatar, economy, commitReward } = useAvatar();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   // Call sites in this component keep the name `localStorage`, but it is the
@@ -201,6 +201,10 @@ function AppShell() {
     touchSessionSeen();
     setState(next);
   }), []);
+  useEffect(() => {
+    if (!state || !playerId) return;
+    commitReward(state, playerId);
+  }, [state, playerId, commitReward]);
   useEffect(() => {
     if (!state) return;
     touchSessionSeen();
@@ -817,6 +821,7 @@ function AppShell() {
     leavingRef.current = true;
     setBusy(true);
     setError(null);
+    if (state && playerId) commitReward(state, playerId);
     const roomCode = state?.code ?? localStorage.getItem(ROOM_KEY);
     await leaveRoom();
     if (roomCode) clearRoomNotes(roomCode);

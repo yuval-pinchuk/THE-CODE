@@ -79,15 +79,46 @@ export function toRewardInput(
   state: {
     vsComputer: boolean;
     difficulty: Difficulty | null;
+    phase?: string;
+    roundId?: string | null;
     results?: RewardInput["results"];
-    players: RewardInput["players"];
+    players: (RewardInput["players"][number] & { hasSolved?: boolean })[];
   },
   playerId: string,
 ): RewardInput {
+  let results = state.results ?? null;
+  // Vs-computer keeps phase "playing" with results null until RoundResults — synthesize so
+  // Leave/Restart (and the celebration preview) still pay when only one side has solved.
+  if (
+    !results &&
+    state.vsComputer &&
+    state.phase === "playing" &&
+    state.roundId
+  ) {
+    const me = state.players.find((p) => p.id === playerId);
+    const bot = state.players.find((p) => p.isBot);
+    if (me?.hasSolved === true && !bot?.hasSolved) {
+      results = {
+        roundId: state.roundId,
+        entries: [
+          { playerId, solveOrder: 1 },
+          ...(bot ? [{ playerId: bot.id, solveOrder: null }] : []),
+        ],
+      };
+    } else if (bot?.hasSolved === true && !me?.hasSolved) {
+      results = {
+        roundId: state.roundId,
+        entries: [
+          { playerId: bot.id, solveOrder: 1 },
+          { playerId, solveOrder: null },
+        ],
+      };
+    }
+  }
   return {
     vsComputer: state.vsComputer,
     difficulty: state.difficulty,
-    results: state.results ?? null,
+    results,
     players: state.players,
     playerId,
   };
@@ -184,15 +215,62 @@ export function describeReward(input: RewardInput, economy: EconomyState, today:
     economy.lastAwardedRoundId === input.results.roundId &&
     economy.lastAwardedCoins != null
   ) {
-    return viewFromStored(economy, input.results.roundId);
+    const uncapped = uncappedReward(input);
+    const prevAwarded = economy.lastAwardedCoins;
+    if (uncapped <= prevAwarded) {
+      return viewFromStored(economy, input.results.roundId);
+    }
+    // Continue-and-solve upgrade: preview the full round total before/after the delta commits.
+    const deltaUncapped = uncapped - prevAwarded;
+    let delta = deltaUncapped;
+    let capped = false;
+    if (input.vsComputer) {
+      const bucket = vsBucket(economy, today);
+      delta = Math.min(deltaUncapped, Math.max(0, VS_COMPUTER_DAILY_CAP - bucket.earned));
+      capped = delta < deltaUncapped;
+    }
+    const awarded = prevAwarded + delta;
+    return {
+      roundId: input.results.roundId,
+      uncapped,
+      awarded,
+      capped,
+      duplicate: true,
+      kind: kindOf(true, awarded, capped),
+    };
   }
   return computeReward(input, economy, today);
 }
 
-/** Add coins once per roundId. Returns the same object when nothing changes. */
+/** Add coins once per roundId, or the upgrade delta when the same round later pays more. */
 export function applyReward(economy: EconomyState, input: RewardInput, today: string): EconomyState {
   if (!input.results) return economy;
-  if (economy.lastAwardedRoundId === input.results.roundId) return economy;
+  if (economy.lastAwardedRoundId === input.results.roundId) {
+    const uncapped = uncappedReward(input);
+    const prevAwarded = economy.lastAwardedCoins ?? 0;
+    if (uncapped <= prevAwarded) return economy;
+    const deltaUncapped = uncapped - prevAwarded;
+    let delta = deltaUncapped;
+    let capped = false;
+    let bucket = vsBucket(economy, today);
+    if (input.vsComputer) {
+      delta = Math.min(deltaUncapped, Math.max(0, VS_COMPUTER_DAILY_CAP - bucket.earned));
+      capped = delta < deltaUncapped;
+    }
+    if (delta === 0 && capped === economy.lastAwardCapped) return economy;
+    const next: EconomyState = {
+      ...economy,
+      v: 1,
+      coins: economy.coins + delta,
+      lastAwardedCoins: prevAwarded + delta,
+      lastAwardCapped: capped,
+    };
+    if (input.vsComputer) {
+      next.dailyVsComputerDate = bucket.date;
+      next.dailyVsComputerEarned = bucket.earned + delta;
+    }
+    return next;
+  }
   const view = computeReward(input, economy, today);
   const next: EconomyState = {
     ...economy,

@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import type { CelebrationState } from "@shared/types";
+import type { RewardView } from "../avatar/economy";
 import { isComputerName, shownPlayerName } from "./PlayerName";
+import RewardLine from "./RewardLine";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
@@ -14,6 +16,8 @@ type Props = {
   canContinue: boolean;
   /** True when the viewer beat the computer: Continue is hidden, so say so plainly. */
   soloWin?: boolean;
+  /** Vs-computer coin award (or daily cap) shown before Restart / Leave / Continue. */
+  reward?: RewardView | null;
   onContinue: () => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -89,6 +93,7 @@ export default function SolveCelebration({
   busy,
   canContinue,
   soloWin = false,
+  reward = null,
   onContinue,
   onRestart,
   onLeave,
@@ -137,6 +142,7 @@ export default function SolveCelebration({
         <p className="celebration-sub">
           {soloWin ? t("soloWinNext") : !canContinue ? t("everyoneSolved") : isSolver ? t("solverNext") : t("othersNext")}
         </p>
+        {reward ? <RewardLine view={reward} /> : null}
         <div className="celebration-actions">
           {canContinue ? (
             <button

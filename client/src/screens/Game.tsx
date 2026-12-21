@@ -8,6 +8,7 @@ import type {
   Grid,
   GuessHistoryEntry,
   LineValues,
+  LockedBoard,
   PublicRoomState,
 } from "@shared/types";
 import AssignmentCircle from "../components/AssignmentCircle";
@@ -17,6 +18,7 @@ import DeductionMatrix, {
   deductionSolveSeed,
   NotesIntro,
   readCrossed,
+  syncSolvedLinesToStorage,
   type SolvedLine,
 } from "../components/DeductionMatrix";
 import DigitTray from "../components/DigitTray";
@@ -33,6 +35,8 @@ import {
   type CoinMarksMap,
 } from "../notesStorage";
 import { updateLockedBoard } from "../socket";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { defaultEconomy, describeReward, localDateString, toRewardInput } from "../avatar/economy";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
@@ -73,6 +77,15 @@ function nextEmptyCell(
     if (grid[r][c] === null) return { row: r, col: c };
   }
   return from;
+}
+
+/** True when `current` already matches the crossed board produced by applying solved lines. */
+function crossedBoardReflectsSolved(
+  current: boolean[][][] | null,
+  expected: boolean[][][],
+): boolean {
+  if (!current) return false;
+  return JSON.stringify(current) === JSON.stringify(expected);
 }
 
 function ResultsReconnectWait({ name, deadline }: { name: string; deadline: number }) {
@@ -148,9 +161,10 @@ export default function Game({
     readCrossed(notesKey),
   );
   const seenHistoryId = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    setCrossedBoard(readCrossed(notesKey));
-  }, [notesKey]);
+  const lastCrossedEmitRef = useRef<string>("");
+  const lastLockedEmitRef = useRef<string>("");
+  const onCrossedChangeRef = useRef(onCrossedChange);
+  onCrossedChangeRef.current = onCrossedChange;
 
   const me = state.players.find((p) => p.id === playerId);
   const hasSolved = Boolean(me?.hasSolved);
@@ -161,6 +175,10 @@ export default function Game({
   const showCelebration = Boolean(
     celebrationKey && celebrationKey !== dismissedCelebrationKey,
   );
+  const avatarApi = useAvatarOptional();
+  const celebrationReward = avatarApi
+    ? avatarApi.previewReward(state, playerId)
+    : describeReward(toRewardInput(state, playerId), defaultEconomy(), localDateString(new Date()));
   const myTurn =
     state.turnPlayerId === playerId &&
     !state.paused &&
@@ -202,6 +220,45 @@ export default function Game({
         })),
     [state.history, playerId],
   );
+
+  // Apply 3-gold locks even when Notes is unmounted (History / My code).
+  useEffect(() => {
+    const { notes, changed } = syncSolvedLinesToStorage(notesKey, solvedLines);
+
+    if (changed || solvedLines.length > 0) {
+      // Refresh crossed even when localStorage threw (changed may be true every
+      // load); functional update + emit refs keep this from looping.
+      setCrossedBoard((prev) =>
+        crossedBoardReflectsSolved(prev, notes.crossed) ? prev : notes.crossed,
+      );
+      const crossedKey = `${notesKey}:${JSON.stringify(notes.crossed)}`;
+      if (crossedKey !== lastCrossedEmitRef.current) {
+        lastCrossedEmitRef.current = crossedKey;
+        onCrossedChangeRef.current?.(notes.crossed);
+      }
+    } else {
+      const stored = readCrossed(notesKey);
+      setCrossedBoard((prev) => {
+        if (prev === null && stored === null) return prev;
+        if (prev && stored && JSON.stringify(prev) === JSON.stringify(stored)) {
+          return prev;
+        }
+        return stored;
+      });
+    }
+
+    // DeductionMatrix owns locked-board emits while Notes is mounted.
+    if (!tour && view !== "notes") {
+      const locked = notes.locked.map((row) => [...row]) as LockedBoard;
+      const lockedKey = `${notesKey}:${JSON.stringify(locked)}`;
+      if (lockedKey !== lastLockedEmitRef.current) {
+        lastLockedEmitRef.current = lockedKey;
+        if (locked.some((row) => row.some((digit) => digit !== null))) {
+          void updateLockedBoard({ locked });
+        }
+      }
+    }
+  }, [notesKey, solvedLines, view, tour]);
 
   const filteredHistory = useMemo(() => {
     const list = [...state.history].reverse();
@@ -599,9 +656,7 @@ export default function Game({
           onCancelQueue={() => setQueuedGuess(null)}
           onGuess={onGuess}
           onOpenSolve={() => {
-            const seeded = deductionSolveSeed(
-              notesStorageKey(state.code, playerId, state.roundId ?? "none"),
-            );
+            const seeded = deductionSolveSeed(notesKey, solvedLines);
             setSolveGrid(seeded);
             let next = { row: 0, col: 0 };
             for (let r = 0; r < 3; r++) {
@@ -860,6 +915,7 @@ export default function Game({
           busy={busy}
           canContinue={canContinueAfterSolve(state.players, playerId)}
           soloWin={isSoloWinOverBots(state.players, playerId)}
+          reward={celebrationReward}
           onContinue={() => setDismissedCelebrationKey(celebrationKey)}
           onRestart={() => {
             setDismissedCelebrationKey(celebrationKey);

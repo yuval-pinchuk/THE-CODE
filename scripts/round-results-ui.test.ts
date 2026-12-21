@@ -290,7 +290,7 @@ test("results copy matches the English spec table", () => {
   );
   assert.equal(
     rankAriaLabel({ place: 2, name: "נועה", solved: true, guesses: 1, wrongSolves: 1, you: true, locale: "he" }),
-    "מקום שני: נועה, ניחוש אחד, פתרון שגוי אחד, אתם",
+    "מקום שני: נועה, ניחוש אחד, פתרון שגוי אחד, אני",
   );
   assert.equal(
     rankAriaLabel({ place: null, name: "דנה", solved: false, guesses: 0, wrongSolves: 0, left: true, locale: "he" }),
@@ -807,9 +807,9 @@ test("Hebrew podium stays left-to-right and screen-reader labels use the spec ta
     assert.deepEqual(places, ["1", "2", "3"]);
     const labels = [...view.host.querySelectorAll(".podium-step")].map((step) => step.getAttribute("aria-label"));
     assert.equal(labels[0], "מקום ראשון: יובל, 12 ניחושים, 0 פתרונות שגויים");
-    assert.equal(labels[1], "מקום שני: נועה, ניחוש אחד, פתרון שגוי אחד, אתם");
+    assert.equal(labels[1], "מקום שני: נועה, ניחוש אחד, פתרון שגוי אחד, אני");
     assert.equal(labels[2], "מקום שלישי: דנה, 0 ניחושים, 2 פתרונות שגויים");
-    assert.equal(view.host.querySelector(".podium-step[data-place='2']")?.textContent?.includes("אתם"), false);
+    assert.equal(view.host.querySelector(".podium-step[data-place='2']")?.textContent?.includes("אני"), false);
     assert.match(view.host.textContent ?? "", /דירוג/);
     assert.match(view.host.textContent ?? "", /היסטוריית הניחושים/);
     assert.match(view.host.textContent ?? "", /שחקו שוב/);
@@ -817,7 +817,7 @@ test("Hebrew podium stays left-to-right and screen-reader labels use the spec ta
     assert.match(view.host.textContent ?? "", /יציאה/);
     assert.doesNotMatch(view.host.textContent ?? "", /הקודים שנחשפו|ניהול|מנהל|ניקוד/);
     const youRow = [...view.host.querySelectorAll(".results-rank")].find((row) => row.textContent?.includes("נועה"));
-    assert.match(youRow?.textContent ?? "", /אתם/);
+    assert.match(youRow?.textContent ?? "", /אני/);
     assert.match(youRow?.textContent ?? "", /ניחוש אחד/);
     assert.match(youRow?.textContent ?? "", /פתרון שגוי אחד/);
   } finally {

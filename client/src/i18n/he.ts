@@ -93,7 +93,7 @@ export const hebrew: Record<MessageKey, string> = {
   noCode: "אין קוד",
   noGuesses: "עדיין אין ניחושים.",
   all: "הכול",
-  you: "אתם",
+  you: "אני",
   noMovesFilter: "אין מהלכים במסנן הזה.",
   triedSolve: "ניסיון לפתור את הקוד של {target} על ידי {name} — {result}",
   triedSolveTargetBot: "ניסיון לפתור את הקוד של המחשב על ידי {name} — {result}",

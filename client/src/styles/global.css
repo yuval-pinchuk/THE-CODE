@@ -360,12 +360,19 @@ button {
 
 .player-list li {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
+  gap: 0.55rem;
   background: rgba(31, 138, 122, 0.08);
   border-radius: 12px;
   padding: 0.7rem 0.85rem;
   font-weight: 800;
+}
+
+.player-list li > .badge,
+.player-list li > .kick-btn,
+.avatar-lobby-row > .badge {
+  margin-inline-start: auto;
 }
 
 .kick-btn {

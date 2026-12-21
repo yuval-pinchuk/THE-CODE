@@ -799,7 +799,8 @@ function AppShell() {
   }
 
   async function handleRestart() {
-    if (!(await askConfirm(t("restartAsk"), t("restart")))) {
+    const prompt = state?.vsComputer ? t("restartAskVsComputer") : t("restartAsk");
+    if (!(await askConfirm(prompt, t("restart")))) {
       return;
     }
     setBusy(true);
@@ -1236,6 +1237,13 @@ function AppShell() {
                   setAvatarShop(true);
                 }
               : undefined
+          }
+          homeFocusBlocked={
+            !launchDone ||
+            learnPrompt ||
+            settingsOpen ||
+            Boolean(confirmRequest) ||
+            (updateSurface === "home" && playUpdate.restartVisible)
           }
         />
       ) : null}

@@ -185,9 +185,38 @@ export function renderMarkdown(source: string): string {
       paragraph.push(renderInline(lines[index].trim()));
       index += 1;
     }
-    out.push(`<p>${paragraph.join("<br>")}</p>`);
+    out.push(`<p${paragraphDirection(paragraph.join(" "))}>${paragraph.join("<br>")}</p>`);
   }
   return out.join("\n");
+}
+
+const HEBREW_LETTER = /[\u0590-\u05FF]/;
+const LATIN_LETTER = /[A-Za-z]/;
+
+/**
+ * M-08: a paragraph written in one language gets that language's direction, so
+ * bilingual header lines split by language no longer scramble. Paragraphs that
+ * mix Hebrew and Latin, or have neither, keep the surrounding direction.
+ */
+function paragraphDirection(html: string): string {
+  const text = html.replace(/<[^>]*>/g, "").replace(/https?:\/\/\S+/g, "");
+  const hebrew = HEBREW_LETTER.test(text);
+  // Latin letters inside <code> (ids, URLs) do not make a Hebrew line bilingual.
+  const latin = LATIN_LETTER.test(
+    html.replace(/<code>[\s\S]*?<\/code>/g, "").replace(/<[^>]*>/g, "").replace(/https?:\/\/\S+/g, "").replace(/&[a-z]+;/g, ""),
+  );
+  if (hebrew) return ' lang="he" dir="rtl"';
+  if (latin) return ' dir="ltr"';
+  return "";
+}
+
+function bilingualNavLink(href: string, label: string): string {
+  const parts = label.split(" / ");
+  if (parts.length !== 2) return `<a href="${href}">${escapeHtml(label)}</a>`;
+  return (
+    `<a href="${href}"><span dir="ltr">${escapeHtml(parts[0])}</span> / ` +
+    `<span lang="he" dir="rtl">${escapeHtml(parts[1])}</span></a>`
+  );
 }
 
 function wrapHebrew(html: string): string {
@@ -225,7 +254,7 @@ ${PAGE_CSS}
 <main>
 ${renderTitleBlock(title)}
 ${body}
-<nav class="legal-nav"><a href="/privacy">Privacy policy / מדיניות הפרטיות</a><a href="/terms">Terms of service / תנאי השימוש</a></nav>
+<nav class="legal-nav">${bilingualNavLink("/privacy", "Privacy policy / מדיניות הפרטיות")}${bilingualNavLink("/terms", "Terms of service / תנאי השימוש")}</nav>
 </main>
 </body>
 </html>

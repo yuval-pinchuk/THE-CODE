@@ -114,7 +114,10 @@ export function useDialogA11y(
     if (!layer) return;
     layer.root = ref.current;
     if (topDialog() !== layer || !layer.root) return;
-    focusableElements(layer.root)[0]?.focus();
+    // A dialog can name its opening focus target (for example its heading with
+    // tabindex="-1"), so the first button does not open with a focus frame.
+    const initial = layer.root.querySelector<HTMLElement>("[data-dialog-initial-focus]");
+    (initial ?? focusableElements(layer.root)[0])?.focus();
   }, [active, resetKey]);
 
   return ref;

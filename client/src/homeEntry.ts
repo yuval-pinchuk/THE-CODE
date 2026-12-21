@@ -52,3 +52,32 @@ export function entryErrorField(message: string, code?: string): "name" | "code"
   }
   return "form";
 }
+
+export type AutoJoinDecision = "skip" | "need-name" | "join";
+
+/**
+ * Spec #102: decide what happens when the home-form Room code field changes.
+ * Only exactly 4 digits can trigger anything. lastAutoCode is the last code
+ * that was auto-submitted; it is kept when the field drops below 4 characters,
+ * so deleting and retyping the same failed code does not auto-join again.
+ */
+export function decideAutoJoin(input: {
+  fromInviteLink: boolean;
+  code: string;
+  name: string;
+  busy: boolean;
+  inFlight: boolean;
+  lastAutoCode: string | null;
+}): AutoJoinDecision {
+  if (input.fromInviteLink) return "skip";
+  if (!ROOM_CODE.test(input.code)) return "skip";
+  if (input.busy || input.inFlight) return "skip";
+  if (!input.name.trim()) return "need-name";
+  if (input.lastAutoCode === input.code) return "skip";
+  return "join";
+}
+
+/** Spec #102 AC11: returning player = non-empty saved name from the safe storage helper. */
+export function hasSavedDisplayName(saved: string | null | undefined): boolean {
+  return Boolean(saved && saved.trim());
+}

@@ -67,6 +67,7 @@ export const copy = {
   removeAsk: "Remove {name} from the room?",
   removeAskBot: "Remove Computer from the room?",
   restartAsk: "Restart this game? You’ll wait until everyone restarts or leaves.",
+  restartAskVsComputer: "Start a new game?",
   leaveAsk: "Leave this game?",
   leaveAppAsk: "You're in an active game. Are you sure you want to leave the app?",
   nameRequired: "Please enter a display name.",

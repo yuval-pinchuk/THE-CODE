@@ -36,6 +36,7 @@ import {
   randomCode,
   scoreLine,
 } from "./game.js";
+import { clearSettlementsForTests, settleRoundForAbsentees } from "./settlements.js";
 
 const RECONNECT_GRACE_MS = 15 * 60_000;
 /** Matchmade lobbies drop away players sooner so they can't block the room from filling. */
@@ -103,6 +104,9 @@ interface Player {
   connected: boolean;
   secretGrid: Grid | null;
   hasSolved: boolean;
+  /** Personal finish: solved or gave up (restart / out of attempts). */
+  finished: boolean;
+  finishedAt: number | null;
   wantsRestart: boolean;
   lockedBoard: LockedBoard;
   isBot: boolean;
@@ -112,6 +116,14 @@ interface Player {
   /** Stopped blocking results after the reconnect countdown. Their code stays hidden. */
   resultsForfeited: boolean;
   avatar: AvatarConfig;
+}
+
+interface FinishedDeparture {
+  id: string;
+  name: string;
+  avatar: AvatarConfig;
+  hasSolved: boolean;
+  finishedAt: number;
 }
 
 export interface OrphanTarget {
@@ -177,11 +189,17 @@ export interface Room {
   revealedTargets: Map<string, Grid>;
   /** Players who left this round before their code was solved. Names only; grids stay server-side. */
   unrevealedDepartures: { id: string; name: string }[];
+  /** Left after personal finish — stay ranked when the room closes. */
+  finishedDepartures: Map<string, FinishedDeparture>;
+  /** Left before personal finish — podium row with Left + forfeited (0 coins). */
+  forfeitedDepartures: { id: string; name: string; avatar: AvatarConfig }[];
   roundEndLogged: boolean;
   /** First published results. Later leaves do not recompute winner, order, or codes. */
   frozenResults: RoundResults | null;
-  /** Player ids who left after `frozenResults` was taken. */
+  /** Player ids who left after finishing (or after freeze). */
   resultsLeftIds: Set<string>;
+  /** Round ids already written to pendingSettlements (idempotent). */
+  settledRoundIds: Set<string>;
   /** When every remaining blocker was already disconnected. */
   resultsWaitStartedAt: number | null;
   resultsWaitTimer: ReturnType<typeof setTimeout> | null;
@@ -376,8 +394,16 @@ function getTarget(room: Room, playerId: string): TargetRef | undefined {
   return undefined;
 }
 
+function markFinished(player: Player, solved: boolean, at = Date.now()): void {
+  if (solved) player.hasSolved = true;
+  if (!player.finished) {
+    player.finished = true;
+    player.finishedAt = at;
+  }
+}
+
 function stillTrying(player: Player): boolean {
-  return !player.hasSolved && !player.wantsRestart && !player.resultsForfeited;
+  return !player.finished && !player.hasSolved && !player.wantsRestart && !player.resultsForfeited;
 }
 
 /** Players who can still take turns. */
@@ -431,7 +457,10 @@ function resetRoundState(room: Room): void {
   room.orphans = new Map();
   room.revealedTargets = new Map();
   room.unrevealedDepartures = [];
+  room.finishedDepartures = new Map();
+  room.forfeitedDepartures = [];
   room.roundEndLogged = false;
+  room.settledRoundIds = new Set();
   clearResultsSnapshot(room);
   room.history = [];
   room.celebration = null;
@@ -443,6 +472,8 @@ function resetRoundState(room: Room): void {
   for (const p of room.players) {
     p.secretGrid = null;
     p.hasSolved = false;
+    p.finished = false;
+    p.finishedAt = null;
     p.wantsRestart = false;
     p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
@@ -450,6 +481,7 @@ function resetRoundState(room: Room): void {
 }
 
 function returnToLobby(room: Room): void {
+  settleRoomIfNeeded(room);
   clearAutomationTimers(room);
   room.phase = "lobby";
   room.roundId = null;
@@ -460,7 +492,10 @@ function returnToLobby(room: Room): void {
   room.orphans = new Map();
   room.revealedTargets = new Map();
   room.unrevealedDepartures = [];
+  room.finishedDepartures = new Map();
+  room.forfeitedDepartures = [];
   room.roundEndLogged = false;
+  room.settledRoundIds = new Set();
   clearResultsSnapshot(room);
   room.turnDeadline = null;
   room.turnClockKey = null;
@@ -469,6 +504,8 @@ function returnToLobby(room: Room): void {
   for (const p of room.players) {
     p.secretGrid = null;
     p.hasSolved = false;
+    p.finished = false;
+    p.finishedAt = null;
     p.wantsRestart = false;
     p.resultsForfeited = false;
     p.lockedBoard = emptyLockedBoard();
@@ -571,6 +608,8 @@ function newPlayer(id: string, name: string, socketId: string, deviceId: string 
     connected: true,
     secretGrid: null,
     hasSolved: false,
+    finished: false,
+    finishedAt: null,
     wantsRestart: false,
     lockedBoard: emptyLockedBoard(),
     isBot: false,
@@ -688,9 +727,31 @@ function noteUnrevealedDeparture(room: Room, player: Player): void {
 }
 
 function recordDeparture(room: Room, player: Player): void {
-  if (room.frozenResults) {
-    room.resultsLeftIds.add(player.id);
+  room.resultsLeftIds.add(player.id);
+  if (room.frozenResults) return;
+  if (room.phase !== "playing") return;
+
+  const finished =
+    player.finished || player.hasSolved || player.wantsRestart || player.resultsForfeited;
+  if (finished) {
+    if (!room.finishedDepartures.has(player.id)) {
+      room.finishedDepartures.set(player.id, {
+        id: player.id,
+        name: player.name,
+        avatar: room.knownAvatars.get(player.id) ?? player.avatar,
+        hasSolved: player.hasSolved,
+        finishedAt: player.finishedAt ?? Date.now(),
+      });
+    }
     return;
+  }
+
+  if (!room.forfeitedDepartures.some((item) => item.id === player.id)) {
+    room.forfeitedDepartures.push({
+      id: player.id,
+      name: player.name,
+      avatar: room.knownAvatars.get(player.id) ?? player.avatar,
+    });
   }
   noteUnrevealedDeparture(room, player);
 }
@@ -740,46 +801,56 @@ function playerDisplayName(room: Room, playerId: string): string {
 }
 
 /**
- * Round is over when nobody is still trying (every seat has solved or voted
- * to restart) and somebody still seated did solve. Abandoned rounds stay
- * without a payload. Winner and solve order count only players still in the
- * room, so a leaver cannot win and the places start at 1.
- * That seating rule applies only until the first snapshot. After that,
- * publishedResults keeps the snapshot and tags later leavers.
- * Returning to the lobby clears the fields this reads, so results are gone.
+ * Round is over when nobody still seated is trying, and at least one
+ * finished player (seated or departed) solved. Finished leavers keep their
+ * solve order; early leavers appear as forfeited Left rows.
+ * After the first snapshot, publishedResults keeps it and tags later leavers.
  */
 function roundResultsOrNull(room: Room): RoundResults | null {
   if (room.phase !== "playing" || !room.roundId) return null;
-  if (room.players.length === 0) return null;
   if (room.players.some(stillTrying)) return null;
 
   const seated = new Set(room.players.map((player) => player.id));
-  const solved = correctSolves(room).filter((entry) => seated.has(entry.playerId));
+  const finishedLeaverIds = new Set(room.finishedDepartures.keys());
+  const eligible = (playerId: string) => seated.has(playerId) || finishedLeaverIds.has(playerId);
+  const solved = correctSolves(room).filter((entry) => eligible(entry.playerId));
   if (solved.length === 0) return null;
 
   const order = new Map(solved.map((entry, index) => [entry.playerId, index + 1]));
-  const ranked = room.players
-    .map((player, index) => ({ player, index }))
-    .sort((a, b) => {
-      const ao = order.get(a.player.id) ?? Number.POSITIVE_INFINITY;
-      const bo = order.get(b.player.id) ?? Number.POSITIVE_INFINITY;
-      if (ao !== bo) return ao - bo;
-      return a.index - b.index;
-    });
 
-  const entries = ranked.map(({ player }) => {
-    const solve = solved.find((entry) => entry.playerId === player.id) ?? null;
-    const targetId = solve?.targetId ?? room.assignments.get(player.id) ?? null;
+  type Rankable = { id: string; index: number; left: boolean; forfeited: boolean };
+  const ranked: Rankable[] = [];
+  room.players.forEach((player, index) => {
+    ranked.push({ id: player.id, index, left: false, forfeited: false });
+  });
+  let leaverIndex = room.players.length;
+  for (const departure of room.finishedDepartures.values()) {
+    if (seated.has(departure.id)) continue;
+    ranked.push({ id: departure.id, index: leaverIndex++, left: true, forfeited: false });
+  }
+  ranked.sort((a, b) => {
+    const ao = order.get(a.id) ?? Number.POSITIVE_INFINITY;
+    const bo = order.get(b.id) ?? Number.POSITIVE_INFINITY;
+    if (ao !== bo) return ao - bo;
+    return a.index - b.index;
+  });
+
+  const entries = ranked.map((row) => {
+    const solve = solved.find((entry) => entry.playerId === row.id) ?? null;
+    const targetId = solve?.targetId ?? room.assignments.get(row.id) ?? null;
     const targetName = solve
       ? solve.targetName
       : targetId
         ? room.players.find((other) => other.id === targetId)?.name ??
           room.orphans.get(targetId)?.name ??
+          room.finishedDepartures.get(targetId)?.name ??
           room.unrevealedDepartures.find((item) => item.id === targetId)?.name ??
           null
         : null;
     const revealed = solve && targetId ? room.revealedTargets.get(targetId) : undefined;
-    return resultEntry(room, player.id, order.get(player.id) ?? null, targetId, targetName, revealed ?? null);
+    const entry = resultEntry(room, row.id, order.get(row.id) ?? null, targetId, targetName, revealed ?? null);
+    if (row.left || room.resultsLeftIds.has(row.id)) entry.left = true;
+    return entry;
   });
 
   const covered = new Set(
@@ -793,10 +864,20 @@ function roundResultsOrNull(room: Room): RoundResults | null {
     covered.add(solve.targetId);
   }
 
+  for (const left of room.forfeitedDepartures) {
+    if (seated.has(left.id) || entries.some((entry) => entry.playerId === left.id)) continue;
+    const entry = resultEntry(room, left.id, null, null, null, null);
+    entry.left = true;
+    entry.forfeited = true;
+    entries.push(entry);
+  }
+
   for (const left of room.unrevealedDepartures) {
     if (seated.has(left.id) || entries.some((entry) => entry.playerId === left.id)) continue;
-    // The code stays hidden. The row still carries the avatar they left with.
-    entries.push(resultEntry(room, left.id, null, null, null, null));
+    const entry = resultEntry(room, left.id, null, null, null, null);
+    entry.left = true;
+    entry.forfeited = true;
+    entries.push(entry);
   }
 
   return {
@@ -804,6 +885,24 @@ function roundResultsOrNull(room: Room): RoundResults | null {
     winnerId: solved[0].playerId,
     entries,
   };
+}
+
+function settleRoomIfNeeded(room: Room): void {
+  if (room.vsComputer || !room.roundId) return;
+  const live = room.frozenResults ?? roundResultsOrNull(room);
+  if (!live) return;
+  if (!room.frozenResults) room.frozenResults = structuredClone(live);
+  const results = withLeftFlags(room);
+  if (!results || room.settledRoundIds.has(results.roundId)) return;
+  room.settledRoundIds.add(results.roundId);
+  // Connected players still in the round receive results over the socket.
+  // Restart voters (gave up / play-again) get a pending settlement instead.
+  const present = new Set(
+    room.players
+      .filter((player) => player.connected && !player.wantsRestart)
+      .map((player) => player.id),
+  );
+  settleRoundForAbsentees(results, present);
 }
 
 function resultsWaitClock(remainMs: number): string {
@@ -849,6 +948,7 @@ function syncResultsForfeits(room: Room): { name: string; deadline: number } | n
     const deadline = Math.max(room.resultsWaitStartedAt, disconnectedAt) + resultsWaitMs;
     if (now >= deadline) {
       player.resultsForfeited = true;
+      markFinished(player, false);
       continue;
     }
     if (!next || deadline < next.deadline) next = { name: player.name, deadline };
@@ -868,6 +968,7 @@ function publishedResults(room: Room): RoundResults | null {
   const live = roundResultsOrNull(room);
   if (!live) return null;
   room.frozenResults = structuredClone(live);
+  settleRoomIfNeeded(room);
   return withLeftFlags(room);
 }
 
@@ -1203,9 +1304,12 @@ function rehydrateVsComputerRoom(
     recentNotices: [],
     revealedTargets: new Map(),
     unrevealedDepartures: [],
+    finishedDepartures: new Map(),
+    forfeitedDepartures: [],
     roundEndLogged: false,
     frozenResults: null,
     resultsLeftIds: new Set(),
+    settledRoundIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
@@ -1288,6 +1392,8 @@ function rehydrateVsComputerRoom(
       bot.secretGrid = botGrid;
       human.hasSolved = Boolean(backup.humanHasSolved) || hasHumanCorrectSolve;
       bot.hasSolved = Boolean(backup.botHasSolved) || hasBotCorrectSolve;
+      if (human.hasSolved) markFinished(human, true);
+      if (bot.hasSolved) markFinished(bot, true);
       if (human.hasSolved && !hasHumanCorrectSolve) {
         restoredHistory.push({
           id: randomUUID(),
@@ -1485,9 +1591,12 @@ export function joinRoom(
       recentNotices: [],
       revealedTargets: new Map(),
       unrevealedDepartures: [],
+      finishedDepartures: new Map(),
+      forfeitedDepartures: [],
       roundEndLogged: false,
       frozenResults: null,
       resultsLeftIds: new Set(),
+      settledRoundIds: new Set(),
       resultsWaitStartedAt: null,
       resultsWaitTimer: null,
       knownAvatars: new Map(),
@@ -1711,9 +1820,12 @@ export function findMatch(
     recentNotices: [],
     revealedTargets: new Map(),
     unrevealedDepartures: [],
+    finishedDepartures: new Map(),
+    forfeitedDepartures: [],
     roundEndLogged: false,
     frozenResults: null,
     resultsLeftIds: new Set(),
+    settledRoundIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
@@ -1873,9 +1985,12 @@ export function startVsComputer(
     recentNotices: [],
     revealedTargets: new Map(),
     unrevealedDepartures: [],
+    finishedDepartures: new Map(),
+    forfeitedDepartures: [],
     roundEndLogged: false,
     frozenResults: null,
     resultsLeftIds: new Set(),
+    settledRoundIds: new Set(),
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
@@ -2071,7 +2186,7 @@ export function solve(
   });
 
   if (correct) {
-    self.hasSolved = true;
+    markFinished(self, true);
     const ownerStillSeated = room.players.some((player) => player.id === target.id);
     if (ownerStillSeated && target.secretGrid) {
       room.revealedTargets.set(target.id, cloneGrid(target.secretGrid));
@@ -2124,10 +2239,14 @@ export function requestRestart(roomCode: string, playerId: string): ActionResult
   }
 
   const playAgain = room.frozenResults != null || roundResultsOrNull(room) !== null;
+  markFinished(player, false);
   player.wantsRestart = true;
   if (room.vsComputer) {
     for (const other of room.players) {
-      if (other.isBot) other.wantsRestart = true;
+      if (other.isBot) {
+        markFinished(other, false);
+        other.wantsRestart = true;
+      }
     }
   }
   if (playAgain && room.roundId) {
@@ -2219,6 +2338,7 @@ function noteDisconnect(
     current.players = current.players.filter((p) => p.id !== removedId);
 
     if (current.players.length === 0) {
+      settleRoomIfNeeded(current);
       const pendingSocketIds = current.pending.map((entry) => entry.socketId);
       current.pending = [];
       rooms.delete(current.code);
@@ -2299,6 +2419,7 @@ export function leaveRoom(roomCode: string, playerId: string): ActionResult {
   room.players = room.players.filter((p) => p.id !== playerId);
 
   if (room.players.length === 0) {
+    settleRoomIfNeeded(room);
     const pendingSocketIds = room.pending.map((entry) => entry.socketId);
     room.pending = [];
     rooms.delete(room.code);
@@ -2532,6 +2653,7 @@ export function clearRoomsForTests(): void {
     }
   }
   rooms.clear();
+  clearSettlementsForTests();
   retiredSockets.length = 0;
   reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
   resultsWaitMs = defaultResultsWaitMs();

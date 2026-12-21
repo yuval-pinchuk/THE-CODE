@@ -59,6 +59,7 @@ import {
   removeSubscription,
   saveSubscription,
 } from "./push.js";
+import { ackPendingSettlements, listPendingSettlements } from "./settlements.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -697,6 +698,37 @@ const clientIndex = path.join(clientDist, "index.html");
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
+});
+
+app.use(express.json({ limit: "32kb" }));
+
+app.get("/api/settlements/:playerId", (req, res) => {
+  const playerId = String(req.params.playerId ?? "").trim();
+  if (!playerId || playerId.length > 80) {
+    res.status(400).json({ ok: false, error: "Invalid player id" });
+    return;
+  }
+  const settlements = listPendingSettlements(playerId).map((item) => ({
+    roundId: item.roundId,
+    coins: item.coins,
+    results: item.results,
+    createdAt: item.createdAt,
+  }));
+  res.json({ ok: true, settlements });
+});
+
+app.post("/api/settlements/:playerId/ack", (req, res) => {
+  const playerId = String(req.params.playerId ?? "").trim();
+  if (!playerId || playerId.length > 80) {
+    res.status(400).json({ ok: false, error: "Invalid player id" });
+    return;
+  }
+  const raw = req.body?.roundIds;
+  const roundIds = Array.isArray(raw)
+    ? raw.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length < 80)
+    : [];
+  const removed = ackPendingSettlements(playerId, roundIds);
+  res.json({ ok: true, removed });
 });
 
 // Public legal pages. No login. Content is the markdown in docs/legal/.

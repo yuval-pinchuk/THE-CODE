@@ -294,7 +294,7 @@ test("results copy matches the English spec table", () => {
   );
   assert.equal(
     rankAriaLabel({ place: null, name: "דנה", solved: false, guesses: 0, wrongSolves: 0, left: true, locale: "he" }),
-    "דנה, לא נפתר, 0 ניחושים, 0 פתרונות שגויים, בחוץ",
+    "דנה, לא נפתר, 0 ניחושים, 0 פתרונות שגויים, עזב",
   );
   assert.deepEqual(
     podiumSteps([

@@ -66,7 +66,13 @@ import { displayedAvatar } from "./avatar/display";
 import { formatPrice } from "./avatar/economy";
 import { preloadAvatar } from "./avatar/layers";
 import Avatar from "./components/Avatar";
+import SettlementPopup from "./components/SettlementPopup";
 import AvatarShop from "./screens/AvatarShop";
+import {
+  ackPendingSettlements,
+  fetchPendingSettlements,
+  type PendingSettlementDto,
+} from "./settlementsApi";
 import { clearVsBackup, isVsRoomCode, readVsBackup, saveVsBackup } from "./vsBackup";
 import {
   ensureConnected,
@@ -135,9 +141,11 @@ function hasSavedSession(): boolean {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const { avatar, economy, commitReward } = useAvatar();
+  const { avatar, economy, commitReward, commitSettlement } = useAvatar();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
+  const [settlementPopup, setSettlementPopup] = useState<PendingSettlementDto[] | null>(null);
+  const settlementFetchRef = useRef<string | null>(null);
   // Call sites in this component keep the name `localStorage`, but it is the
   // wrapper. A blocked WebView throws on the real object before getItem runs,
   // including from the how-to prompt effect after the first paint.
@@ -205,6 +213,50 @@ function AppShell() {
     if (!state || !playerId) return;
     commitReward(state, playerId);
   }, [state, playerId, commitReward]);
+
+  // Pending coin settlements: Home or post-game only — never interrupt active play.
+  useEffect(() => {
+    if (!playerId || !launchDone || guide || reconnecting || learnPrompt) return;
+    const inActivePlay =
+      state != null &&
+      state.phase === "playing" &&
+      !state.results &&
+      !state.players.find((player) => player.id === playerId)?.wantsRestart;
+    if (inActivePlay) return;
+    const onHome = !state || state.phase === "lobby";
+    const postGame = Boolean(state?.results);
+    if (!onHome && !postGame) return;
+    const key = `${playerId}:${onHome ? "home" : state?.roundId ?? "game"}`;
+    if (settlementFetchRef.current === key) return;
+    settlementFetchRef.current = key;
+    let cancelled = false;
+    void fetchPendingSettlements(playerId).then((items) => {
+      if (cancelled || items.length === 0) return;
+      const newlyCredited: PendingSettlementDto[] = [];
+      const alreadyDone: string[] = [];
+      for (const item of items) {
+        if (item.coins <= 0) {
+          alreadyDone.push(item.roundId);
+          continue;
+        }
+        if (commitSettlement(item.roundId, item.coins)) newlyCredited.push(item);
+        else alreadyDone.push(item.roundId);
+      }
+      if (alreadyDone.length > 0) void ackPendingSettlements(playerId, alreadyDone);
+      if (newlyCredited.length > 0) setSettlementPopup(newlyCredited);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    playerId,
+    state,
+    launchDone,
+    guide,
+    reconnecting,
+    learnPrompt,
+    commitSettlement,
+  ]);
   useEffect(() => {
     if (!state) return;
     touchSessionSeen();
@@ -1323,6 +1375,17 @@ function AppShell() {
       ) : null}
       </div>
     </>
+      ) : null}
+      {settlementPopup && playerId ? (
+        <SettlementPopup
+          playerId={playerId}
+          settlements={settlementPopup}
+          onDismiss={() => {
+            const ids = settlementPopup.map((item) => item.roundId);
+            setSettlementPopup(null);
+            void ackPendingSettlements(playerId, ids);
+          }}
+        />
       ) : null}
       {avatarShop ? (
         <AvatarShop

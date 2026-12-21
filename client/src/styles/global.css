@@ -864,6 +864,30 @@ button {
   overflow: auto;
 }
 
+.settlement-modal {
+  align-self: center;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.settlement-modal h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.settlement-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.settlement-rank {
+  text-align: start;
+  margin-bottom: 1rem;
+}
+
 .guess-result-modal {
   text-align: center;
   align-self: center;

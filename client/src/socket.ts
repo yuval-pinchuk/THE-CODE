@@ -41,6 +41,8 @@ const URL =
       ? window.location.origin
       : "http://localhost:3000";
 
+export const gameServerUrl = URL;
+
 export const socket: Socket = io(URL, {
   autoConnect: true,
   transports: ["websocket", "polling"],

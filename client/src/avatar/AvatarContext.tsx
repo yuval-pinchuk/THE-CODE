@@ -6,6 +6,7 @@ import {
 import type { PublicRoomState } from "@shared/types";
 import {
   applyReward,
+  applySettlementCoins,
   describeReward,
   localDateString,
   purchase,
@@ -23,6 +24,7 @@ type AvatarApi = {
   buyAndEquip: (itemId: string) => boolean;
   previewReward: (state: PublicRoomState, playerId: string, now?: Date) => RewardView;
   commitReward: (state: PublicRoomState, playerId: string, now?: Date) => void;
+  commitSettlement: (roundId: string, coins: number) => boolean;
 };
 
 const AvatarContext = createContext<AvatarApi | null>(null);
@@ -76,6 +78,19 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     });
   }, [noteFailure]);
 
+  const commitSettlement = useCallback((roundId: string, coins: number) => {
+    let credited = false;
+    setEconomy((prev) => {
+      const next = applySettlementCoins(prev, roundId, coins);
+      if (next === prev) return prev;
+      credited = true;
+      economyRef.current = next;
+      noteFailure(saveEconomy(next));
+      return next;
+    });
+    return credited;
+  }, [noteFailure]);
+
   const api = useMemo<AvatarApi>(
     () => ({
       avatar,
@@ -85,8 +100,9 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       buyAndEquip,
       previewReward,
       commitReward,
+      commitSettlement,
     }),
-    [avatar, economy, storageError, setAvatar, buyAndEquip, previewReward, commitReward],
+    [avatar, economy, storageError, setAvatar, buyAndEquip, previewReward, commitReward, commitSettlement],
   );
 
   return <AvatarContext.Provider value={api}>{children}</AvatarContext.Provider>;

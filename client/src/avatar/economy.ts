@@ -15,6 +15,8 @@ export interface EconomyState {
   /** Coins actually added for lastAwardedRoundId, so the results pill stays stable. */
   lastAwardedCoins: number | null;
   lastAwardCapped: boolean;
+  /** Round ids that already received coins (results or pending settlement). */
+  settledRoundIds?: string[];
 }
 
 export type RewardKind = "none" | "plus" | "plus-cap" | "cap" | "zero";
@@ -33,11 +35,13 @@ export interface RewardInput {
   difficulty: Difficulty | null;
   results: {
     roundId: string;
-    entries: { playerId: string; solveOrder: number | null }[];
+    entries: { playerId: string; solveOrder: number | null; forfeited?: boolean }[];
   } | null;
   players: { id: string; isBot?: boolean; resultsForfeited?: boolean }[];
   playerId: string;
 }
+
+const SETTLED_ROUND_CAP = 80;
 
 export function defaultEconomy(): EconomyState {
   return {
@@ -49,6 +53,39 @@ export function defaultEconomy(): EconomyState {
     lastAwardedRoundId: null,
     lastAwardedCoins: null,
     lastAwardCapped: false,
+    settledRoundIds: [],
+  };
+}
+
+function rememberSettledRound(economy: EconomyState, roundId: string): string[] {
+  const prev = economy.settledRoundIds ?? [];
+  if (prev.includes(roundId)) return prev;
+  const next = [...prev, roundId];
+  if (next.length > SETTLED_ROUND_CAP) return next.slice(next.length - SETTLED_ROUND_CAP);
+  return next;
+}
+
+function alreadySettled(economy: EconomyState, roundId: string): boolean {
+  if (economy.lastAwardedRoundId === roundId) return true;
+  return (economy.settledRoundIds ?? []).includes(roundId);
+}
+
+/** Idempotent credit from a server pending settlement (by roundId). */
+export function applySettlementCoins(
+  economy: EconomyState,
+  roundId: string,
+  coins: number,
+): EconomyState {
+  if (!roundId || coins <= 0) return economy;
+  if (alreadySettled(economy, roundId)) return economy;
+  return {
+    ...economy,
+    v: 1,
+    coins: economy.coins + coins,
+    lastAwardedRoundId: roundId,
+    lastAwardedCoins: coins,
+    lastAwardCapped: false,
+    settledRoundIds: rememberSettledRound(economy, roundId),
   };
 }
 
@@ -163,7 +200,7 @@ function multiplayerReward(input: RewardInput): number {
   const me = input.players.find((player) => player.id === input.playerId);
   if (me?.resultsForfeited) return 0;
   const mine = results.entries.find((entry) => entry.playerId === input.playerId);
-  if (!mine) return 0;
+  if (!mine || mine.forfeited) return 0;
   const order = mine.solveOrder;
   if (order == null) return 10;
   if (order === 1) return 30;
@@ -271,6 +308,9 @@ export function applyReward(economy: EconomyState, input: RewardInput, today: st
     }
     return next;
   }
+  if (alreadySettled(economy, input.results.roundId) && economy.lastAwardedRoundId !== input.results.roundId) {
+    return economy;
+  }
   const view = computeReward(input, economy, today);
   const next: EconomyState = {
     ...economy,
@@ -279,6 +319,7 @@ export function applyReward(economy: EconomyState, input: RewardInput, today: st
     lastAwardedRoundId: input.results.roundId,
     lastAwardedCoins: view.awarded,
     lastAwardCapped: view.capped,
+    settledRoundIds: rememberSettledRound(economy, input.results.roundId),
   };
   if (input.vsComputer) {
     const bucket = vsBucket(economy, today);

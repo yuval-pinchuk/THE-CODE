@@ -161,7 +161,7 @@ function playOut(code: string) {
   for (let step = 0; step < 16; step += 1) {
     const room = getRoom(code);
     assert.ok(room);
-    if (room.players.every((player) => player.hasSolved || player.wantsRestart || player.resultsForfeited)) return;
+    if (room.players.every((player) => player.finished || player.hasSolved || player.wantsRestart || player.resultsForfeited)) return;
     if (!room.turnPlayerId) return;
     solveCurrent(code);
   }
@@ -350,7 +350,7 @@ describe("end-of-round results", { concurrency: false }, () => {
     }
   });
 
-  test("a code solved before its owner leaves is revealed, and the leaver is not ranked", () => {
+  test("a code solved before its owner leaves is revealed; early leaver is forfeited Left", () => {
     openRoom("6607", ["Ada", "Bea", "Cam"]);
     const cam = seat("6607", "Cam");
     const room = getRoom("6607");
@@ -369,11 +369,14 @@ describe("end-of-round results", { concurrency: false }, () => {
     playOut("6607");
     const state = views("6607")[0];
     assert.ok(state.results);
-    assert.equal(state.results.entries.length, 2);
     const solverEntry = state.results.entries.find((entry) => entry.playerId === solverId);
     assert.ok(solverEntry?.targetGrid);
     assert.equal(gridKey(solverEntry.targetGrid), gridKey(camSecret));
-    assert.equal(state.results.entries.some((entry) => entry.playerId === cam.id), false);
+    const camEntry = state.results.entries.find((entry) => entry.playerId === cam.id);
+    assert.ok(camEntry);
+    assert.equal(camEntry.left, true);
+    assert.equal(camEntry.forfeited, true);
+    assert.equal(camEntry.solveOrder, null);
   });
 
   test("play again returns the same players to the lobby and logs once", () => {
@@ -444,7 +447,7 @@ describe("end-of-round results", { concurrency: false }, () => {
     assert.match(state.notices?.map((notice) => notice.text).join(" ") ?? "", /left the room/);
   });
 
-  test("the winner is the first solver still seated, with no gap in solve order", () => {
+  test("a solver who leaves after finishing stays ranked first with a Left flag", () => {
     openRoom("6611", ["Ada", "Bea", "Cam"]);
     const room = getRoom("6611");
     assert.ok(room?.turnPlayerId);
@@ -458,17 +461,18 @@ describe("end-of-round results", { concurrency: false }, () => {
     playOut("6611");
     const state = views("6611")[0];
     assert.ok(state.results);
-    assert.notEqual(state.results.winnerId, firstId);
-    assert.equal(state.players.some((player) => player.id === state.results?.winnerId), true);
-    const ranked = state.results.entries.filter((entry) =>
-      state.players.some((player) => player.id === entry.playerId),
+    assert.equal(state.results.winnerId, firstId);
+    const firstEntry = state.results.entries.find((entry) => entry.playerId === firstId);
+    assert.ok(firstEntry);
+    assert.equal(firstEntry.solveOrder, 1);
+    assert.equal(firstEntry.left, true);
+    const seatedRanked = state.results.entries.filter(
+      (entry) => entry.solveOrder != null && state.players.some((player) => player.id === entry.playerId),
     );
-    assert.equal(ranked.some((entry) => entry.playerId === firstId), false);
     assert.deepEqual(
-      ranked.map((entry) => entry.solveOrder),
-      [1, 2],
+      seatedRanked.map((entry) => entry.solveOrder),
+      [2, 3],
     );
-    assert.equal(ranked.find((entry) => entry.playerId === state.results?.winnerId)?.solveOrder, 1);
     assert.equal(JSON.stringify(state).includes(gridKey(secret)), false);
     const ownCode = state.results.entries.filter((entry) => entry.targetId === firstId);
     assert.ok(ownCode.length > 0);

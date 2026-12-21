@@ -110,8 +110,10 @@ export interface RoundResultEntry {
   targetGrid?: Grid;
   /** Name captured when results were first shown, so a later leave still has a label. */
   playerName?: string;
-  /** True when this player left after the results snapshot was frozen. */
+  /** True when this player left after finishing, or left/forfeited before results. */
   left?: boolean;
+  /** Early leave before personal finish — 0 coins, no pending settlement. */
+  forfeited?: boolean;
   /** Last avatar from this room, including players who left before results. */
   avatar?: AvatarConfig;
 }

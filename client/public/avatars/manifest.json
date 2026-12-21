@@ -35,7 +35,7 @@
     },
     {
       "file": "accessories/finish_diamond.webp",
-      "bytes": 6460,
+      "bytes": 9158,
       "w": 256,
       "h": 256,
       "format": "WEBP",
@@ -420,7 +420,7 @@
       "tier": "legendary",
       "price": 3500,
       "file": "accessories/finish_diamond.webp",
-      "bytes": 6460,
+      "bytes": 9158,
       "exists": true,
       "replacesBody": true,
       "replacesFormerSlot": "neck"

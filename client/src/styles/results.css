@@ -46,13 +46,9 @@
   color: #12323c;
 }
 
-.results-kicker:focus {
-  outline: none;
-}
-
+.results-kicker:focus,
 .results-kicker:focus-visible {
-  outline: 3px solid #0b3d4a;
-  outline-offset: 2px;
+  outline: none;
 }
 
 .results-winner-title {

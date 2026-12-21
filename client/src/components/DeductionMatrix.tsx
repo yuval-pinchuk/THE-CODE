@@ -62,20 +62,49 @@ function loadNotes(storageKey: string): NotesState {
   }
 }
 
-/** Saved crosses for a board, or null when nothing is saved yet. */
-export function readCrossed(storageKey: string): boolean[][][] | null {
+/**
+ * Apply 3-gold solved lines to stored notes even when DeductionMatrix is unmounted
+ * (e.g. player is on History). Idempotent via appliedSolvedIds.
+ */
+export function syncSolvedLinesToStorage(
+  storageKey: string,
+  solvedLines: SolvedLine[],
+): { notes: NotesState; changed: boolean } {
+  const prev = loadNotes(storageKey);
+  const next = applySolvedLines(prev, solvedLines);
+  const changed = next !== prev;
+  if (changed) {
+    try {
+      safeLocalStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      /* blocked / quota — still return applied notes */
+    }
+  }
+  return { notes: next, changed };
+}
+
+/** Saved crosses for a board, or null when nothing is saved yet (and no solved lines). */
+export function readCrossed(
+  storageKey: string,
+  solvedLines: SolvedLine[] = [],
+): boolean[][][] | null {
   try {
     const raw = safeLocalStorage.getItem(storageKey);
-    if (!raw) return null;
-    return parseNotes(JSON.parse(raw) as unknown).crossed;
+    if (!raw && solvedLines.length === 0) return null;
+    const notes = applySolvedLines(loadNotes(storageKey), solvedLines);
+    return notes.crossed;
   } catch {
-    return null;
+    if (solvedLines.length === 0) return null;
+    return applySolvedLines(emptyNotes(), solvedLines).crossed;
   }
 }
 
 /** Digits already shown large on the deduction board, for prefilling a solve. */
-export function deductionSolveSeed(storageKey: string): (number | null)[][] {
-  const notes = loadNotes(storageKey);
+export function deductionSolveSeed(
+  storageKey: string,
+  solvedLines: SolvedLine[] = [],
+): (number | null)[][] {
+  const notes = applySolvedLines(loadNotes(storageKey), solvedLines);
   const grid: (number | null)[][] = [
     [null, null, null],
     [null, null, null],

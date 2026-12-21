@@ -9,6 +9,7 @@ scripts/.entry-exit-lobby.mjs
 scripts/.setup-grid-entry.mjs
 scripts/.guess-entry-entry.mjs
 scripts/.locked-digit-entry.mjs
+scripts/.solved-lines-sync-entry.mjs
 scripts/.vs-room-entry.mjs
 .DS_Store
 *.log

@@ -35,6 +35,8 @@ import {
   type CoinMarksMap,
 } from "../notesStorage";
 import { updateLockedBoard } from "../socket";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { defaultEconomy, describeReward, localDateString, toRewardInput } from "../avatar/economy";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import StatusText from "../i18n/StatusText";
@@ -173,6 +175,10 @@ export default function Game({
   const showCelebration = Boolean(
     celebrationKey && celebrationKey !== dismissedCelebrationKey,
   );
+  const avatarApi = useAvatarOptional();
+  const celebrationReward = avatarApi
+    ? avatarApi.previewReward(state, playerId)
+    : describeReward(toRewardInput(state, playerId), defaultEconomy(), localDateString(new Date()));
   const myTurn =
     state.turnPlayerId === playerId &&
     !state.paused &&
@@ -909,6 +915,7 @@ export default function Game({
           busy={busy}
           canContinue={canContinueAfterSolve(state.players, playerId)}
           soloWin={isSoloWinOverBots(state.players, playerId)}
+          reward={celebrationReward}
           onContinue={() => setDismissedCelebrationKey(celebrationKey)}
           onRestart={() => {
             setDismissedCelebrationKey(celebrationKey);

@@ -1134,6 +1134,12 @@ button {
   font-weight: 700;
 }
 
+.celebration-modal .results-coins {
+  margin: -0.35rem 0 1rem;
+  text-align: center;
+  overflow: hidden;
+}
+
 .celebration-actions {
   display: flex;
   flex-direction: column;

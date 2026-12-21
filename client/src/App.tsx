@@ -809,6 +809,7 @@ function AppShell() {
     }
     setBusy(true);
     setError(null);
+    if (state && playerId) commitReward(state, playerId);
     const res = await withVsRetry(() => requestRestart());
     setBusy(false);
     if (!res.ok) setError(res);

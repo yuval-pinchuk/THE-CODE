@@ -3,10 +3,11 @@ import type { AvatarConfig } from "../../../shared/avatar";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import { useAvatarOptional } from "../avatar/AvatarContext";
 import { displayedAvatar } from "../avatar/display";
-import { defaultEconomy, describeReward, localDateString, toRewardInput, type RewardView } from "../avatar/economy";
+import { defaultEconomy, describeReward, localDateString, toRewardInput } from "../avatar/economy";
 import Avatar from "../components/Avatar";
 import Coins from "../components/Coins";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
+import RewardLine from "../components/RewardLine";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
@@ -387,32 +388,6 @@ function useCompactResults(): boolean {
     return () => media.removeEventListener("change", apply);
   }, []);
   return compact;
-}
-
-function SplitAmount({ text, amount }: { text: string; amount: string }) {
-  const index = text.indexOf(amount);
-  if (index < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, index)}
-      <bdi dir="ltr">{amount}</bdi>
-      {text.slice(index + amount.length)}
-    </>
-  );
-}
-
-function RewardLine({ view }: { view: RewardView }) {
-  const { t } = useI18n();
-  if (view.kind === "none") return null;
-  if (view.kind === "zero") return <p className="results-coins">{t("avatarRewardZero")}</p>;
-  if (view.kind === "cap") return <p className="results-coins">{t("avatarCapReached")}</p>;
-  const amount = `+${view.awarded}`;
-  return (
-    <p className="results-coins">
-      <SplitAmount text={t("avatarReward", { n: view.awarded })} amount={amount} />
-      {view.kind === "plus-cap" ? <span className="results-coins-cap">{t("avatarCapReached")}</span> : null}
-    </p>
-  );
 }
 
 function PodiumStep({

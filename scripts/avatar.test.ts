@@ -18,6 +18,7 @@ import {
   describeReward,
   purchase,
   toRewardInput,
+  uncappedReward,
   vsBucket,
   VS_COMPUTER_DAILY_CAP,
   type EconomyState,
@@ -442,8 +443,8 @@ describe("coin economy", () => {
     // Idempotent when RoundResults later mounts with the same roundId.
     const first = applyReward(economy(), toRewardInput(soloWinState("easy"), human), today);
     assert.equal(first.coins, 15);
-    const withResults = toRewardInput({
-      ...soloWinState("easy", {
+    const withResults = toRewardInput(
+      soloWinState("easy", {
         results: {
           roundId: "r-solo-win",
           entries: [
@@ -453,7 +454,7 @@ describe("coin economy", () => {
         },
       }),
       human,
-    });
+    );
     const second = applyReward(first, withResults, today);
     assert.equal(second, first);
     assert.equal(second.coins, 15);
@@ -461,11 +462,125 @@ describe("coin economy", () => {
     assert.equal(shown.awarded, 15);
     assert.equal(shown.kind, "plus");
 
-    // No synthesis when the human has not solved, or the bot already has.
+    // No synthesis when neither has solved, or both have (results should already exist).
     assert.equal(toRewardInput(soloWinState("easy", { meSolved: false }), human).results, null);
     assert.equal(applyReward(economy(), toRewardInput(soloWinState("easy", { meSolved: false }), human), today).coins, 0);
     assert.equal(toRewardInput(soloWinState("easy", { botSolved: true }), human).results, null);
     assert.equal(applyReward(economy(), toRewardInput(soloWinState("easy", { botSolved: true }), human), today).coins, 0);
+  });
+
+  test("vs-computer computer win awards 5 coins, upgrades on continue-and-solve, stays idempotent", () => {
+    const today = "2026-12-20";
+    const human = "p1";
+    const bot = "bot";
+    function computerWinState(patch: {
+      results?: RewardInput["results"];
+      roundId?: string;
+      meSolved?: boolean;
+      botSolved?: boolean;
+      difficulty?: RewardInput["difficulty"];
+    } = {}) {
+      return {
+        vsComputer: true as const,
+        difficulty: patch.difficulty ?? ("medium" as const),
+        phase: "playing",
+        roundId: patch.roundId ?? "r-bot-win",
+        results: patch.results === undefined ? null : patch.results,
+        players: [
+          { id: human, hasSolved: patch.meSolved ?? false },
+          { id: bot, isBot: true, hasSolved: patch.botSolved ?? true },
+        ],
+      };
+    }
+
+    const input = toRewardInput(computerWinState(), human);
+    assert.equal(input.results?.roundId, "r-bot-win");
+    assert.deepEqual(input.results?.entries, [
+      { playerId: bot, solveOrder: 1 },
+      { playerId: human, solveOrder: null },
+    ]);
+    const awarded = applyReward(economy(), input, today);
+    assert.equal(awarded.coins, 5);
+    assert.equal(awarded.lastAwardedRoundId, "r-bot-win");
+    assert.equal(awarded.lastAwardedCoins, 5);
+    assert.equal(awarded.dailyVsComputerEarned, 5);
+    assert.equal(awarded.lastAwardCapped, false);
+
+    // Restart/Leave re-apply for the same roundId adds 0 extra.
+    const again = applyReward(awarded, input, today);
+    assert.equal(again, awarded);
+    assert.equal(again.coins, 5);
+
+    // New roundId after Restart awards normally.
+    const nextRound = applyReward(
+      again,
+      toRewardInput(computerWinState({ roundId: "r-bot-win-2" }), human),
+      today,
+    );
+    assert.equal(nextRound.coins, 10);
+    assert.equal(nextRound.lastAwardedRoundId, "r-bot-win-2");
+    assert.equal(nextRound.lastAwardedCoins, 5);
+
+    // Continue-and-solve upgrade: same roundId, botOrder 1 + playerOrder 2 → 10-coin tier, +5 delta only.
+    const first = applyReward(economy(), toRewardInput(computerWinState(), human), today);
+    assert.equal(first.coins, 5);
+    const upgradedInput = toRewardInput(
+      computerWinState({
+        meSolved: true,
+        botSolved: true,
+        results: {
+          roundId: "r-bot-win",
+          entries: [
+            { playerId: bot, solveOrder: 1 },
+            { playerId: human, solveOrder: 2 },
+          ],
+        },
+      }),
+      human,
+    );
+    assert.equal(uncappedReward(upgradedInput), 10);
+    const preview = describeReward(upgradedInput, first, today);
+    assert.equal(preview.awarded, 10);
+    assert.equal(preview.kind, "plus");
+    const upgraded = applyReward(first, upgradedInput, today);
+    assert.equal(upgraded.coins, 10);
+    assert.equal(upgraded.lastAwardedRoundId, "r-bot-win");
+    assert.equal(upgraded.lastAwardedCoins, 10);
+    assert.equal(upgraded.dailyVsComputerEarned, 10);
+    const repeatUpgrade = applyReward(upgraded, upgradedInput, today);
+    assert.equal(repeatUpgrade, upgraded);
+    assert.equal(repeatUpgrade.coins, 10);
+    assert.equal(describeReward(upgradedInput, upgraded, today).awarded, 10);
+
+    // Daily cap edge: 98 earned → computer win +2 capped; continuing to solve adds 0 and stays capped.
+    const nearCap = economy({ dailyVsComputerDate: today, dailyVsComputerEarned: 98, coins: 0 });
+    const cappedWin = applyReward(nearCap, toRewardInput(computerWinState({ roundId: "r-cap-bot" }), human), today);
+    assert.equal(cappedWin.coins, 2);
+    assert.equal(cappedWin.dailyVsComputerEarned, VS_COMPUTER_DAILY_CAP);
+    assert.equal(cappedWin.lastAwardCapped, true);
+    assert.equal(cappedWin.lastAwardedCoins, 2);
+    const cappedUpgradeInput = toRewardInput(
+      computerWinState({
+        roundId: "r-cap-bot",
+        meSolved: true,
+        botSolved: true,
+        results: {
+          roundId: "r-cap-bot",
+          entries: [
+            { playerId: bot, solveOrder: 1 },
+            { playerId: human, solveOrder: 2 },
+          ],
+        },
+      }),
+      human,
+    );
+    const cappedUpgrade = applyReward(cappedWin, cappedUpgradeInput, today);
+    assert.equal(cappedUpgrade, cappedWin);
+    assert.equal(cappedUpgrade.coins, 2);
+    assert.equal(cappedUpgrade.lastAwardedCoins, 2);
+    assert.equal(cappedUpgrade.lastAwardCapped, true);
+    assert.equal(describeReward(cappedUpgradeInput, cappedWin, today).awarded, 2);
+    assert.equal(describeReward(cappedUpgradeInput, cappedWin, today).kind, "plus-cap");
   });
 
   test("multiplayer places, forfeits, and roundId dedup", () => {
@@ -663,11 +778,13 @@ describe("avatar copy", () => {
     assert.equal(copy.avatarNone, "None");
     assert.equal(hebrew.avatarNone, "ללא");
     const shop = readFileSync(path.join(repoRoot, "client/src/screens/AvatarShop.tsx"), "utf8");
+    const rewardLine = readFileSync(path.join(repoRoot, "client/src/components/RewardLine.tsx"), "utf8");
     const results = readFileSync(path.join(repoRoot, "client/src/screens/RoundResults.tsx"), "utf8");
     const avatar = readFileSync(path.join(repoRoot, "client/src/components/Avatar.tsx"), "utf8");
     const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
     assert.match(shop, /<bdi dir="ltr">/);
-    assert.match(results, /<bdi dir="ltr">/);
+    assert.match(rewardLine, /<bdi dir="ltr">/);
+    assert.match(results, /RewardLine/);
     assert.match(avatar, /dir="ltr"/);
     assert.match(avatar, /aria-hidden=\{decorative \? true : undefined\}/);
     assert.match(css, /html\[dir="rtl"\] \.settings-back-icon \{\s*transform: scaleX\(-1\);/);

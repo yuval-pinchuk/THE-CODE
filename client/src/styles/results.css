@@ -583,6 +583,20 @@
     height: 32px;
   }
 
+  .podium-block {
+    padding: 1px 4px 2px;
+    gap: 0;
+  }
+
+  .podium-name {
+    font-size: 0.85rem;
+    line-height: 1.1;
+  }
+
+  .podium-place-num {
+    font-size: 0.9rem;
+  }
+
   .podium-place-1 .podium-block { height: 72px; }
   .podium-place-2 .podium-block { height: 52px; }
   .podium-place-3 .podium-block { height: 40px; }

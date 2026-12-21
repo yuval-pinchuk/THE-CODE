@@ -2636,6 +2636,12 @@ html[dir="rtl"] .avatar-root {
   gap: 0.4rem;
   overflow-x: auto;
   padding-bottom: 0.45rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.avatar-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .avatar-tab {
@@ -2695,7 +2701,19 @@ html[dir="rtl"] .avatar-root {
   border-color: #0b3d4a;
 }
 
-.avatar-tile-name,
+.avatar-tile-name {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  text-wrap: balance;
+  font-size: 0.76rem;
+  line-height: 1.18;
+}
+
 .avatar-tile-state {
   max-width: 100%;
   overflow: hidden;

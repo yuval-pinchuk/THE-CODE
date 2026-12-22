@@ -2016,7 +2016,7 @@ export function startVsComputer(
   };
 }
 
-/** Cosmetic update. Applied only while the player is seated and the room is in the lobby. */
+/** Cosmetic update. Applied while the player is seated in any room phase. Does not mutate frozen podium snapshots. */
 export function updateAvatar(
   roomCode: string,
   playerId: string,
@@ -2024,7 +2024,7 @@ export function updateAvatar(
 ): { applied: boolean; room?: Room; states?: Map<string, PublicRoomState> } {
   const room = rooms.get(roomCode);
   const player = room?.players.find((item) => item.id === playerId && !item.isBot);
-  if (!room || !player || room.phase !== "lobby") return { applied: false };
+  if (!room || !player) return { applied: false };
   adoptAvatar(room, player, raw);
   return { applied: true, room, states: broadcastStates(room) };
 }

@@ -1,0 +1,8 @@
+Chrome: /usr/local/bin/google-chrome
+Server ready.
+PASS S1 Vs Computer HE 360×640: entry present, Color tab, face edit, close restored room (pill=3,200)
+PASS S5 EN 360px LTR header + Back closes shop only
+PASS S2 Multiplayer room 9985: live hat update on Bea within 2s, Ada stayed connected
+PASS S4 phase transition: Avatar & Shop stayed open, close revealed room
+PASS S3 purchase path: before=500 after=350 header=350 (double-click charged once)
+Pre-PR #107 verification complete.

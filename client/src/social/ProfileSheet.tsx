@@ -13,15 +13,17 @@ import {
   type ModeStats,
   type MyStatsResponse,
 } from "./api";
+import AchievementsPanel from "./AchievementsPanel";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
 import { readCachedMyStats, writeCachedMyStats } from "./storage";
 
 export type ProfileTarget =
-  | { kind: "self" }
+  | { kind: "self"; view?: "stats" | "achievements" }
   | { kind: "friend"; friend: FriendCard };
 
 type TabId = "all" | "multiplayer" | "computer";
+type ViewId = "stats" | "achievements";
 
 type Props = {
   target: ProfileTarget;
@@ -32,6 +34,7 @@ type Props = {
   onMessage?: (friendUserId: string) => void;
   onInvite?: (friendUserId: string) => void;
   onPlayFirstGame?: () => void;
+  onChooseHandle?: () => void;
 };
 
 function formatInt(n: number, locale: string): string {
@@ -75,6 +78,7 @@ export default function ProfileSheet({
   onMessage,
   onInvite,
   onPlayFirstGame,
+  onChooseHandle,
 }: Props) {
   const { t, locale } = useI18n();
   const social = useSocial();
@@ -85,6 +89,11 @@ export default function ProfileSheet({
   useBackHandler(closeOrBack, true, BackPriority.settings);
   useEffect(() => registerSocialSurface(), []);
 
+  const [view, setView] = useState<ViewId>(
+    isSelf && target.kind === "self" && target.view === "achievements"
+      ? "achievements"
+      : "stats",
+  );
   const [tab, setTab] = useState<TabId>("all");
   const [loading, setLoading] = useState(true);
   const [offlineCached, setOfflineCached] = useState(false);
@@ -238,7 +247,7 @@ export default function ProfileSheet({
           {isSelf ? (
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-ghost ach-inline-btn"
               onClick={() => onEditLook?.()}
             >
               {t("profileEditLook")}
@@ -247,14 +256,14 @@ export default function ProfileSheet({
             <>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary ach-inline-btn"
                 onClick={() => onMessage?.(target.friend.userId)}
               >
                 {t("profileMessage")}
               </button>
               <button
                 type="button"
-                className="btn btn-coral"
+                className="btn btn-coral ach-inline-btn"
                 onClick={() => onInvite?.(target.friend.userId)}
               >
                 {t("profileInvite")}
@@ -269,23 +278,61 @@ export default function ProfileSheet({
           )}
         </div>
 
-        {offlineCached ? (
+        {isSelf ? (
+          <div
+            className="profile-view-toggle"
+            role="tablist"
+            aria-label={t("profileViewToggleAria")}
+          >
+            <button
+              type="button"
+              role="tab"
+              className={`profile-view-tab ach-inline-btn${view === "stats" ? " is-active" : ""}`}
+              aria-selected={view === "stats"}
+              onClick={() => setView("stats")}
+            >
+              {t("profileViewStats")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`profile-view-tab ach-inline-btn${view === "achievements" ? " is-active" : ""}`}
+              aria-selected={view === "achievements"}
+              onClick={() => setView("achievements")}
+            >
+              {t("profileViewAchievements")}
+            </button>
+          </div>
+        ) : null}
+
+        {view === "achievements" && isSelf ? (
+          <div className="profile-body">
+            <AchievementsPanel
+              onChooseHandle={() => {
+                onClose();
+                onChooseHandle?.();
+              }}
+            />
+          </div>
+        ) : null}
+
+        {view === "stats" && offlineCached ? (
           <p className="social-status" role="status">
             {t("profileOffline")}
           </p>
         ) : null}
-        {error ? (
+        {view === "stats" && error ? (
           <div className="profile-error">
             <p className="social-status" role="status">
               {error}
             </p>
-            <button type="button" className="btn btn-ghost" onClick={() => void load()}>
+            <button type="button" className="btn btn-ghost ach-inline-btn" onClick={() => void load()}>
               {t("profileRetry")}
             </button>
           </div>
         ) : null}
 
-        {hidden ? (
+        {view === "stats" && hidden ? (
           <div className="profile-hidden">
             <img src="/icons/lock.svg" alt="" width={36} height={36} />
             <p className="profile-hidden-title">{t("profileHidden")}</p>
@@ -293,7 +340,7 @@ export default function ProfileSheet({
           </div>
         ) : null}
 
-        {!hidden && !error ? (
+        {view === "stats" && !hidden && !error ? (
           <>
             <div className="social-tabs profile-tabs" role="tablist" aria-label={t("profileTitleOwn")}>
               {(

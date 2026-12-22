@@ -1,0 +1,200 @@
+{
+  "version": "1.0",
+  "feature": "#112 Achievements & Exclusive Lock-Bot Unlockables",
+  "rules": {
+    "coinRewards": false,
+    "hidden": false,
+    "permanent": "Once unlocked, an achievement and its exclusive item stay unlocked forever (even if the source metric drops, e.g. unfriending after social_5).",
+    "evaluation": "Server evaluates after every #111 stats write (personal end, abandon, medal settlement, retro #106 settlement) and after every accepted friend request (#109). Insert is idempotent.",
+    "backfill": "On first load after deploy, achievements already met by existing #111/#109 data unlock silently (no banner storm); they appear as unlocked in the Achievements tab."
+  },
+  "exclusiveItems": [
+    {
+      "id": "glasses_monocle_gold",
+      "slot": "glasses",
+      "layer": "glasses",
+      "file": "assets/exclusive/glasses_monocle_gold.webp",
+      "svg": "assets/exclusive/svg/glasses_monocle_gold.svg",
+      "unlockedBy": "social_5",
+      "priceCoins": null,
+      "he": "מונוקל מוזהב",
+      "en": "Golden Monocle"
+    },
+    {
+      "id": "hat_laurel",
+      "slot": "hat",
+      "layer": "hat",
+      "hidesShackle": true,
+      "file": "assets/exclusive/hat_laurel.webp",
+      "svg": "assets/exclusive/svg/hat_laurel.svg",
+      "unlockedBy": "hard_ai_win",
+      "priceCoins": null,
+      "he": "זר דפנה מוזהב",
+      "en": "Golden Laurel Crown"
+    },
+    {
+      "id": "finish_obsidian_gold",
+      "slot": "finish",
+      "layer": "body_or_finish",
+      "replacesBody": true,
+      "file": "assets/exclusive/finish_obsidian_gold.webp",
+      "svg": "assets/exclusive/svg/finish_obsidian_gold.svg",
+      "unlockedBy": "solve_100",
+      "priceCoins": null,
+      "he": "אובסידיאן וזהב",
+      "en": "Obsidian Gold"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "first_solve",
+      "tier": 1,
+      "metric": "solved_total",
+      "target": 1,
+      "rewardItemId": null,
+      "he": {
+        "title": "פיצוח ראשון",
+        "desc": "פותרים קוד בפעם הראשונה"
+      },
+      "en": {
+        "title": "First Crack",
+        "desc": "Solve a code for the first time"
+      }
+    },
+    {
+      "id": "first_mp_win",
+      "tier": 1,
+      "metric": "mp_gold_guess_medals",
+      "target": 1,
+      "rewardItemId": null,
+      "he": {
+        "title": "מקום ראשון",
+        "desc": "זוכים במדליית זהב ראשונה במולטיפלייר"
+      },
+      "en": {
+        "title": "First Place",
+        "desc": "Win a first multiplayer gold medal"
+      }
+    },
+    {
+      "id": "social_5",
+      "tier": 1,
+      "metric": "accepted_friends",
+      "target": 5,
+      "rewardItemId": "glasses_monocle_gold",
+      "he": {
+        "title": "חבורה סודית",
+        "desc": "מוסיפים 5 חברים מאושרים"
+      },
+      "en": {
+        "title": "Secret Circle",
+        "desc": "Have 5 accepted friends"
+      }
+    },
+    {
+      "id": "hard_ai_win",
+      "tier": 1,
+      "metric": "computer_wins_hard",
+      "target": 1,
+      "rewardItemId": "hat_laurel",
+      "he": {
+        "title": "אלופי המחשב",
+        "desc": "מנצחים את המחשב ברמה קשה"
+      },
+      "en": {
+        "title": "Computer Champions",
+        "desc": "Beat the computer on Hard"
+      }
+    },
+    {
+      "id": "streak_5",
+      "tier": 2,
+      "metric": "best_streak_all",
+      "target": 5,
+      "rewardItemId": null,
+      "he": {
+        "title": "על הגל",
+        "desc": "פותרים 5 קודים ברצף"
+      },
+      "en": {
+        "title": "On a Roll",
+        "desc": "Solve 5 codes in a row"
+      }
+    },
+    {
+      "id": "quick_solve",
+      "tier": 2,
+      "metric": "solved_in_guesses_lte_3",
+      "target": 1,
+      "rewardItemId": null,
+      "he": {
+        "title": "בזק",
+        "desc": "פותרים קוד ב-3 ניחושים או פחות"
+      },
+      "en": {
+        "title": "Lightning",
+        "desc": "Solve a code in 3 guesses or fewer"
+      }
+    },
+    {
+      "id": "mp_10_games",
+      "tier": 2,
+      "metric": "mp_games",
+      "target": 10,
+      "rewardItemId": null,
+      "he": {
+        "title": "שחקני צוות",
+        "desc": "משחקים 10 משחקי מולטיפלייר"
+      },
+      "en": {
+        "title": "Team Players",
+        "desc": "Play 10 multiplayer games"
+      }
+    },
+    {
+      "id": "gold_10",
+      "tier": 2,
+      "metric": "gold_guess_medals_total",
+      "target": 50,
+      "rewardItemId": null,
+      "he": {
+        "title": "אוספי זהב",
+        "desc": "אוספים 50 מדליות זהב בניחושים"
+      },
+      "en": {
+        "title": "Gold Collectors",
+        "desc": "Collect 50 gold guess medals"
+      }
+    },
+    {
+      "id": "solve_50",
+      "tier": 3,
+      "metric": "solved_total",
+      "target": 50,
+      "rewardItemId": null,
+      "he": {
+        "title": "מפצחים ותיקים",
+        "desc": "פותרים 50 קודים"
+      },
+      "en": {
+        "title": "Veteran Crackers",
+        "desc": "Solve 50 codes"
+      }
+    },
+    {
+      "id": "solve_100",
+      "tier": 3,
+      "metric": "solved_total",
+      "target": 100,
+      "rewardItemId": "finish_obsidian_gold",
+      "he": {
+        "title": "אגדת Nine Lock",
+        "desc": "פותרים 100 קודים"
+      },
+      "en": {
+        "title": "Nine Lock Legend",
+        "desc": "Solve 100 codes"
+      }
+    }
+  ]
+}

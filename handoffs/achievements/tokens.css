@@ -1,0 +1,87 @@
+/* Nine Lock · #112 Achievements & Exclusive Unlockables — visual tokens.
+   Palette from #107–#111: navy #0b3d4a, teal #1a7f6e, coral #ff6b4a / #c8391c, gold #f5c518, cream #fff8ef, ink #12323c. */
+
+:root {
+  /* Profile view toggle (סטטיסטיקות | הישגים) inside "הפרופיל שלי" (#111). Sits under the identity card. */
+  --profile-view-toggle-bg: rgba(11, 61, 74, 0.08);
+  --profile-view-toggle-pad: 4px;
+  --profile-view-tab-min-height: 44px;
+  --profile-view-tab-active-bg: #ffffff;
+  --profile-view-tab-active-fg: #146357;
+  --profile-view-tab-font: 15px;
+  --ach-count-badge-bg: #0b3d4a;
+  --ach-count-badge-fg: #ffffff;
+  --ach-count-badge-font: 12px;           /* "4/10" always dir="ltr" */
+
+  /* Summary row */
+  --ach-summary-font: 14px;
+  --ach-summary-fg: #3a5862;
+  --ach-tier-label-font: 13px;
+  --ach-tier-label-fg: #3a5862;
+
+  /* Achievement card */
+  --ach-card-bg: #ffffff;
+  --ach-card-border: 1.5px solid #e3dccf;
+  --ach-card-radius: 16px;
+  --ach-card-pad: 8px 10px;
+  --ach-card-gap: 8px;
+  --ach-card-min-height: 64px;
+  --ach-card-unlocked-bg: #fff9e6;
+  --ach-card-unlocked-border: 1.5px solid #efd98a;
+  --ach-icon-size: 40px;
+  --ach-icon-unlocked-bg: #f5c518;
+  --ach-icon-locked-bg: #ece7dd;
+  --ach-title-font: 16px;
+  --ach-title-fg: #0b3d4a;
+  --ach-desc-font: 13px;
+  --ach-desc-fg: #3a5862;
+  --ach-reward-preview-size: 44px;        /* mini Lock-Bot wearing the exclusive item */
+
+  /* Progress bar */
+  --ach-progress-height: 8px;
+  --ach-progress-radius: 999px;
+  --ach-progress-track: #ece7dd;
+  --ach-progress-fill: #1a7f6e;
+  --ach-progress-fill-done: #d9a60b;
+  --ach-progress-text-font: 13px;         /* "37/100" always dir="ltr" next to the bar, never color-only */
+
+  /* Exclusive badge in shop (#103/#107) */
+  --exclusive-badge-bg: linear-gradient(135deg, #6d3fa8, #4b2a7a);
+  --exclusive-badge-fg: #ffe27a;
+  --exclusive-badge-border: 1px solid #d9a60b;
+  --exclusive-badge-font: 11.5px;
+  --exclusive-badge-radius: 999px;
+  --exclusive-tile-locked-bg: #f6f1fb;
+  --exclusive-tile-locked-border: 2px dashed #b9a3d6;
+  --exclusive-tile-unlocked-border: 2px solid #d9a60b;
+  --exclusive-lock-icon: #4b2a7a;
+  --exclusive-hint-bg: #f6f1fb;
+  --exclusive-hint-border: 1.5px solid #d8c9ec;
+  --exclusive-hint-radius: 14px;
+  --exclusive-hint-font: 14px;
+
+  /* Non-blocking unlock banner (top toast) */
+  --ach-banner-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  --ach-banner-inset-x: 12px;
+  --ach-banner-bg: #0b3d4a;
+  --ach-banner-fg: #fff8ef;
+  --ach-banner-accent: #f5c518;
+  --ach-banner-radius: 18px;
+  --ach-banner-pad: 8px 10px;
+  --ach-banner-shadow: 0 8px 24px rgba(11, 61, 74, 0.28);
+  --ach-banner-z: 30;                     /* above profile sheet (40? no: sheet is 40) -> banner only appears on Home / after podium+coins; never above podium or coin popup */
+  --ach-banner-preview-size: 44px;
+  --ach-banner-action-min-height: 44px;
+  --ach-banner-action-bg: #f5c518;
+  --ach-banner-action-fg: #0b3d4a;
+  --ach-banner-enter-ms: 240ms;
+  --ach-banner-visible-ms: 6000ms;        /* auto-dismiss after 6 s from fully visible; swipe up / × dismisses */
+}
+
+/* bidi helpers */
+.nl-num, .nl-badge, .nl-handle { direction: ltr; unicode-bidi: isolate; }
+.nl-name-handle { display: inline-flex; align-items: baseline; gap: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --ach-banner-enter-ms: 0ms; }
+}

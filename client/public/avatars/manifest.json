@@ -11,8 +11,8 @@
     "shackle": 1,
     "bodies": 8,
     "faces": 6,
-    "accessories": 15,
-    "total": 32
+    "accessories": 18,
+    "total": 35
   },
   "layers": [
     {
@@ -52,6 +52,16 @@
       "exists": true
     },
     {
+      "file": "accessories/finish_obsidian_gold.webp",
+      "bytes": 6356,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true,
+      "replacesBody": true
+    },
+    {
       "file": "accessories/glasses_aviator.webp",
       "bytes": 1508,
       "w": 256,
@@ -63,6 +73,15 @@
     {
       "file": "accessories/glasses_cyber.webp",
       "bytes": 1814,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true
+    },
+    {
+      "file": "accessories/glasses_monocle_gold.webp",
+      "bytes": 2996,
       "w": 256,
       "h": 256,
       "format": "WEBP",
@@ -122,6 +141,16 @@
       "format": "WEBP",
       "alpha": true,
       "exists": true
+    },
+    {
+      "file": "accessories/hat_laurel.webp",
+      "bytes": 4796,
+      "w": 256,
+      "h": 256,
+      "format": "WEBP",
+      "alpha": true,
+      "exists": true,
+      "hidesShackle": true
     },
     {
       "file": "accessories/side_antennas.webp",
@@ -346,6 +375,17 @@
       "hidesShackle": true
     },
     {
+      "id": "hat_laurel",
+      "slot": "hat",
+      "tier": "legendary",
+      "price": 0,
+      "file": "accessories/hat_laurel.webp",
+      "bytes": 4796,
+      "exists": true,
+      "exclusive": true,
+      "hidesShackle": true
+    },
+    {
       "id": "glasses_round",
       "slot": "glasses",
       "tier": "free",
@@ -380,6 +420,16 @@
       "file": "accessories/glasses_cyber.webp",
       "bytes": 1814,
       "exists": true
+    },
+    {
+      "id": "glasses_monocle_gold",
+      "slot": "glasses",
+      "tier": "legendary",
+      "price": 0,
+      "file": "accessories/glasses_monocle_gold.webp",
+      "bytes": 2996,
+      "exists": true,
+      "exclusive": true
     },
     {
       "id": "finish_chrome",
@@ -426,6 +476,18 @@
       "replacesFormerSlot": "neck"
     },
     {
+      "id": "finish_obsidian_gold",
+      "slot": "finish",
+      "tier": "legendary",
+      "price": 0,
+      "file": "accessories/finish_obsidian_gold.webp",
+      "bytes": 6356,
+      "exists": true,
+      "exclusive": true,
+      "replacesBody": true,
+      "replacesFormerSlot": "neck"
+    },
+    {
       "id": "side_antennas",
       "slot": "side",
       "tier": "common",
@@ -460,20 +522,20 @@
     }
   ],
   "stats": {
-    "maxFileBytes": 7234,
-    "avgFileBytes": 3617,
-    "totalBytes": 115738,
+    "maxFileBytes": 9158,
+    "avgFileBytes": 3788,
+    "totalBytes": 132584,
     "limitPerFileBytes": 15000,
-    "worstCaseCompositeBytes": 31096,
+    "worstCaseCompositeBytes": 34872,
     "worstCaseCompositeBreakdown": {
       "bg": 2552,
       "side_behind": 4504,
-      "body_or_finish": 7234,
+      "body_or_finish": 9158,
       "shackle": 1906,
       "face": 3358,
       "side_over": 5460,
       "glasses": 3138,
-      "hat": 2944
+      "hat": 4796
     },
     "limitCompositeBytes": 80000,
     "worstCaseNote": "Conservative upper bound: sums max side_behind + side_over although only one side item can be equipped.",

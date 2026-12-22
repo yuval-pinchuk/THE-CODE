@@ -1,0 +1,196 @@
+{
+  "note": "Hebrew is gender-neutral with zero slash forms. Render every {n}, {x}/{y}, percentage and @handle inside dir=\"ltr\". A Hebrew name + @handle on one line uses gap: 6px.",
+  "profileTabs": {
+    "stats": {
+      "he": "סטטיסטיקות",
+      "en": "Statistics"
+    },
+    "achievements": {
+      "he": "הישגים",
+      "en": "Achievements"
+    }
+  },
+  "summary": {
+    "he": "נפתחו {x} מתוך {y}",
+    "en": "{x} of {y} unlocked"
+  },
+  "tiers": {
+    "1": {
+      "he": "פתיחה מהירה",
+      "en": "Quick start"
+    },
+    "2": {
+      "he": "מיומנות והתמדה",
+      "en": "Skill & persistence"
+    },
+    "3": {
+      "he": "יוקרה לאורך זמן",
+      "en": "Long-term prestige"
+    }
+  },
+  "status": {
+    "unlocked": {
+      "he": "נפתח",
+      "en": "Unlocked"
+    },
+    "locked": {
+      "he": "נעול",
+      "en": "Locked"
+    },
+    "progress": {
+      "he": "{x}/{y}",
+      "en": "{x}/{y}",
+      "ltr": true
+    },
+    "rewardUnlocked": {
+      "he": "נפתח · {item}",
+      "en": "Unlocked · {item}"
+    },
+    "rewardLocked": {
+      "he": "פרס: {item}",
+      "en": "Reward: {item}"
+    }
+  },
+  "items": {
+    "glasses_monocle_gold": {
+      "he": "מונוקל מוזהב",
+      "en": "Golden Monocle"
+    },
+    "hat_laurel": {
+      "he": "זר דפנה מוזהב",
+      "en": "Golden Laurel Crown"
+    },
+    "finish_obsidian_gold": {
+      "he": "אובסידיאן וזהב",
+      "en": "Obsidian Gold"
+    }
+  },
+  "shop": {
+    "exclusiveBadge": {
+      "he": "בלעדי להישג",
+      "en": "Achievement exclusive"
+    },
+    "lockedExclusive": {
+      "he": "נעול · הישג",
+      "en": "Locked · achievement"
+    },
+    "unlockedExclusive": {
+      "he": "נפתח · לבישה",
+      "en": "Unlocked · Wear"
+    },
+    "equippedExclusive": {
+      "he": "✓ בלבישה",
+      "en": "✓ Wearing"
+    },
+    "hintLocked": {
+      "he": "נפתח בהישג \"{achievement}\" · {x}/{y}",
+      "en": "Unlocked by the \"{achievement}\" achievement · {x}/{y}"
+    },
+    "hintUnlocked": {
+      "he": "נפתח בהישג \"{achievement}\" · אפשר ללבוש בחינם",
+      "en": "Unlocked by the \"{achievement}\" achievement · free to wear"
+    },
+    "hintAction": {
+      "he": "להישגים",
+      "en": "See achievements"
+    },
+    "noBuy": {
+      "he": "אי אפשר לקנות את הפריט הזה במטבעות.",
+      "en": "This item can't be bought with coins."
+    }
+  },
+  "banner": {
+    "single": {
+      "he": "נפתח הישג: {achievement}!",
+      "en": "Achievement unlocked: {achievement}!"
+    },
+    "singleWithItem": {
+      "he": "נפתח הישג: {achievement}! · נפתח {item}",
+      "en": "Achievement unlocked: {achievement}! · {item} unlocked"
+    },
+    "multiple": {
+      "he": "נפתחו {n} הישגים!",
+      "en": "{n} achievements unlocked!"
+    },
+    "wearNow": {
+      "he": "לבישה עכשיו",
+      "en": "Wear now"
+    },
+    "view": {
+      "he": "צפייה",
+      "en": "View"
+    },
+    "dismiss": {
+      "he": "סגירה",
+      "en": "Dismiss"
+    },
+    "worn": {
+      "he": "{item} בלבישה",
+      "en": "{item} equipped"
+    }
+  },
+  "states": {
+    "guest": {
+      "he": "הישגים נשמרים אחרי בחירת כינוי.",
+      "en": "Achievements are saved after choosing a handle."
+    },
+    "guestCta": {
+      "he": "לבחירת כינוי",
+      "en": "Choose a handle"
+    },
+    "empty": {
+      "he": "כל הישג מציג כאן את ההתקדמות. המשחק הבא יכול לפתוח את הראשון.",
+      "en": "Every achievement shows its progress here. The next game can unlock the first one."
+    },
+    "offline": {
+      "he": "אין חיבור. מוצגים הישגים שמורים מהפעם האחרונה.",
+      "en": "Offline. Showing the last saved achievements."
+    },
+    "error": {
+      "he": "לא הצלחנו לטעון את ההישגים.",
+      "en": "Couldn't load achievements."
+    },
+    "retry": {
+      "he": "ניסיון נוסף",
+      "en": "Try again"
+    }
+  },
+  "aria": {
+    "profileTabs": {
+      "he": "תצוגת פרופיל",
+      "en": "Profile view"
+    },
+    "achievementsTab": {
+      "he": "הישגים, נפתחו {x} מתוך {y}",
+      "en": "Achievements, {x} of {y} unlocked"
+    },
+    "card": {
+      "he": "{title}. {desc}. התקדמות {x} מתוך {y}. {status}",
+      "en": "{title}. {desc}. Progress {x} of {y}. {status}"
+    },
+    "progressBar": {
+      "he": "התקדמות {title}: {x} מתוך {y}",
+      "en": "{title} progress: {x} of {y}"
+    },
+    "exclusiveLocked": {
+      "he": "{item}, בלעדי להישג, נעול. נפתח בהישג {achievement}, התקדמות {x} מתוך {y}",
+      "en": "{item}, achievement exclusive, locked. Unlocked by {achievement}, progress {x} of {y}"
+    },
+    "exclusiveUnlocked": {
+      "he": "{item}, בלעדי להישג, נפתח. לבישה",
+      "en": "{item}, achievement exclusive, unlocked. Wear"
+    },
+    "banner": {
+      "he": "נפתח הישג: {achievement}",
+      "en": "Achievement unlocked: {achievement}"
+    },
+    "bannerClose": {
+      "he": "סגירת הודעת ההישג",
+      "en": "Dismiss achievement notice"
+    },
+    "rewardPreview": {
+      "he": "תצוגה של הפריט {item} על Lock-Bot",
+      "en": "Preview of {item} on Lock-Bot"
+    }
+  }
+}

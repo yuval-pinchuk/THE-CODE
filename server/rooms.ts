@@ -39,6 +39,7 @@ import {
 import { clearSettlementsForTests, settleRoundForAbsentees } from "./settlements.js";
 import { getSocialDb } from "./db/index.js";
 import { recordMatchStats } from "./social/stats.js";
+import { evaluateAchievements } from "./social/achievements.js";
 
 const RECONNECT_GRACE_MS = 15 * 60_000;
 /** Matchmade lobbies drop away players sooner so they can't block the room from filling. */
@@ -440,7 +441,8 @@ function maybeRecordMultiplayerStats(
   if (room.phase !== "playing" && room.phase !== "setup") return;
   const medals = sumPlayerGuessMedals(room, player.id);
   try {
-    recordMatchStats(getSocialDb(), room.roundId, player.socialUserId, {
+    const db = getSocialDb();
+    const applied = recordMatchStats(db, room.roundId, player.socialUserId, {
       mode: "multiplayer",
       difficulty: null,
       outcome,
@@ -450,9 +452,30 @@ function maybeRecordMultiplayerStats(
       startedAt: room.createdAt,
       endedAt: Date.now(),
     });
+    if (applied.applied) {
+      // Live unlocks (seen_at NULL); socket emit is wired from social routes / index.
+      const result = evaluateAchievements(db, player.socialUserId, { silent: false });
+      if (result.newlyUnlocked.length > 0) {
+        roomAchievementEmit?.(player.socialUserId, result);
+      }
+    }
   } catch {
     /* stats must never break gameplay */
   }
+}
+
+/** Optional hook so rooms can emit achievement:unlocked without importing Socket.IO. */
+let roomAchievementEmit:
+  | ((
+      userId: string,
+      result: { newlyUnlocked: { id: string; rewardItemId: string | null }[]; unlockedCount: number },
+    ) => void)
+  | null = null;
+
+export function setRoomAchievementEmitter(
+  fn: typeof roomAchievementEmit,
+): void {
+  roomAchievementEmit = fn;
 }
 
 /** Finish a personal game and record multiplayer stats on first transition. */

@@ -39,6 +39,16 @@ function loadSocket(): Promise<SocketLike> {
   return socketPromise;
 }
 
+export type PendingAchievementUnlock = {
+  id: string;
+  rewardItemId: string | null;
+};
+
+export type ProfileTargetState =
+  | null
+  | { kind: "self"; view?: "stats" | "achievements" }
+  | { kind: "friend"; friendUserId: string };
+
 type SocialState = {
   ready: boolean;
   account: AccountSnapshot | null;
@@ -49,15 +59,17 @@ type SocialState = {
   pendingAddTarget: { userId: string; name: string } | null;
   friendsOpen: boolean;
   handleOpen: boolean;
-  /** Own profile or a friend's userId for ProfileSheet (#111). */
-  profileTarget: null | { kind: "self" } | { kind: "friend"; friendUserId: string };
+  /** Own profile or a friend's userId for ProfileSheet (#111/#112). */
+  profileTarget: ProfileTargetState;
+  /** Unseen achievement unlocks waiting for the non-blocking banner (#112). */
+  pendingAchievements: PendingAchievementUnlock[];
   setFriendsOpen: (open: boolean) => void;
   setHandleOpen: (open: boolean) => void;
-  setProfileTarget: (
-    target: null | { kind: "self" } | { kind: "friend"; friendUserId: string },
-  ) => void;
+  setProfileTarget: (target: ProfileTargetState) => void;
   setToast: (message: string | null) => void;
   setPendingAddTarget: (target: { userId: string; name: string } | null) => void;
+  queueAchievements: (items: PendingAchievementUnlock[]) => void;
+  clearPendingAchievements: (ids: string[]) => void;
   refreshAccount: () => Promise<AccountSnapshot | null>;
   refreshFriends: () => Promise<void>;
   applyAccount: (snapshot: AccountSnapshot) => void;
@@ -82,9 +94,30 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [handleOpen, setHandleOpen] = useState(false);
-  const [profileTarget, setProfileTarget] = useState<
-    null | { kind: "self" } | { kind: "friend"; friendUserId: string }
-  >(null);
+  const [profileTarget, setProfileTarget] = useState<ProfileTargetState>(null);
+  const [pendingAchievements, setPendingAchievements] = useState<
+    PendingAchievementUnlock[]
+  >([]);
+
+  const queueAchievements = useCallback((items: PendingAchievementUnlock[]) => {
+    if (!items.length) return;
+    setPendingAchievements((prev) => {
+      const seen = new Set(prev.map((p) => p.id));
+      const next = [...prev];
+      for (const item of items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        next.push(item);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearPendingAchievements = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    const drop = new Set(ids);
+    setPendingAchievements((prev) => prev.filter((p) => !drop.has(p.id)));
+  }, []);
 
   const applyAccount = useCallback((snapshot: AccountSnapshot) => {
     setAccount(snapshot);
@@ -209,6 +242,26 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       resetLocalAccount();
       void refreshAccount().then(() => authSocket());
     };
+    const onAchievement = (...args: unknown[]) => {
+      const payload = (args[0] ?? {}) as {
+        achievements?: PendingAchievementUnlock[];
+      };
+      const list = Array.isArray(payload.achievements) ? payload.achievements : [];
+      queueAchievements(
+        list.filter((a) => a && typeof a.id === "string").map((a) => ({
+          id: a.id,
+          rewardItemId: a.rewardItemId ?? null,
+        })),
+      );
+      const exclusives = list
+        .map((a) => a.rewardItemId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0);
+      if (exclusives.length) {
+        window.dispatchEvent(
+          new CustomEvent("ninelock:exclusives", { detail: exclusives }),
+        );
+      }
+    };
 
     void loadSocket().then((s) => {
       if (cancelled) return;
@@ -219,6 +272,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       socket.on("friend:removed", onRemoved);
       socket.on("presence:update", onPresence);
       socket.on("social:sessionReplaced", onReplaced);
+      socket.on("achievement:unlocked", onAchievement);
     });
     return () => {
       cancelled = true;
@@ -228,8 +282,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       socket?.off("friend:removed", onRemoved);
       socket?.off("presence:update", onPresence);
       socket?.off("social:sessionReplaced", onReplaced);
+      socket?.off("achievement:unlocked", onAchievement);
     };
-  }, [authSocket, refreshAccount, refreshFriends, resetLocalAccount]);
+  }, [authSocket, queueAchievements, refreshAccount, refreshFriends, resetLocalAccount]);
 
   useEffect(() => {
     if (!toast) return;
@@ -249,11 +304,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friendsOpen,
       handleOpen,
       profileTarget,
+      pendingAchievements,
       setFriendsOpen,
       setHandleOpen,
       setProfileTarget,
       setToast,
       setPendingAddTarget,
+      queueAchievements,
+      clearPendingAchievements,
       refreshAccount,
       refreshFriends,
       applyAccount,
@@ -267,6 +325,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       incoming,
       outgoing,
       toast,
+      pendingAchievements,
+      queueAchievements,
+      clearPendingAchievements,
       pendingAddTarget,
       friendsOpen,
       handleOpen,

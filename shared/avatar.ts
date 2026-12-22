@@ -56,27 +56,66 @@ export interface ShopItem {
   nameEn: string;
   nameHe: string;
   layerSlot?: SideLayerSlot;
+  /** Achievement-only cosmetic; never purchasable with coins (#112). */
+  exclusive?: boolean;
+  hidesShackle?: boolean;
+  replacesBody?: boolean;
 }
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
-  { id: "hat_wizard", slot: "hat", price: 0, tier: "free", nameEn: "Wizard Hat", nameHe: "כובע קוסם" },
-  { id: "hat_beanie", slot: "hat", price: 150, tier: "common", nameEn: "Knit Beanie", nameHe: "כובע צמר" },
-  { id: "hat_fedora", slot: "hat", price: 1000, tier: "rare", nameEn: "Detective Fedora", nameHe: "מגבעת בלש" },
-  { id: "hat_crown", slot: "hat", price: 3200, tier: "legendary", nameEn: "Gold Crown", nameHe: "כתר זהב" },
+  { id: "hat_wizard", slot: "hat", price: 0, tier: "free", nameEn: "Wizard Hat", nameHe: "כובע קוסם", hidesShackle: true },
+  { id: "hat_beanie", slot: "hat", price: 150, tier: "common", nameEn: "Knit Beanie", nameHe: "כובע צמר", hidesShackle: true },
+  { id: "hat_fedora", slot: "hat", price: 1000, tier: "rare", nameEn: "Detective Fedora", nameHe: "מגבעת בלש", hidesShackle: true },
+  { id: "hat_crown", slot: "hat", price: 3200, tier: "legendary", nameEn: "Gold Crown", nameHe: "כתר זהב", hidesShackle: true },
+  {
+    id: "hat_laurel",
+    slot: "hat",
+    price: 0,
+    tier: "legendary",
+    nameEn: "Golden Laurel Crown",
+    nameHe: "זר דפנה מוזהב",
+    exclusive: true,
+    hidesShackle: true,
+  },
   { id: "glasses_round", slot: "glasses", price: 0, tier: "free", nameEn: "Round Glasses", nameHe: "משקפיים עגולים" },
   { id: "glasses_aviator", slot: "glasses", price: 180, tier: "common", nameEn: "Aviator Sunglasses", nameHe: "משקפי טייסים" },
   { id: "glasses_star", slot: "glasses", price: 950, tier: "rare", nameEn: "Star Glasses", nameHe: "משקפי כוכב" },
   { id: "glasses_cyber", slot: "glasses", price: 1000, tier: "rare", nameEn: "Cyber Visor", nameHe: "מגן סייבר" },
-  { id: "finish_chrome", slot: "finish", price: 150, tier: "common", nameEn: "Chrome Titanium", nameHe: "כרום טיטניום" },
-  { id: "finish_cyber", slot: "finish", price: 200, tier: "common", nameEn: "Neon Carbon", nameHe: "קרבון ניאון" },
-  { id: "finish_gold", slot: "finish", price: 950, tier: "rare", nameEn: "Brushed Gold", nameHe: "זהב טהור מוברש" },
-  { id: "finish_diamond", slot: "finish", price: 3500, tier: "legendary", nameEn: "Diamond Crystal", nameHe: "קריסטל יהלום" },
+  {
+    id: "glasses_monocle_gold",
+    slot: "glasses",
+    price: 0,
+    tier: "legendary",
+    nameEn: "Golden Monocle",
+    nameHe: "מונוקל מוזהב",
+    exclusive: true,
+  },
+  { id: "finish_chrome", slot: "finish", price: 150, tier: "common", nameEn: "Chrome Titanium", nameHe: "כרום טיטניום", replacesBody: true },
+  { id: "finish_cyber", slot: "finish", price: 200, tier: "common", nameEn: "Neon Carbon", nameHe: "קרבון ניאון", replacesBody: true },
+  { id: "finish_gold", slot: "finish", price: 950, tier: "rare", nameEn: "Brushed Gold", nameHe: "זהב טהור מוברש", replacesBody: true },
+  { id: "finish_diamond", slot: "finish", price: 3500, tier: "legendary", nameEn: "Diamond Crystal", nameHe: "קריסטל יהלום", replacesBody: true },
+  {
+    id: "finish_obsidian_gold",
+    slot: "finish",
+    price: 0,
+    tier: "legendary",
+    nameEn: "Obsidian Gold",
+    nameHe: "אובסידיאן וזהב",
+    exclusive: true,
+    replacesBody: true,
+  },
   { id: "side_antennas", slot: "side", price: 120, tier: "common", nameEn: "Cyber Antennas", nameHe: "אנטנות סייבר", layerSlot: "side_behind" },
   { id: "side_headphones", slot: "side", price: 180, tier: "common", nameEn: "Gaming Headphones", nameHe: "אוזניות גיימינג", layerSlot: "side_over" },
   { id: "side_wings", slot: "side", price: 950, tier: "rare", nameEn: "Jet Wings", nameHe: "כנפי סילון", layerSlot: "side_behind" },
 ] as const;
 
-export const STARTER_ITEM_IDS: readonly string[] = SHOP_ITEMS.filter((item) => item.price === 0).map((item) => item.id);
+export const STARTER_ITEM_IDS: readonly string[] = SHOP_ITEMS
+  .filter((item) => item.price === 0 && !item.exclusive)
+  .map((item) => item.id);
+
+export const EXCLUSIVE_SHOP_ITEM_IDS: readonly string[] = SHOP_ITEMS
+  .filter((item) => item.exclusive)
+  .map((item) => item.id);
 
 export const RENDER_Z_ORDER = [
   "bg",

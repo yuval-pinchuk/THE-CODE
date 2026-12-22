@@ -129,3 +129,22 @@ CREATE TABLE IF NOT EXISTS user_privacy (
   all_best_streak INTEGER NOT NULL DEFAULT 0 CHECK (all_best_streak >= 0),
   updated_at INTEGER NOT NULL
 );
+
+-- Issue #112: Achievements & exclusive Lock-Bot unlockables (Phase 4B).
+-- Progress is computed on read from #111/#109 tables; this stores unlocks only.
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  achievement_id  TEXT NOT NULL CHECK (achievement_id IN (
+                    'first_solve','first_mp_win','social_5','hard_ai_win',
+                    'streak_5','quick_solve','mp_10_games','gold_10',
+                    'solve_50','solve_100')),
+  unlocked_at     INTEGER NOT NULL,
+  seen_at         INTEGER,
+  reward_item_id  TEXT CHECK (reward_item_id IS NULL OR reward_item_id IN (
+                    'glasses_monocle_gold','hat_laurel','finish_obsidian_gold')),
+  PRIMARY KEY (user_id, achievement_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_ua_unseen
+  ON user_achievements(user_id) WHERE seen_at IS NULL;

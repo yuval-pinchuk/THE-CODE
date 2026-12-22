@@ -113,8 +113,14 @@ import FriendsSheet from "./social/FriendsSheet";
 import HandleModal from "./social/HandleModal";
 import ProfileSheet from "./social/ProfileSheet";
 import AchievementBanner from "./social/AchievementBanner";
-import { fetchMyAchievements, sendFriendRequest } from "./social/api";
+import {
+  acceptRoomInvite,
+  fetchMyAchievements,
+  sendFriendRequest,
+  type PendingRoomInvite,
+} from "./social/api";
 import { reportComputerMatchStats } from "./social/computerStats";
+import { bareHandle } from "./social/displayName";
 import DmSheet from "./social/DmSheet";
 import HomeInviteBanner from "./social/HomeInviteBanner";
 import { useSocialSurfaceOpen } from "./social/socialGate";
@@ -1200,6 +1206,17 @@ function AppShell() {
   }
 
   const handleChangingRef = useRef(false);
+  const handleSavedRef = useRef(false);
+  const [resumePlayHandle, setResumePlayHandle] = useState<string | null>(null);
+  const pendingHomeInviteRef = useRef<PendingRoomInvite | null>(null);
+
+  function playIdentity(): string {
+    return (
+      bareHandle(social.account?.handle) ||
+      bareHandle(safeLocalStorage.getItem(NAME_KEY)) ||
+      "Player"
+    );
+  }
 
   /** No Friends UI during an active game; lobby + podium remain allowed. */
   const socialUiBlocked = Boolean(state && state.phase === "playing" && !state.results);
@@ -1509,9 +1526,14 @@ function AppShell() {
             Boolean(social.profileTarget)
           }
           currentRoomCode={state?.code ?? null}
+          ensureHandle={() => {
+            if (bareHandle(social.account?.handle)) return true;
+            pendingHomeInviteRef.current = social.pendingRoomInvites[0] ?? null;
+            openHandleModal(false);
+            return false;
+          }}
           onJoined={(roomCode) => {
-            const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
-            void handleJoin(name, roomCode, "join");
+            void handleJoin(playIdentity(), roomCode, "join");
           }}
           onChanged={() => {
             void social.refreshFriends();
@@ -1598,6 +1620,11 @@ function AppShell() {
           onEditAvatar={
             state && phase === "lobby" ? openAvatarShop : undefined
           }
+          playerHandle={social.account?.handle ?? null}
+          onNeedHandle={() => openHandleModal(false)}
+          resumePlayHandle={resumePlayHandle}
+          onResumePlayHandleConsumed={() => setResumePlayHandle(null)}
+          handleModalOpen={social.handleOpen}
           homeFocusBlocked={
             !launchDone ||
             learnPrompt ||
@@ -1778,8 +1805,7 @@ function AppShell() {
                 }}
                 onPlayFirstGame={() => {
                   social.setProfileTarget(null);
-                  const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
-                  void handleVsComputer(name, "easy", 0);
+                  void handleVsComputer(playIdentity(), "easy", 0);
                 }}
               />
             );
@@ -1827,8 +1853,7 @@ function AppShell() {
               onClose={() => social.setDmFriendId(null)}
               onJoinRoom={(roomCode) => {
                 social.setDmFriendId(null);
-                const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
-                void handleJoin(name, roomCode, "join");
+                void handleJoin(playIdentity(), roomCode, "join");
               }}
             />
           );
@@ -1839,9 +1864,31 @@ function AppShell() {
           changing={handleChangingRef.current}
           onClose={() => {
             social.setHandleOpen(false);
-            social.setPendingAddTarget(null);
+            if (!handleSavedRef.current) {
+              pendingHomeInviteRef.current = null;
+              social.setPendingAddTarget(null);
+            }
+            handleSavedRef.current = false;
           }}
-          onSaved={() => {
+          onSaved={(savedHandle) => {
+            handleSavedRef.current = true;
+            const name = bareHandle(savedHandle);
+            if (name) {
+              safeLocalStorage.setItem(NAME_KEY, name);
+              setResumePlayHandle(name);
+            }
+            const invite = pendingHomeInviteRef.current;
+            pendingHomeInviteRef.current = null;
+            if (invite && name) {
+              void acceptRoomInvite(invite.id)
+                .then((res) => {
+                  void handleJoin(name, res.roomCode, "join");
+                  void social.refreshFriends();
+                })
+                .catch(() => {
+                  void social.refreshFriends();
+                });
+            }
             const pending = social.pendingAddTarget;
             if (pending) {
               void sendFriendRequest({ userId: pending.userId }).then(() => {

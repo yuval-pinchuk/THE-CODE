@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
@@ -6,7 +6,6 @@ import type { Difficulty, PlayerChoice, PublicRoomState, RoomEntryIntent, TimeCh
 import type { MessageKey } from "../copy";
 import {
   CODE_INVALID,
-  NAME_REQUIRED,
   entryErrorField,
   hasSavedDisplayName,
   isMissingRoomMessage,
@@ -28,9 +27,18 @@ import VsSetup from "./VsSetup";
 import AddFriendButton from "../social/AddFriendButton";
 import LobbyInvitePicker from "../social/LobbyInvitePicker";
 import { InviteIcon } from "../social/icons";
+import { bareHandle } from "../social/displayName";
 import { useSocialOptional } from "../social/SocialContext";
 
 const MAX_PLAYERS = 8;
+const NAME_KEY = "ofiny_name";
+
+type PendingPlay =
+  | { kind: "create" }
+  | { kind: "join"; intent: RoomEntryIntent; code: string }
+  | { kind: "createNew" }
+  | { kind: "vs" }
+  | { kind: "find" };
 
 type Props = {
   state: PublicRoomState | null;
@@ -62,6 +70,15 @@ type Props = {
   onEditAvatar?: () => void;
   /** Spec #102 AC11: an intro or modal dialog covers the home form, so do not move focus yet. */
   homeFocusBlocked?: boolean;
+  /** Bare @handle used as the single player identity on Home play actions. */
+  playerHandle?: string | null;
+  /** Open HandleModal when a play action is tapped without a handle. */
+  onNeedHandle?: () => void;
+  /** Fresh handle from HandleModal.onSaved — continues a pending play action. */
+  resumePlayHandle?: string | null;
+  onResumePlayHandleConsumed?: () => void;
+  /** True while HandleModal is open — cancel clears a pending play action. */
+  handleModalOpen?: boolean;
 };
 
 export default function Lobby({
@@ -93,6 +110,11 @@ export default function Lobby({
   onToggleLock,
   onEditAvatar,
   homeFocusBlocked = false,
+  playerHandle = null,
+  onNeedHandle,
+  resumePlayHandle = null,
+  onResumePlayHandleConsumed,
+  handleModalOpen = false,
 }: Props) {
   const { t } = useI18n();
   const avatarApi = useAvatarOptional();
@@ -105,10 +127,9 @@ export default function Lobby({
     }
     return ids;
   }, [state?.players]);
-  const [savedName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
-  const [name, setName] = useState(savedName);
+  const [savedName] = useState(() => safeLocalStorage.getItem(NAME_KEY) ?? "");
+  const identity = bareHandle(playerHandle) || bareHandle(savedName);
   const [roomCode, setRoomCode] = useState(() => homeCode(initialRoomCode));
-  const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -116,7 +137,6 @@ export default function Lobby({
   }, [initialRoomCode]);
   const [shareStatus, setShareStatus] = useState<MessageKey | null>(null);
   function localMessage(message: string | null): string | null {
-    if (message === NAME_REQUIRED) return t("nameRequired");
     if (message === CODE_INVALID) return t("codeInvalid");
     return message;
   }
@@ -143,8 +163,9 @@ export default function Lobby({
     [state],
   );
 
-  const nameInputRef = useRef<HTMLInputElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
+  const pendingPlayRef = useRef<PendingPlay | null>(null);
+  const handleModalWasOpen = useRef(false);
   // Synchronous guard: two events in one render tick both see the old busy flag.
   const requestInFlight = useRef(false);
   // It only needs to cover the current event turn: React handles the input or
@@ -158,12 +179,81 @@ export default function Lobby({
     });
   }
 
+  function syncName(name: string) {
+    safeLocalStorage.setItem(NAME_KEY, name);
+  }
+
+  function runPending(pending: PendingPlay, name: string) {
+    syncName(name);
+    if (pending.kind === "create") {
+      markRequestSent();
+      onJoin(name, "", "create");
+      return;
+    }
+    if (pending.kind === "join") {
+      markRequestSent();
+      onJoin(name, pending.code, pending.intent);
+      return;
+    }
+    if (pending.kind === "createNew") {
+      setRoomCode("");
+      setCodeError(null);
+      markRequestSent();
+      onCreateNewRoom(name);
+      return;
+    }
+    if (pending.kind === "vs") {
+      setVsOpen(true);
+      return;
+    }
+    if (pending.kind === "find") {
+      setFindOpen(true);
+    }
+  }
+
+  function withPlayerName(pending: PendingPlay, run: (name: string) => void) {
+    const name = bareHandle(playerHandle) || bareHandle(resumePlayHandle);
+    if (name) {
+      syncName(name);
+      run(name);
+      return;
+    }
+    pendingPlayRef.current = pending;
+    onNeedHandle?.();
+  }
+
+  // Continue a gated play action with the handle freshly saved in HandleModal (no stale closure).
+  const consumedResumeRef = useRef<string | null>(null);
+  const onResumePlayHandleConsumedRef = useRef(onResumePlayHandleConsumed);
+  onResumePlayHandleConsumedRef.current = onResumePlayHandleConsumed;
+  useEffect(() => {
+    if (!resumePlayHandle) {
+      consumedResumeRef.current = null;
+      return;
+    }
+    if (consumedResumeRef.current === resumePlayHandle) return;
+    consumedResumeRef.current = resumePlayHandle;
+    const pending = pendingPlayRef.current;
+    pendingPlayRef.current = null;
+    onResumePlayHandleConsumedRef.current?.();
+    const name = bareHandle(resumePlayHandle);
+    if (pending && name) runPending(pending, name);
+  }, [resumePlayHandle]);
+
+  // Cancel / backdrop / Escape: clear pending play without firing it.
+  useEffect(() => {
+    if (handleModalWasOpen.current && !handleModalOpen && !resumePlayHandle) {
+      pendingPlayRef.current = null;
+    }
+    handleModalWasOpen.current = Boolean(handleModalOpen);
+  }, [handleModalOpen, resumePlayHandle]);
+
   // Spec #102 AC11: focus the Room code once for a returning player, never on the invite screen.
   const autoFocusDone = useRef(false);
   const userMovedFocus = useRef(false);
   useEffect(() => {
     if (autoFocusDone.current || state || fromInviteLink || joinWait) return;
-    if (!hasSavedDisplayName(savedName)) {
+    if (!hasSavedDisplayName(identity)) {
       autoFocusDone.current = true;
       return;
     }
@@ -173,45 +263,35 @@ export default function Lobby({
     const active = document.activeElement;
     if (active && active !== document.body && active !== document.documentElement) return;
     codeInputRef.current?.focus();
-  }, [homeFocusBlocked, state, fromInviteLink, joinWait, vsOpen, findOpen, savedName]);
+  }, [homeFocusBlocked, state, fromInviteLink, joinWait, vsOpen, findOpen, identity]);
 
   function submit(intent: RoomEntryIntent, codeOverride?: string) {
     if (busy || requestInFlight.current) return;
     const code = fromInviteLink ? (initialRoomCode ?? roomCode) : (codeOverride ?? roomCode);
-    const next = validateHomeEntry(name, code, intent);
-    setNameError(next.nameError);
+    // Validate code with a placeholder name — identity is gated separately via @handle.
+    const next = validateHomeEntry(identity || "x", code, intent);
     setCodeError(next.codeError);
-    if (next.nameError || next.codeError) return;
-    const trimmedName = name.trim();
-    safeLocalStorage.setItem("ofiny_name", trimmedName);
-    markRequestSent();
-    onJoin(trimmedName, code.trim(), intent);
+    if (next.codeError) return;
+    const trimmedCode = code.trim();
+    withPlayerName(
+      intent === "create" ? { kind: "create" } : { kind: "join", intent, code: trimmedCode },
+      (name) => {
+        markRequestSent();
+        onJoin(name, trimmedCode, intent);
+      },
+    );
   }
 
   function createNewRoom() {
     if (busy || requestInFlight.current) return;
-    const next = validateHomeEntry(name, "", "create");
-    setNameError(next.nameError);
-    if (next.nameError) return;
-    const trimmedName = name.trim();
-    // The invite code stays in state until the parent clears the link. Empty it
-    // here so a failed create does not submit that dead code as the next room.
-    setRoomCode("");
-    setCodeError(null);
-    safeLocalStorage.setItem("ofiny_name", trimmedName);
-    markRequestSent();
-    onCreateNewRoom(trimmedName);
-  }
-
-  /** Spec #102 AC1-AC2: Enter / Next in the Name field moves on to the Room code, never submits. */
-  function handleNameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (fromInviteLink || e.key !== "Enter") return;
-    e.preventDefault();
-    if (!name.trim()) {
-      setNameError(NAME_REQUIRED);
-      return;
-    }
-    codeInputRef.current?.focus();
+    withPlayerName({ kind: "createNew" }, (name) => {
+      // The invite code stays in state until the parent clears the link. Empty it
+      // here so a failed create does not submit that dead code as the next room.
+      setRoomCode("");
+      setCodeError(null);
+      markRequestSent();
+      onCreateNewRoom(name);
+    });
   }
 
   function handleCodeChange(value: string) {
@@ -224,6 +304,16 @@ export default function Lobby({
     e.preventDefault();
     if (fromInviteLink || roomCode.trim()) submit("join");
     else submit("create");
+  }
+
+  function openVsSetup() {
+    if (busy || requestInFlight.current) return;
+    withPlayerName({ kind: "vs" }, () => setVsOpen(true));
+  }
+
+  function openFindGame() {
+    if (busy || requestInFlight.current) return;
+    withPlayerName({ kind: "find" }, () => setFindOpen(true));
   }
 
   async function copyInvite() {
@@ -286,17 +376,20 @@ export default function Lobby({
   }
 
   if (!state && vsOpen && !fromInviteLink) {
+    const vsName = bareHandle(playerHandle) || bareHandle(resumePlayHandle) || identity;
     return (
       <VsSetup
-        initialName={name}
+        initialName={vsName}
         initialDifficulty="medium"
         initialTurnSeconds={0}
+        lockName
         busy={busy}
         error={error}
         startLabel={t("start")}
         onStart={(nextName, difficulty, turnSeconds) => {
-          setName(nextName);
-          onVsComputer(nextName, difficulty, turnSeconds);
+          const name = bareHandle(nextName) || vsName;
+          syncName(name);
+          onVsComputer(name, difficulty, turnSeconds);
         }}
         onBack={() => setVsOpen(false)}
       />
@@ -304,14 +397,17 @@ export default function Lobby({
   }
 
   if (!state && findOpen && !fromInviteLink) {
+    const findName = bareHandle(playerHandle) || bareHandle(resumePlayHandle) || identity;
     return (
       <FindGame
-        initialName={name}
+        initialName={findName}
+        lockName
         busy={busy}
         error={error}
         onStart={(nextName, players, timeChoice) => {
-          setName(nextName);
-          onFindMatch(nextName, players, timeChoice);
+          const name = bareHandle(nextName) || findName;
+          syncName(name);
+          onFindMatch(name, players, timeChoice);
         }}
         onBack={() => setFindOpen(false)}
       />
@@ -337,20 +433,18 @@ export default function Lobby({
 
   if (!state) {
     const serverField = error && !inviteRoomMissing ? entryErrorField(error, errorCode) : null;
-    const shownName = localMessage(nameError) ?? (serverField === "name" ? error : null);
     const shownCode =
       localMessage(codeError) ??
       (takenRoom ? t("roomExists") : serverField === "code" ? error : null);
-    const shownForm = serverField === "form" ? error : null;
+    // Name-field server errors surface as form alerts — Home no longer has a display-name input.
+    const shownForm =
+      serverField === "form" || serverField === "name" ? error : null;
     return (
       <div className="panel">
         {roomEndedCode && onDismissRoomEnded ? (
           <RoomEndedBanner code={roomEndedCode} onDismiss={onDismissRoomEnded} />
         ) : null}
         <h2>{fromInviteLink ? <RichText id="joinRoomNamed" values={{ code: initialRoomCode }} /> : t("enterRoom")}</h2>
-        {fromInviteLink ? (
-          <p className="lobby-lead">{t("enterNameLead")}</p>
-        ) : null}
         {shownForm ? (
           <div className="error" role="alert">{shownForm}</div>
         ) : null}
@@ -365,29 +459,6 @@ export default function Lobby({
             }
           }}
         >
-          <label className="label" htmlFor="name">
-            {t("displayName")}
-          </label>
-          <input
-            id="name"
-            ref={nameInputRef}
-            className="field"
-            enterKeyHint={fromInviteLink ? "go" : "next"}
-            onKeyDown={handleNameKeyDown}
-            value={name}
-            maxLength={20}
-            onChange={(e) => {
-              setName(e.target.value);
-              setNameError(null);
-            }}
-            placeholder={t("yourName")}
-            autoComplete="nickname"
-            aria-invalid={shownName ? true : undefined}
-            aria-describedby={shownName ? "name-error" : undefined}
-          />
-          {shownName ? (
-            <p id="name-error" className="field-error" role="alert">{shownName}</p>
-          ) : null}
           {fromInviteLink ? (
             <input type="hidden" name="room" value={roomCode} />
           ) : (
@@ -482,7 +553,7 @@ export default function Lobby({
               type="button"
               className="btn btn-coral"
               disabled={busy}
-              onClick={() => setVsOpen(true)}
+              onClick={openVsSetup}
             >
               {t("vsComputer")}
             </button>
@@ -491,7 +562,7 @@ export default function Lobby({
               type="button"
               className="btn btn-primary"
               disabled={busy}
-              onClick={() => setFindOpen(true)}
+              onClick={openFindGame}
             >
               {t("joinRandom")}
             </button>
@@ -755,7 +826,7 @@ function homeCode(code: string | null | undefined): string {
 function meName(state: PublicRoomState, playerId: string | null): string {
   return (
     state.players.find((p) => p.id === playerId)?.name ??
-    safeLocalStorage.getItem("ofiny_name") ??
+    safeLocalStorage.getItem(NAME_KEY) ??
     ""
   );
 }

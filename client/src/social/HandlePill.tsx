@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n/I18nProvider";
+import { bareHandle } from "./displayName";
 
 type Props = {
   handle: string | null;
@@ -9,17 +10,18 @@ type Props = {
 
 export default function HandlePill({ handle, onClick, opensProfile = false }: Props) {
   const { t } = useI18n();
+  const bare = bareHandle(handle);
   return (
     <button
       type="button"
-      className={`handle-pill${opensProfile && handle ? " handle-pill-profile" : ""}`}
+      className={`handle-pill${opensProfile && bare ? " handle-pill-profile" : ""}`}
       onClick={onClick}
-      aria-label={handle && opensProfile ? t("profileOpenAria") : undefined}
+      aria-label={bare && opensProfile ? t("profileOpenAria") : undefined}
     >
-      {handle ? (
+      {bare ? (
         <>
           <bdi className="nl-handle" dir="ltr">
-            @{handle}
+            @{bare}
           </bdi>
           {opensProfile ? (
             <span className="handle-pill-chevron" aria-hidden="true">

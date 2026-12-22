@@ -4,20 +4,16 @@ import { useI18n } from "../i18n/I18nProvider";
 import { safeLocalStorage } from "../safeStorage";
 import { useDialogA11y } from "../useDialogA11y";
 import { checkHandleAvailable, putHandle, SocialApiError } from "./api";
+import { bareHandle } from "./displayName";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
 import { readDeviceToken } from "./storage";
 
 const NAME_KEY = "ofiny_name";
 
-/** Prefer live #name input, else saved localStorage player name. */
+/** Prefer saved localStorage player name (Home no longer has a display-name field). */
 function readClientDisplayName(): string | undefined {
-  const el = typeof document !== "undefined" ? document.getElementById("name") : null;
-  if (el instanceof HTMLInputElement) {
-    const live = el.value.trim();
-    if (live) return live;
-  }
-  const saved = safeLocalStorage.getItem(NAME_KEY)?.trim();
+  const saved = bareHandle(safeLocalStorage.getItem(NAME_KEY));
   return saved || undefined;
 }
 
@@ -58,11 +54,11 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
     const handle = value.trim().replace(/^@/, "");
     if (!handle) {
-      setChecking(false);
-      setAvailable(null);
-      setReason(null);
-      setSuggestions([]);
-      setError(null);
+      setChecking((was) => (was ? false : was));
+      setAvailable((was) => (was !== null ? null : was));
+      setReason((was) => (was !== null ? null : was));
+      setSuggestions((was) => (was.length ? [] : was));
+      setError((was) => (was !== null ? null : was));
       return;
     }
     setChecking(true);
@@ -101,11 +97,13 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
     setSaving(true);
     setError(null);
     try {
-      const result = await putHandle(handle, readClientDisplayName());
+      const result = await putHandle(handle, readClientDisplayName() || handle);
       const refreshed = await refreshAccount();
       if (refreshed) applyAccount({ ...refreshed, handle: result.handle, nextChangeAt: result.nextChangeAt });
-      setToast(t("handleSaved", { handle: `@${result.handle}` }));
-      onSaved?.(result.handle);
+      const saved = bareHandle(result.handle);
+      if (saved) safeLocalStorage.setItem(NAME_KEY, saved);
+      setToast(t("handleSaved", { handle: `@${saved}` }));
+      onSaved?.(saved);
       onClose();
     } catch (err) {
       if (err instanceof SocialApiError) {

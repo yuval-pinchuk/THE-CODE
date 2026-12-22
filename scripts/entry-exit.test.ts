@@ -389,6 +389,7 @@ function lobbyProps(onJoin: (name: string, code: string, intent: "create" | "joi
     busy: false,
     error: null,
     initialRoomCode: null,
+    playerHandle: "Ada",
     onJoin,
     onCreateNewRoom: () => {},
     onStart: () => {},
@@ -502,7 +503,7 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal(code.getAttribute("inputmode"), "numeric");
     assert.equal(code.hasAttribute("required"), false);
     assert.equal(code.hasAttribute("pattern"), false);
-    assert.equal(host.querySelector("#name")?.hasAttribute("required"), false);
+    assert.equal(host.querySelector("#name"), null, "Home no longer has a display-name field");
     assert.equal(host.querySelector("#code-hint")?.textContent?.trim(), "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.");
     assert.equal(host.querySelector(".legal-links"), null);
     assert.equal(host.querySelector(".lang-picker"), null);
@@ -513,32 +514,30 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal([...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Create / join room"), false);
 
     await click("Create room");
-    assert.equal(calls.length, 0);
-    const name = host.querySelector("#name") as HTMLInputElement;
-    assert.equal(name.getAttribute("aria-describedby"), "name-error");
-    assert.equal(name.getAttribute("aria-invalid"), "true");
-    assert.equal(host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
+    assert.deepEqual(calls, [{ name: "Ada", code: "", intent: "create" }]);
 
-    await typeInto("#name", "Ada");
     await typeInto("#code", "12ab");
     assert.equal((host.querySelector("#code") as HTMLInputElement).value, "12ab");
     await click("Join with code");
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
     assert.equal(host.querySelector("#code")?.getAttribute("aria-describedby"), "code-hint code-error");
     assert.match(host.querySelector("#code-error")?.textContent ?? "", /4 digits/);
 
     await typeInto("#code", "1234");
     // Typing 4 digits only updates the field; join is explicit via the button or Enter.
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
     assert.equal((host.querySelector("#code") as HTMLInputElement).value, "1234");
     await click("Join with code");
-    assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
+    assert.deepEqual(calls, [
+      { name: "Ada", code: "", intent: "create" },
+      { name: "Ada", code: "1234", intent: "join" },
+    ]);
 
     await typeInto("#code", "");
     await click("Create room");
-    assert.equal(calls.length, 2);
-    assert.equal(calls[1]?.intent, "create");
-    assert.equal(calls[1]?.code, "");
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2]?.intent, "create");
+    assert.equal(calls[2]?.code, "");
   });
 });
 
@@ -613,7 +612,7 @@ test("an expired invite offers a new room, and a taken code says the room exists
     assert.doesNotMatch(joinButton.className, /btn-primary/);
     const labels = [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
     assert.ok(labels.indexOf("Create a new room") < labels.indexOf("Join room"));
-    assert.equal(host.querySelector("#name")?.getAttribute("aria-invalid"), null);
+    assert.equal(host.querySelector("#name"), null, "invite Home has no display-name field");
     assert.equal(host.querySelectorAll(".invite-missing-actions .btn-primary").length, 1);
     const style = win.document.createElement("style");
     style.textContent = `.invite-missing-actions .btn {${inviteActions}}`;
@@ -624,12 +623,6 @@ test("an expired invite offers a new room, and a taken code says the room exists
       assert.ok(Number.parseFloat(box.minWidth) >= 48, button.textContent ?? "");
     }
 
-    await click("Create a new room");
-    assert.deepEqual(created, []);
-    assert.equal(joins.length, 0);
-    assert.equal(host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
-
-    await typeInto("#name", "Ada");
     await click("Create a new room");
     assert.deepEqual(created, ["Ada"]);
     assert.deepEqual(joins, []);

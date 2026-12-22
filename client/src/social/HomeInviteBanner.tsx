@@ -24,6 +24,8 @@ type Props = {
   otherModalOpen: boolean;
   /** Current multiplayer room code, if any. */
   currentRoomCode: string | null;
+  /** Return false to abort join (e.g. open HandleModal when no @handle yet). */
+  ensureHandle?: () => boolean;
   onJoined: (roomCode: string) => void;
   onChanged: () => void;
 };
@@ -35,6 +37,7 @@ export default function HomeInviteBanner({
   coinsExitOpen,
   otherModalOpen,
   currentRoomCode,
+  ensureHandle,
   onJoined,
   onChanged,
 }: Props) {
@@ -90,6 +93,7 @@ export default function HomeInviteBanner({
 
   function onJoinClick() {
     if (!latest) return;
+    if (ensureHandle && !ensureHandle()) return;
     if (currentRoomCode && currentRoomCode !== latest.roomCode) {
       setSwitchAsk(latest);
       return;
@@ -164,7 +168,10 @@ export default function HomeInviteBanner({
           detail={t("homeSwitchBody")}
           confirmLabel={t("homeSwitchConfirm")}
           onCancel={() => setSwitchAsk(null)}
-          onConfirm={() => void doAccept(switchAsk)}
+          onConfirm={() => {
+            if (ensureHandle && !ensureHandle()) return;
+            void doAccept(switchAsk);
+          }}
         />
       ) : null}
     </>

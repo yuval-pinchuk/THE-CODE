@@ -31,13 +31,14 @@ const PLAYER_OPTIONS: PlayerChoice[] = [
 
 type Props = {
   initialName: string;
+  lockName?: boolean;
   busy: boolean;
   error: string | null;
   onStart: (name: string, players: PlayerChoice, timeChoice: TimeChoice) => void;
   onBack: () => void;
 };
 
-export default function FindGame({ initialName, busy, error, onStart, onBack }: Props) {
+export default function FindGame({ initialName, lockName, busy, error, onStart, onBack }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(initialName);
   const [players, setPlayers] = useState<PlayerChoice>("any");
@@ -57,20 +58,26 @@ export default function FindGame({ initialName, busy, error, onStart, onBack }: 
       <p className="lobby-lead">{t("findLead")}</p>
       {error ? <div className="error">{error}</div> : null}
       <form onSubmit={handleSubmit}>
-        <label className="label" htmlFor="find-name">
-          {t("displayName")}
-        </label>
-        <input
-          id="find-name"
-          className="field"
-          value={name}
-          maxLength={20}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("yourName")}
-          autoComplete="nickname"
-          required
-          autoFocus
-        />
+        {lockName ? (
+          <input type="hidden" id="find-name" value={name} readOnly />
+        ) : (
+          <>
+            <label className="label" htmlFor="find-name">
+              {t("displayName")}
+            </label>
+            <input
+              id="find-name"
+              className="field"
+              value={name}
+              maxLength={20}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("yourName")}
+              autoComplete="nickname"
+              required
+              autoFocus
+            />
+          </>
+        )}
 
         <span className="label">{t("players")}</span>
         <div className="line-picker" role="radiogroup" aria-label={t("playerCount")}>

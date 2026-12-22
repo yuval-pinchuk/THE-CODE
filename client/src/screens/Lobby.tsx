@@ -7,7 +7,6 @@ import type { MessageKey } from "../copy";
 import {
   CODE_INVALID,
   NAME_REQUIRED,
-  decideAutoJoin,
   entryErrorField,
   hasSavedDisplayName,
   isMissingRoomMessage,
@@ -135,8 +134,6 @@ export default function Lobby({
   const codeInputRef = useRef<HTMLInputElement>(null);
   // Synchronous guard: two events in one render tick both see the old busy flag.
   const requestInFlight = useRef(false);
-  // Last code sent by auto-join. Not cleared when the code gets shorter (AC6).
-  const lastAutoJoinCode = useRef<string | null>(null);
   // It only needs to cover the current event turn: React handles the input or
   // click, then re-renders with busy=true before the next user event. Clearing
   // it in a microtask keeps a manual retry possible even when a fast response
@@ -208,24 +205,6 @@ export default function Lobby({
     const nextCode = value.slice(0, 4);
     setRoomCode(nextCode);
     setCodeError(null);
-    const decision = decideAutoJoin({
-      fromInviteLink,
-      code: nextCode,
-      name,
-      busy,
-      inFlight: requestInFlight.current,
-      lastAutoCode: lastAutoJoinCode.current,
-    });
-    if (decision === "need-name") {
-      setNameError(NAME_REQUIRED);
-      nameInputRef.current?.focus();
-      return;
-    }
-    if (decision !== "join") return;
-    lastAutoJoinCode.current = nextCode;
-    submit("join", nextCode);
-    // Close the soft keyboard.
-    codeInputRef.current?.blur();
   }
 
   function handleSubmit(e: FormEvent) {

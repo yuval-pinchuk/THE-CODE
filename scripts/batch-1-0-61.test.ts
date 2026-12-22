@@ -11,7 +11,6 @@ import { Window } from "happy-dom";
 import {
   CODE_INVALID,
   NAME_REQUIRED,
-  decideAutoJoin,
   hasSavedDisplayName,
 } from "../client/src/homeEntry.ts";
 import { APP_VERSION_CODE, APP_VERSION_NAME } from "../client/src/appVersion.ts";
@@ -194,21 +193,7 @@ async function withLobby(
 
 // ---------- Spec #102 helper logic ----------
 
-test("#102 decideAutoJoin: only exactly 4 digits, with a name, not busy, and not the last auto code", () => {
-  const base = { fromInviteLink: false, code: "1234", name: "Ada", busy: false, inFlight: false, lastAutoCode: null };
-  assert.equal(decideAutoJoin(base), "join");
-  assert.equal(decideAutoJoin({ ...base, code: "123" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, code: "" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, code: "12ab" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, code: "12 3" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, code: "12 4" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, busy: true }), "skip");
-  assert.equal(decideAutoJoin({ ...base, inFlight: true }), "skip");
-  assert.equal(decideAutoJoin({ ...base, fromInviteLink: true }), "skip");
-  assert.equal(decideAutoJoin({ ...base, name: "" }), "need-name");
-  assert.equal(decideAutoJoin({ ...base, name: "   " }), "need-name");
-  assert.equal(decideAutoJoin({ ...base, lastAutoCode: "1234" }), "skip");
-  assert.equal(decideAutoJoin({ ...base, lastAutoCode: "1235" }), "join");
+test("#102 hasSavedDisplayName: non-empty trimmed saved name only", () => {
   assert.equal(hasSavedDisplayName("Ada"), true);
   assert.equal(hasSavedDisplayName("  "), false);
   assert.equal(hasSavedDisplayName(""), false);
@@ -241,7 +226,7 @@ test("#102 AC1+AC2: Enter in Name moves focus to Room code, or shows nameRequire
   });
 });
 
-test("#102 AC3+AC10: the 4th digit joins once through submit(join) and blurs the code field", async () => {
+test("#102: typing or pasting 4 digits never auto-joins; Join with code submits once", async () => {
   await withLobby(null, {}, async (dom, calls) => {
     const code = dom.host.querySelector("#code") as HTMLInputElement;
     assert.equal(code.getAttribute("enterkeyhint"), "go");
@@ -252,40 +237,48 @@ test("#102 AC3+AC10: the 4th digit joins once through submit(join) and blurs the
     await dom.type("#code", "1");
     await dom.type("#code", "12");
     await dom.type("#code", "123");
-    assert.equal(calls.length, 0);
     await dom.type("#code", "1234");
-    assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
-    assert.notEqual(dom.active(), "code", "code field loses focus so the keyboard closes");
+    assert.equal(calls.length, 0, "4 digits alone never join");
+    assert.equal((dom.host.querySelector("#code") as HTMLInputElement).value, "1234");
+    assert.equal(dom.active(), "code", "code field keeps focus");
     const join = [...dom.host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Join with code");
     assert.ok(join, "Join with code stays visible");
+    await dom.click("Join with code");
+    assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
   });
   const css = read("client/src/styles/global.css");
   const btn = css.slice(css.indexOf(".btn {"), css.indexOf("}", css.indexOf(".btn {")));
   assert.match(btn, /min-height:\s*44px/);
 });
 
-test("#102 AC3: pasting 1234 auto-joins once", async () => {
+test("#102: pasting 1234 with a saved name does not auto-join", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");
+    assert.equal(calls.length, 0);
+    assert.equal((dom.host.querySelector("#code") as HTMLInputElement).value, "1234");
+    await dom.click("Join with code");
     assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }]);
   });
 });
 
-test("#102 AC4: 4 digits with an empty or spaces-only name focuses Name and shows nameRequired", async () => {
+test("#102: 4 digits with an empty or spaces-only name does not focus Name or show nameRequired", async () => {
   for (const typedName of ["", "   "]) {
     await withLobby(null, {}, async (dom, calls) => {
       if (typedName) await dom.type("#name", typedName);
       await dom.type("#code", "1234");
       assert.equal(calls.length, 0);
-      assert.equal(dom.active(), "name");
-      assert.equal(dom.host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
+      assert.notEqual(dom.active(), "name");
+      assert.equal(dom.host.querySelector("#name-error"), null);
+      assert.equal((dom.host.querySelector("#code") as HTMLInputElement).value, "1234");
     });
   }
 });
 
-test("#102 AC5+AC6: a failed auto-join is not retried for the same code, but a new code or manual tap works", async () => {
+test("#102: failed join retries need a manual tap or Enter; typing never joins", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");
+    assert.equal(calls.length, 0, "no auto-join");
+    await dom.click("Join with code");
     assert.equal(calls.length, 1);
     // Parent reports the request in flight, then a failure.
     await dom.rerender({ busy: true });
@@ -296,30 +289,28 @@ test("#102 AC5+AC6: a failed auto-join is not retried for the same code, but a n
     assert.equal(dom.host.querySelector("#code-error")?.getAttribute("role"), "alert");
     assert.equal(calls.length, 1, "no automatic retry");
 
-    // 4 -> 3 -> 4 with the same digits: no auto-join.
+    // Retyping the same or a new code still does not join.
     await dom.type("#code", "123");
     await dom.type("#code", "1234");
     assert.equal(calls.length, 1);
+    await dom.type("#code", "123");
+    await dom.type("#code", "1235");
+    assert.equal(calls.length, 1);
 
-    // Manual "Join with code" still submits the same failed code.
+    // Manual "Join with code" submits the new code.
     const join = [...dom.host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Join with code") as HTMLButtonElement;
     assert.equal(join.disabled, false);
     await dom.click("Join with code");
     assert.equal(calls.length, 2);
-    await dom.rerender({ busy: true });
-    await dom.rerender({ busy: false, error: "Room not found.", errorCode: "ROOM_NOT_FOUND" });
-
-    // A different 4-digit code auto-joins once.
-    await dom.type("#code", "123");
-    await dom.type("#code", "1235");
-    assert.equal(calls.length, 3);
-    assert.deepEqual(calls[2], { name: "Ada", code: "1235", intent: "join" });
+    assert.deepEqual(calls[1], { name: "Ada", code: "1235", intent: "join" });
   });
 });
 
-test("#102 AC5: a fast failure that never renders busy still lets the manual retry through", async () => {
+test("#102: a fast failure that never renders busy still lets the manual retry through", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");
+    assert.equal(calls.length, 0);
+    await dom.click("Join with code");
     assert.equal(calls.length, 1);
     await dom.rerender({ error: "Room not found.", errorCode: "ROOM_NOT_FOUND" });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -328,7 +319,7 @@ test("#102 AC5: a fast failure that never renders busy still lets the manual ret
   });
 });
 
-test("#102 AC7: short codes and 4 chars with non-digits never auto-join; manual join shows codeInvalid", async () => {
+test("#102: short codes and 4 chars with non-digits never join; manual join shows codeInvalid", async () => {
   for (const value of ["123", "12ab", "12 3"]) {
     await withLobby("Ada", {}, async (dom, calls) => {
       await dom.type("#code", value);
@@ -341,7 +332,7 @@ test("#102 AC7: short codes and 4 chars with non-digits never auto-join; manual 
   }
 });
 
-test("#102 AC8: while busy, edits and button taps send nothing and the form is aria-busy", async () => {
+test("#102: while busy, edits and button taps send nothing and the form is aria-busy", async () => {
   await withLobby("Ada", { busy: true }, async (dom, calls) => {
     assert.equal(dom.host.querySelector("form")?.getAttribute("aria-busy"), "true");
     await dom.type("#code", "1234");
@@ -351,11 +342,10 @@ test("#102 AC8: while busy, edits and button taps send nothing and the form is a
   });
   await withLobby("Ada", {}, async (dom, calls) => {
     assert.equal(dom.host.querySelector("form")?.hasAttribute("aria-busy"), false);
+    await dom.type("#code", "1234");
+    assert.equal(calls.length, 0, "typing never joins");
     // Two taps in the same tick send one request.
     const join = [...dom.host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Join with code")!;
-    await dom.type("#code", "1234");
-    assert.equal(calls.length, 1, "auto-join");
-    calls.length = 0;
     await act(async () => {
       join.dispatchEvent(new dom.win.MouseEvent("click", { bubbles: true }));
       join.dispatchEvent(new dom.win.MouseEvent("click", { bubbles: true }));
@@ -364,18 +354,21 @@ test("#102 AC8: while busy, edits and button taps send nothing and the form is a
   });
 });
 
-test("#102 AC9: Create room, Enter in Room code, and the invite-link screen behave as before", async () => {
+test("#102: Create room, Enter in Room code, and the invite-link screen behave as before", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.click("Create room");
     assert.deepEqual(calls, [{ name: "Ada", code: "", intent: "create" }]);
   });
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 0, "typing never joins");
+    await dom.enter("#code");
+    assert.equal(calls.length, 1, "Enter in Room code joins");
+    assert.deepEqual(calls[0], { name: "Ada", code: "1234", intent: "join" });
     await dom.rerender({ busy: true });
     await dom.rerender({ busy: false, error: "Room not found.", errorCode: "ROOM_NOT_FOUND" });
     await dom.enter("#code");
-    assert.equal(calls.length, 2, "Enter in Room code still joins");
+    assert.equal(calls.length, 2, "Enter in Room code still joins after failure");
     assert.deepEqual(calls[1], { name: "Ada", code: "1234", intent: "join" });
   });
   await withLobby("Ada", {}, async (dom, calls) => {

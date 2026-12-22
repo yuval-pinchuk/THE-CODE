@@ -90,6 +90,17 @@ describe("guest bootstrap + tokens", () => {
 });
 
 describe("handles", () => {
+  test("claim/update handle persists client displayName when provided", () => {
+    const db = getSocialDb();
+    const snap = bootstrapAccount(db);
+    const guest = findUserByToken(db, snap.deviceToken!)!;
+    assert.equal(guest.display_name, null);
+    assert.equal(setHandle(db, guest, "yuval9", Date.now(), "Yuval").ok, true);
+    const claimed = findUserByToken(db, snap.deviceToken!)!;
+    assert.equal(claimed.handle, "yuval9");
+    assert.equal(claimed.display_name, "Yuval");
+  });
+
   test("case-insensitive uniqueness + validation", () => {
     const db = getSocialDb();
     const a = bootstrapAccount(db, { displayName: "A" });
@@ -336,7 +347,7 @@ describe("client copy + markup contracts", () => {
     const handleModal = readFileSync(path.join(repoRoot, "client/src/social/HandleModal.tsx"), "utf8");
     assert.match(handleModal, /className=\"social-field\" dir=\"ltr\"/);
     const friendsSheet = readFileSync(path.join(repoRoot, "client/src/social/FriendsSheet.tsx"), "utf8");
-    assert.match(friendsSheet, /dir=\{query \? \"ltr\" : undefined\}/);
+    assert.match(friendsSheet, /dir=\{query \? \"ltr\" : \"auto\"\}/);
   });
 
   test("fly.toml mounts + Dockerfile build deps for better-sqlite3", () => {

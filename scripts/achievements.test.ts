@@ -406,4 +406,21 @@ describe("issue #112 copy keys exist in EN+HE", () => {
     assert.match(css, /\.exclusive-badge/);
     assert.match(css, /unicode-bidi:\s*isolate/);
   });
+
+  test("profile view tabs fill the pill bar 50/50", () => {
+    const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+    assert.match(
+      css,
+      /\.profile-view-toggle \{[\s\S]*display:\s*grid;[\s\S]*grid-template-columns:\s*1fr 1fr;/,
+    );
+    const profileSource = readFileSync(
+      path.join(repoRoot, "client/src/social/ProfileSheet.tsx"),
+      "utf8",
+    );
+    assert.match(profileSource, /className=\{`profile-view-tab\$\{/);
+    assert.doesNotMatch(
+      profileSource,
+      /className=\{`profile-view-tab ach-inline-btn/,
+    );
+  });
 });

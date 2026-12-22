@@ -1,10 +1,24 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
+import { safeLocalStorage } from "../safeStorage";
 import { useDialogA11y } from "../useDialogA11y";
 import { checkHandleAvailable, putHandle, SocialApiError } from "./api";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
+
+const NAME_KEY = "ofiny_name";
+
+/** Prefer live #name input, else saved localStorage player name. */
+function readClientDisplayName(): string | undefined {
+  const el = typeof document !== "undefined" ? document.getElementById("name") : null;
+  if (el instanceof HTMLInputElement) {
+    const live = el.value.trim();
+    if (live) return live;
+  }
+  const saved = safeLocalStorage.getItem(NAME_KEY)?.trim();
+  return saved || undefined;
+}
 
 type Props = {
   onClose: () => void;
@@ -75,7 +89,7 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
     setSaving(true);
     setError(null);
     try {
-      const result = await putHandle(handle);
+      const result = await putHandle(handle, readClientDisplayName());
       const refreshed = await refreshAccount();
       if (refreshed) applyAccount({ ...refreshed, handle: result.handle, nextChangeAt: result.nextChangeAt });
       setToast(t("handleSaved", { handle: `@${result.handle}` }));

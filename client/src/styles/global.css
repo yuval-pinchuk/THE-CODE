@@ -3221,6 +3221,14 @@ html[dir="rtl"] .avatar-root {
   flex: 0 0 auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+  /* Soft-fade the trailing scroll edge so the 5th chip isn't hard-clipped. */
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 1.5rem), transparent);
+}
+
+html[dir="rtl"] .chat-quick {
+  -webkit-mask-image: linear-gradient(to left, #000 0, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(to left, #000 0, #000 calc(100% - 1.5rem), transparent);
 }
 
 .chat-chip {
@@ -4158,8 +4166,10 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .profile-view-toggle {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
+  width: calc(100% - 2rem);
   margin: 0 1rem 0.75rem;
   padding: var(--profile-view-toggle-pad);
   border-radius: 14px;
@@ -4167,7 +4177,8 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .profile-view-tab {
-  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
   min-height: var(--profile-view-tab-min-height);
   border: 0;
   border-radius: 12px;

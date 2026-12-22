@@ -191,6 +191,8 @@ export const hebrew: Record<MessageKey, string> = {
   turnAlertsOff: "התראות תור: כבוי — לחצו להפעלה",
   alertsIos: "להתראות תור באייפון: שיתוף ← הוסף למסך הבית, ואז פתחו את Nine Lock משם.",
   alertsBlocked: "ההתראות חסומות לאתר הזה. אפשרו אותן בהגדרות הדפדפן.",
+  alertsBlockedNative: "ההתראות כבויות עבור Nine Lock.",
+  alertsOpenSettings: "פתחו את הגדרות המערכת",
   alertsUnsupported: "התראות תור לא נתמכות בדפדפן הזה.",
   alertsDenied: "אשרו התראות לאתר הזה כדי לקבל התראות תור.",
   alertsFailed: "לא הצלחנו להפעיל התראות. נסו שוב.",

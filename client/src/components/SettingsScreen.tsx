@@ -7,6 +7,9 @@ import { useI18n } from "../i18n/I18nProvider";
 import {
   alertsView,
   disableAlerts,
+  isAndroidNative,
+  openNativeNotificationSettings,
+  refreshAndroidPermission,
   requestTurnAlerts,
   resumeTurnAlerts,
   type AlertsView,
@@ -120,7 +123,12 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
   }, [midGame]);
 
   useEffect(() => {
-    const refresh = () => setView(alertsView());
+    const refresh = () => {
+      void (async () => {
+        if (isAndroidNative()) await refreshAndroidPermission();
+        setView(alertsView());
+      })();
+    };
     refresh();
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -218,10 +226,13 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
     view.kind === "native-unavailable"
       ? t("settingsAlertsLater")
       : view.kind === "denied"
-        ? t("alertsBlocked")
+        ? view.platform === "native"
+          ? t("alertsBlockedNative")
+          : t("alertsBlocked")
         : failure
           ? t("alertsFailed")
           : undefined;
+  const showOpenSettings = view.kind === "denied" && view.platform === "native";
   const showSwitch = view.kind !== "ios-install" && view.kind !== "unsupported";
 
   const shellClass = midGame ? "settings-scrim" : "settings-screen";
@@ -298,6 +309,11 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
                 void onNotifyToggle();
               }}
             />
+          ) : null}
+          {showOpenSettings ? (
+            <button type="button" className="btn btn-ghost settings-open-settings" onClick={openNativeNotificationSettings}>
+              {t("alertsOpenSettings")}
+            </button>
           ) : null}
           {explain ? (
             <div className="settings-explain">

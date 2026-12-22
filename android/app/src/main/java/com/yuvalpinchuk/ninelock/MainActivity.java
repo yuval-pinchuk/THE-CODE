@@ -1,10 +1,13 @@
 package com.yuvalpinchuk.ninelock;
 
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -25,11 +28,38 @@ public class MainActivity extends BridgeActivity {
     static final int NAV_BAR = 0xFF0B3D4A;
     volatile boolean holdSplash = true;
     private boolean jsBound;
+    /** Used by TurnMessagingService so foreground turns skip the system tray (AC6). */
+    private static volatile boolean activityVisible;
+
+    public static boolean isActivityVisible() {
+        return activityVisible;
+    }
 
     public class IntroBridge {
         @JavascriptInterface
         public void videoPainted() {
             holdSplash = false;
+        }
+
+        /** Persist the in-app language for native turn notification copy. */
+        @JavascriptInterface
+        public void setAppLocale(String locale) {
+            TurnMessagingService.writeLocale(MainActivity.this, locale);
+        }
+
+        /** Opens this app's notification settings (Denied → Open system settings). */
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            Intent intent = new Intent();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else {
+                intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.fromParts("package", getPackageName(), null));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
         }
     }
 
@@ -39,6 +69,7 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(() -> holdSplash);
         splashScreen.setOnExitAnimationListener(viewProvider -> viewProvider.remove());
         super.onCreate(savedInstanceState);
+        TurnMessagingService.ensureTurnChannel(this);
         installVideoPosterClient();
         Window window = getWindow();
         // Edge-to-edge is required on targetSdk 35/36. Insets below keep the
@@ -64,6 +95,18 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         bindWebView();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        activityVisible = true;
+    }
+
+    @Override
+    public void onPause() {
+        activityVisible = false;
+        super.onPause();
     }
 
     /**

@@ -37,12 +37,13 @@ Nine Lock is a multiplayer code-guessing game (Android app, iOS app and website)
 | **Name of a removed player** (lower case) | Stop the same name rejoining that room | Server memory until the room ends |
 | **Connection data:** IP address, time, path, user agent | Carry traffic and protect the service | With our hosting provider (below). We do not store or analyse it ourselves |
 | **Web Push subscription** (browser only, only if you turn alerts on) | Tell you it is your turn | Server memory |
+| **FCM device token** (Android only, only if you turn turn alerts on) | Deliver “it’s your turn” notifications via Firebase Cloud Messaging when the app is in the background | Server memory while you are in a room; also processed by Google (Firebase) to route the message. Encrypted in transit. Not shared for ads |
 | **Local notes and settings** (deduction notes, coin marks, preferences, tutorial state) | Convenience | Your device only; never uploaded |
 
-**Not collected:** real name, email, phone number, location, contacts, photos, microphone, camera, payments, advertising id. **No cookies.** There are no third-party SDKs: no analytics, no crash reporting, no ads. The app asks for internet access only (plus vibration for haptic feedback). The clipboard is written to when you tap "Copy", never read.
+**Not collected:** real name, email, phone number, location, contacts, photos, microphone, camera, payments, advertising id. **No cookies.** Third-party SDKs: Firebase Cloud Messaging (Google) on Android only, for turn alerts you opt into — no analytics, no crash reporting, no ads. The app asks for internet access and (on Android 13+) notification permission when you turn alerts on (plus vibration for haptic feedback). The clipboard is written to when you tap "Copy", never read.
 
 ### 3. Purposes and legal basis
-Running the game (performing the service you asked for); security and protection of the service (legitimate interests); Web Push alerts (your consent, which you can withdraw at any time). We do not use data for advertising, profiling or sale.
+Running the game (performing the service you asked for); security and protection of the service (legitimate interests); Web Push / Android FCM turn alerts (your consent, which you can withdraw at any time). We do not use data for advertising, profiling or sale.
 
 ### 4. Retention
 - **Server:** there is no database. Game rooms and everything in them live only in server memory and disappear when the room ends (for example when the last player leaves) or when the server restarts or is redeployed. After a disconnect your seat is kept for 15 minutes (45 seconds in a matchmaking lobby). There is no game history.
@@ -52,7 +53,8 @@ Running the game (performing the service you asked for); security and protection
 ### 5. Third parties
 - **Fly.io** (server hosting, Frankfurt, Germany): sees connection metadata (such as IP address) as part of running the network. A service provider; it does not use it for its own purposes beyond operations.
 - **Google Play / Apple App Store / TestFlight:** process installs, updates and crash reports under their own policies. We receive aggregated statistics only. In-app updates through Google Play (when enabled) are handled by Google.
-- **Your browser's push service** (for example Google, Mozilla, Apple or Microsoft, depending on the browser): receives the Web Push subscription only if you turn alerts on in the browser. The Android app does not use push notifications.
+- **Your browser's push service** (for example Google, Mozilla, Apple or Microsoft, depending on the browser): receives the Web Push subscription only if you turn alerts on in the browser.
+- **Firebase Cloud Messaging (Google):** on Android only, if you turn turn alerts on, Google processes an FCM device token so we can deliver a data-only “it’s your turn” message. The token is encrypted in transit, used only for app functionality, and is not shared for advertising. It is deleted from our server when you turn alerts off, leave the room, or the room ends (and when FCM reports the token invalid).
 - **Share sheet:** only if you tap "Share", and only the invite text.
 - We do not sell personal information or share it for any other purpose.
 
@@ -66,7 +68,7 @@ Nine Lock is for people aged **13 and over (16 and over in Germany)**. It is not
 You have the right to access, correct, delete and object to processing of your data, under the law that applies to you (in Israel, the Protection of Privacy Law; in the EU, the GDPR). Because there is no account and no database, you can usually do this yourself:
 1. **Leave the room:** your seat is removed on the server.
 2. **Clear the app's or browser's storage:** removes the local name, id and notes.
-3. **Turn alerts off** (browser): deletes the subscription on the server.
+3. **Turn alerts off** (browser or Android): deletes the Web Push subscription or FCM device token on the server.
 4. **Contact us** at ninelock.app@gmail.com with your display name, room code and time. We will reply within 30 days. We can only find data that is still in server memory, and we have no tool to delete a single room on request; restarting the server clears every room. You may also complain to the Israeli Privacy Protection Authority or your local EU data protection authority.
 
 ### 9. Security
@@ -95,12 +97,13 @@ Nine Lock הוא משחק ניחוש קוד מרובה משתתפים (אפלי�
 | **שם של שחקן שהוסר** (באותיות קטנות) | למנוע הצטרפות חוזרת לאותו חדר | זיכרון השרת עד שהחדר נגמר |
 | **נתוני חיבור:** כתובת IP, זמן, נתיב ו-User-Agent | להעביר תעבורה ולהגן על השירות | אצל ספק האירוח (ראו להלן). אנחנו עצמנו לא שומרים ולא מנתחים אותם |
 | **מנוי Web Push** (דפדפן בלבד, רק אם הפעלתם התראות) | להודיע שהגיע תורכם | זיכרון השרת |
+| **אסימון FCM** (אנדרואיד בלבד, רק אם הפעלתם התראות תור) | לשלוח התראת ״תורך״ דרך Firebase Cloud Messaging כשהאפליקציה ברקע | זיכרון השרת כל עוד אתם בחדר; גם Google (Firebase) מעבד אותו לניתוב ההודעה. מוצפן בתעבורה. לא משותף לפרסום |
 | **הערות והעדפות מקומיות** (הערות דדוקציה, סימוני מטבעות, העדפות, מצב הדרכה) | נוחות | המכשיר בלבד, לא מועלה |
 
-**לא נאסף:** שם אמיתי, דוא״ל, טלפון, מיקום, אנשי קשר, תמונות, מיקרופון, מצלמה, תשלומים, מזהה פרסום. **אין עוגיות.** אין ערכות פיתוח (SDK) של צד שלישי: לא אנליטיקה, לא דיווח קריסות ולא פרסומות. האפליקציה מבקשת רק הרשאת אינטרנט (ובנוסף הרשאת רטט למשוב מישוש). לוח ההעתקה נכתב אליו בלחיצה על "העתק", ולא נקרא.
+**לא נאסף:** שם אמיתי, דוא״ל, טלפון, מיקום, אנשי קשר, תמונות, מיקרופון, מצלמה, תשלומים, מזהה פרסום. **אין עוגיות.** ערכות פיתוח (SDK) של צד שלישי: Firebase Cloud Messaging (Google) באנדרואיד בלבד, להתראות תור שאתם מפעילים — בלי אנליטיקה, בלי דיווח קריסות ובלי פרסומות. האפליקציה מבקשת הרשאת אינטרנט ו-(באנדרואיד 13+) הרשאת התראות כשמפעילים התראות תור (ובנוסף הרשאת רטט למשוב מישוש). לוח ההעתקה נכתב אליו בלחיצה על "העתק", ולא נקרא.
 
 ### 3. מטרות ובסיס חוקי
-הפעלת המשחק (ביצוע השירות שביקשתם); אבטחה והגנה על השירות (אינטרס לגיטימי); התראות Web Push (הסכמתכם, ניתנת לביטול בכל עת). איננו משתמשים בנתונים לפרסום, לפרופילינג או למכירה.
+הפעלת המשחק (ביצוע השירות שביקשתם); אבטחה והגנה על השירות (אינטרס לגיטימי); התראות Web Push / FCM באנדרואיד (הסכמתכם, ניתנת לביטול בכל עת). איננו משתמשים בנתונים לפרסום, לפרופילינג או למכירה.
 
 ### 4. שמירה
 - **שרת:** אין מסד נתונים. חדרי משחק וכל מה שבתוכם קיימים רק בזיכרון השרת ונעלמים כשהחדר נגמר (למשל כשהשחקן האחרון עוזב) או כשהשרת מופעל מחדש או מעודכן. אחרי ניתוק המושב נשמר 15 דקות (45 שניות בלובי התאמה). אין היסטוריית משחקים.
@@ -110,7 +113,8 @@ Nine Lock הוא משחק ניחוש קוד מרובה משתתפים (אפלי�
 ### 5. צדדים שלישיים
 - **Fly.io** (אירוח השרת, אזור פרנקפורט, גרמניה): רואה מטא-נתוני חיבור (כגון כתובת IP) כחלק מהפעלת הרשת. ספק שירות; אינו משתמש בהם לצרכיו שלו מעבר לתפעול.
 - **Google Play / Apple App Store / TestFlight:** מעבדים התקנה, עדכונים ודוחות קריסה לפי מדיניותם. אנחנו מקבלים סטטיסטיקה מצטברת בלבד. עדכון בתוך האפליקציה בעזרת Google Play (כשיופעל) מתבצע על ידי Google.
-- **שירות הדחיפה של הדפדפן** (למשל Google, Mozilla, Apple או Microsoft, לפי הדפדפן): מקבל את מנוי ה-Web Push רק אם הפעלתם התראות בדפדפן. אפליקציית האנדרואיד לא משתמשת בהתראות דחיפה.
+- **שירות הדחיפה של הדפדפן** (למשל Google, Mozilla, Apple או Microsoft, לפי הדפדפן): מקבל את מנוי ה-Web Push רק אם הפעלתם התראות בדפדפן.
+- **Firebase Cloud Messaging (Google):** באנדרואיד בלבד, אם הפעלתם התראות תור, Google מעבד אסימון FCM כדי שנוכל לשלוח הודעת נתונים בלבד מסוג ״תורך״. האסימון מוצפן בתעבורה, משמש רק לתפקוד האפליקציה, ואינו משותף לפרסום. הוא נמחק מהשרת שלנו כשמכבים התראות, עוזבים את החדר או כשהחדר מסתיים (וגם כש-FCM מדווח שהאסימון אינו תקף).
 - **גיליון השיתוף:** רק אם לחצתם "שתף", ורק טקסט ההזמנה.
 - אנחנו לא מוכרים ולא משתפים מידע אישי לשום מטרה אחרת.
 
@@ -124,7 +128,7 @@ Nine Lock הוא משחק ניחוש קוד מרובה משתתפים (אפלי�
 יש לכם זכות לעיין במידע, לתקן אותו, למחוק אותו ולהתנגד לעיבוד, לפי החוק החל עליכם (בישראל: חוק הגנת הפרטיות; באיחוד: GDPR). מכיוון שאין חשבון ואין מסד נתונים, זה בדרך כלל מתבצע בעצמכם:
 1. **עזבו את החדר:** המושב מוסר בשרת.
 2. **נקו את אחסון האפליקציה/הדפדפן:** מוחק שם, מזהה והערות מקומיים.
-3. **כבו התראות** (דפדפן): מוחק את המנוי בשרת.
+3. **כבו התראות** (דפדפן או אנדרואיד): מוחק את מנוי ה-Web Push או את אסימון ה-FCM בשרת.
 4. **פנו אלינו** ל-ninelock.app@gmail.com עם שם התצוגה, קוד החדר והשעה. נשיב תוך 30 יום. נוכל לאתר מידע רק אם הוא עדיין בזיכרון השרת, ואין לנו כלי למחיקת חדר בודד לפי בקשה; הפעלה מחדש של השרת מנקה את כל החדרים. ניתן גם להגיש תלונה לרשות להגנת הפרטיות בישראל או לרשות להגנת מידע באיחוד.
 
 ### 9. אבטחה

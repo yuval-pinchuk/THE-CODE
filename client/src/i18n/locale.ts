@@ -21,6 +21,15 @@ export function readSavedLocale(): Locale | null {
 
 export function writeSavedLocale(locale: Locale): void {
   safeLocalStorage.setItem(LOCALE_KEY, locale);
+  // Best-effort sync for Android turn notification copy (no-op on web / iOS).
+  try {
+    const bridge = (typeof window !== "undefined"
+      ? (window as unknown as { NineLockNative?: { setAppLocale?: (value: string) => void } }).NineLockNative
+      : undefined);
+    bridge?.setAppLocale?.(locale);
+  } catch {
+    // Native bridge may not be ready yet.
+  }
 }
 
 /** Saved choice wins. Otherwise the device language. Missing navigator → English. */
@@ -32,4 +41,10 @@ export function applyDocumentLocale(locale: Locale): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = locale === "he" ? "he" : "en";
   document.documentElement.dir = locale === "he" ? "rtl" : "ltr";
+  try {
+    const bridge = (window as unknown as { NineLockNative?: { setAppLocale?: (value: string) => void } }).NineLockNative;
+    bridge?.setAppLocale?.(locale);
+  } catch {
+    // Native bridge may not be ready yet.
+  }
 }

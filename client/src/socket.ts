@@ -136,6 +136,11 @@ export function savePushSubscription(subscription: PushSubscriptionJSON) {
   return emitAck("push:subscribe", { subscription });
 }
 
+/** Register or refresh the Android FCM token with the server (alongside web push). */
+export function saveFcmToken(fcmToken: string) {
+  return emitAck("push:subscribe", { fcmToken });
+}
+
 export function removePushSubscription() {
   return emitAck("push:unsubscribe", {});
 }

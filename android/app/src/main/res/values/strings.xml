@@ -4,4 +4,7 @@
     <string name="title_activity_main">Nine Lock</string>
     <string name="package_name">com.yuvalpinchuk.ninelock</string>
     <string name="custom_url_scheme">com.yuvalpinchuk.ninelock</string>
+    <string name="turn_channel_name">Turn alerts</string>
+    <string name="turn_notification_title">Your turn in Nine Lock</string>
+    <string name="turn_notification_body">Room %1$s: it\'s your turn.</string>
 </resources>

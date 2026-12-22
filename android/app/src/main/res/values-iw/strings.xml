@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="turn_channel_name">התראות תור</string>
+    <string name="turn_notification_title">תורך ב-Nine Lock</string>
+    <string name="turn_notification_body">חדר %1$s: תורך לשחק.</string>
+</resources>

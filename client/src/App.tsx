@@ -657,7 +657,15 @@ function AppShell() {
     });
     setBusy(false);
     if (!res.ok) {
-      if (res.errorCode === "INVALID_SESSION") clearSeatStorage();
+      if (res.errorCode === "INVALID_SESSION") {
+        // Deep-link / notification tap after the room ended or the seat expired:
+        // land on home with the #83 banner, never the old red rejoin error (AC9).
+        clearSeatStorage();
+        setError(null);
+        setState(null);
+        setRoomEndedCode(homeRoomPrefill(roomCode, false));
+        return;
+      }
       setError(res);
       return;
     }

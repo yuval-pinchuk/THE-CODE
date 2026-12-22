@@ -57,6 +57,7 @@ import {
   getVapidPublicKey,
   notifyTurnPlayers,
   removeSubscription,
+  saveFcmToken,
   saveSubscription,
 } from "./push.js";
 import { ackPendingSettlements, listPendingSettlements } from "./settlements.js";
@@ -657,7 +658,7 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("push:subscribe", safeHandler("push:subscribe", (...args: unknown[]) => {
-    const { payload, ack } = splitAck<{ subscription?: unknown }>(args);
+    const { payload, ack } = splitAck<{ subscription?: unknown; fcmToken?: unknown }>(args);
     if (!data.roomCode || !data.playerId) {
       failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
@@ -665,6 +666,10 @@ io.on("connection", (socket) => {
     const room = getRoom(data.roomCode);
     if (!room) {
       failAck(ack, deny("Room not found.", "ROOM_NOT_FOUND"));
+      return;
+    }
+    if (payload?.fcmToken !== undefined) {
+      ack?.(saveFcmToken(room, data.playerId, payload.fcmToken));
       return;
     }
     ack?.(saveSubscription(room, data.playerId, payload?.subscription));

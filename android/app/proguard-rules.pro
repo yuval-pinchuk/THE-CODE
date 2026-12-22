@@ -36,3 +36,8 @@
 -keep class com.google.android.play.core.appupdate.** { *; }
 -keep class com.google.android.play.core.install.** { *; }
 -keep class io.capawesome.capacitorjs.plugins.appupdate.** { *; }
+
+# FCM / Capacitor push — keep messaging service and plugin entry points.
+-keep class com.google.firebase.messaging.** { *; }
+-keep class com.capacitorjs.plugins.pushnotifications.** { *; }
+-keep class com.yuvalpinchuk.ninelock.TurnMessagingService { *; }

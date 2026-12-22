@@ -61,8 +61,11 @@ keystore.properties
 .externalNativeBuild
 .cxx/
 
-# Google Services (e.g. APIs or Firebase)
-# google-services.json
+# Google Services (e.g. APIs or Firebase) — injected via CI secret, never commit.
+google-services.json
+**/google-services.json
+*firebase*adminsdk*.json
+*service-account*.json
 
 # Freeline
 freeline.py

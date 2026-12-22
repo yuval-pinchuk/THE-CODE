@@ -193,6 +193,8 @@ export const copy = {
   turnAlertsOff: "Turn alerts: Off — tap to enable",
   alertsIos: "For turn alerts on iPhone: tap Share → Add to Home Screen, then open Nine Lock from there.",
   alertsBlocked: "Notifications are blocked for this site. Allow them in your browser settings to get turn alerts.",
+  alertsBlockedNative: "Notifications are turned off for Nine Lock.",
+  alertsOpenSettings: "Open system settings",
   alertsUnsupported: "Turn alerts aren’t supported in this browser.",
   alertsDenied: "Allow notifications for this site to get turn alerts.",
   alertsFailed: "Couldn’t turn on alerts. Try again.",

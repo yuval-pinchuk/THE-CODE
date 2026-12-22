@@ -8,6 +8,13 @@ const config: CapacitorConfig = {
   appId: "com.yuvalpinchuk.ninelock",
   appName: "Nine Lock",
   webDir: "dist/client-mobile",
+  // Data-only FCM payloads; native TurnMessagingService shows the tray when
+  // backgrounded. Keep presentationOptions empty so foreground never auto-alerts.
+  plugins: {
+    PushNotifications: {
+      presentationOptions: [],
+    },
+  },
   // The smoke APK loads over http so it can call the runner's local game server
   // at http://10.0.2.2. Cleartext stays off for release builds.
   ...(emulatorSmoke

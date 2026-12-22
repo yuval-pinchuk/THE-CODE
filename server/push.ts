@@ -1,3 +1,4 @@
+import { createSign, createPrivateKey } from "node:crypto";
 import webpush from "web-push";
 import { deny } from "../shared/errorCodes.js";
 import type { Room } from "./rooms.js";
@@ -11,7 +12,10 @@ export interface PushSubscriptionData {
 
 interface PushEntry {
   roomCode: string;
-  subscription: PushSubscriptionData;
+  /** Web Push subscription, when the player registered from a browser. */
+  subscription: PushSubscriptionData | null;
+  /** Native Android FCM registration token. */
+  fcmToken: string | null;
   /** Turn key we already pinged for, so one turn sends at most one push. */
   lastNotifiedKey: string | null;
 }
@@ -20,8 +24,30 @@ interface PushEntry {
 const entries = new Map<string, PushEntry>();
 
 const TURN_PUSH_TTL_SECONDS = 60 * 60;
+/** FCM registration tokens are opaque; keep a tight charset and length band. */
+const FCM_TOKEN_MIN = 100;
+const FCM_TOKEN_MAX = 4096;
+const FCM_TOKEN_RE = /^[A-Za-z0-9_\-:]+$/;
 
 let publicKey = "";
+let fcmWarnedMissing = false;
+
+export type FcmServiceAccount = {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+};
+
+type FcmAccessCache = {
+  token: string;
+  /** unix seconds when the cached token should be refreshed */
+  expiresAt: number;
+};
+
+let fcmAccount: FcmServiceAccount | null = null;
+let fcmAccess: FcmAccessCache | null = null;
+/** Injected in tests; production uses global fetch. */
+let fcmFetch: typeof fetch = globalThis.fetch.bind(globalThis);
 
 function initVapid(): void {
   const subject = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
@@ -44,9 +70,62 @@ function initVapid(): void {
 }
 
 initVapid();
+initFcmFromEnv();
 
 export function getVapidPublicKey(): string {
   return publicKey;
+}
+
+/** Parse `FCM_SERVICE_ACCOUNT_JSON`. Missing/empty → safe no-op with one warning. */
+export function initFcmFromEnv(env: NodeJS.ProcessEnv = process.env): void {
+  fcmAccount = null;
+  fcmAccess = null;
+  const raw = env.FCM_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) {
+    if (!fcmWarnedMissing) {
+      fcmWarnedMissing = true;
+      console.warn(
+        "[push] FCM_SERVICE_ACCOUNT_JSON not set; Android turn push is a no-op until the Fly secret is configured.",
+      );
+    }
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<FcmServiceAccount>;
+    if (
+      typeof parsed.project_id !== "string" ||
+      !parsed.project_id ||
+      typeof parsed.client_email !== "string" ||
+      !parsed.client_email ||
+      typeof parsed.private_key !== "string" ||
+      !parsed.private_key.includes("PRIVATE KEY")
+    ) {
+      console.warn("[push] FCM_SERVICE_ACCOUNT_JSON is present but incomplete; Android turn push is a no-op.");
+      return;
+    }
+    fcmAccount = {
+      project_id: parsed.project_id,
+      client_email: parsed.client_email,
+      private_key: parsed.private_key.replace(/\\n/g, "\n"),
+    };
+  } catch {
+    console.warn("[push] FCM_SERVICE_ACCOUNT_JSON is not valid JSON; Android turn push is a no-op.");
+  }
+}
+
+export function fcmConfigured(): boolean {
+  return fcmAccount !== null;
+}
+
+/** Test seam: swap fetch used for OAuth + FCM HTTP v1. */
+export function setFcmFetchForTests(next: typeof fetch): void {
+  fcmFetch = next;
+}
+
+export function resetPushStateForTests(): void {
+  entries.clear();
+  fcmAccess = null;
+  fcmFetch = globalThis.fetch.bind(globalThis);
 }
 
 const ALLOWED_PUSH_HOSTS = [
@@ -64,7 +143,7 @@ function isAllowedPushEndpoint(endpoint: string): boolean {
   try {
     const url = new URL(endpoint);
     if (url.protocol !== "https:") return false;
-    
+
     return ALLOWED_PUSH_HOSTS.some((pattern) => {
       if (pattern.startsWith("*.")) {
         return url.hostname.endsWith(pattern.slice(1));
@@ -85,6 +164,29 @@ function isSubscription(value: unknown): value is PushSubscriptionData {
   return typeof keys?.p256dh === "string" && typeof keys?.auth === "string";
 }
 
+/** Strict FCM token shape: type, length, and charset only. */
+export function isFcmToken(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= FCM_TOKEN_MIN &&
+    value.length <= FCM_TOKEN_MAX &&
+    FCM_TOKEN_RE.test(value)
+  );
+}
+
+function ensureEntry(playerId: string, roomCode: string): PushEntry {
+  const existing = entries.get(playerId);
+  if (existing && existing.roomCode === roomCode) return existing;
+  const fresh: PushEntry = {
+    roomCode,
+    subscription: existing?.roomCode === roomCode ? existing.subscription : null,
+    fcmToken: existing?.roomCode === roomCode ? existing.fcmToken : null,
+    lastNotifiedKey: null,
+  };
+  entries.set(playerId, fresh);
+  return fresh;
+}
+
 export function saveSubscription(
   room: Room,
   playerId: string,
@@ -94,20 +196,43 @@ export function saveSubscription(
   if (!player || player.isBot) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
   if (!isSubscription(raw)) return deny("Invalid push subscription.", "INVALID_PUSH");
 
-  entries.set(playerId, {
-    roomCode: room.code,
-    subscription: {
-      endpoint: raw.endpoint,
-      expirationTime: raw.expirationTime ?? null,
-      keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth },
-    },
-    lastNotifiedKey: null,
-  });
+  const entry = ensureEntry(playerId, room.code);
+  entry.roomCode = room.code;
+  entry.subscription = {
+    endpoint: raw.endpoint,
+    expirationTime: raw.expirationTime ?? null,
+    keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth },
+  };
+  entry.lastNotifiedKey = null;
+  return { ok: true };
+}
+
+export function saveFcmToken(
+  room: Room,
+  playerId: string,
+  raw: unknown,
+): { ok: true } | ReturnType<typeof deny> {
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player || player.isBot) return deny("Player not in room.", "PLAYER_NOT_IN_ROOM");
+  if (!isFcmToken(raw)) return deny("Invalid push subscription.", "INVALID_PUSH");
+
+  const entry = ensureEntry(playerId, room.code);
+  entry.roomCode = room.code;
+  entry.fcmToken = raw;
+  entry.lastNotifiedKey = null;
   return { ok: true };
 }
 
 export function removeSubscription(playerId: string): void {
   entries.delete(playerId);
+}
+
+/** Drop only the FCM token for a player (web subscription kept if present). */
+export function removeFcmToken(playerId: string): void {
+  const entry = entries.get(playerId);
+  if (!entry) return;
+  entry.fcmToken = null;
+  if (!entry.subscription) entries.delete(playerId);
 }
 
 /** Call when a room is deleted so its subscriptions don't linger. */
@@ -117,7 +242,96 @@ export function dropRoomSubscriptions(roomCode: string): void {
   }
 }
 
-async function send(playerId: string, entry: PushEntry, payload: object): Promise<void> {
+export function getPushEntryForTests(playerId: string): PushEntry | undefined {
+  return entries.get(playerId);
+}
+
+function base64Url(input: string | Buffer): string {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+/** Build a Google OAuth2 JWT assertion (RS256) for the FCM scope. */
+export function buildFcmJwt(account: FcmServiceAccount, nowSec = Math.floor(Date.now() / 1000)): string {
+  const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = base64Url(
+    JSON.stringify({
+      iss: account.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: nowSec,
+      exp: nowSec + 3600,
+    }),
+  );
+  const signingInput = `${header}.${claim}`;
+  const key = createPrivateKey(account.private_key);
+  const signer = createSign("RSA-SHA256");
+  signer.update(signingInput);
+  signer.end();
+  const signature = base64Url(signer.sign(key));
+  return `${signingInput}.${signature}`;
+}
+
+/** Strictly data-only FCM HTTP v1 body — no notification block, no PII. */
+export function buildFcmTurnMessage(token: string, roomCode: string): object {
+  return {
+    message: {
+      token,
+      data: {
+        type: "turn",
+        room: roomCode,
+      },
+      android: {
+        priority: "HIGH",
+        ttl: "3600s",
+      },
+    },
+  };
+}
+
+async function getFcmAccessToken(): Promise<string | null> {
+  if (!fcmAccount) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (fcmAccess && fcmAccess.expiresAt > now + 60) return fcmAccess.token;
+
+  const assertion = buildFcmJwt(fcmAccount, now);
+  const body = new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion,
+  });
+  try {
+    const res = await fcmFetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    if (!res.ok) {
+      console.warn("[push] FCM OAuth token request failed", res.status);
+      return null;
+    }
+    const json = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (typeof json.access_token !== "string" || !json.access_token) return null;
+    const ttl = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 3600;
+    fcmAccess = { token: json.access_token, expiresAt: now + ttl };
+    return json.access_token;
+  } catch (err) {
+    console.warn("[push] FCM OAuth token request error", err);
+    return null;
+  }
+}
+
+function fcmErrorMeansUnregistered(status: number, bodyText: string): boolean {
+  if (status === 404) return true;
+  const upper = bodyText.toUpperCase();
+  return (
+    upper.includes("UNREGISTERED") ||
+    upper.includes("NOT_FOUND") ||
+    upper.includes("INVALID_ARGUMENT")
+  );
+}
+
+async function sendWeb(playerId: string, entry: PushEntry, payload: object): Promise<void> {
+  if (!entry.subscription) return;
   try {
     await webpush.sendNotification(entry.subscription, JSON.stringify(payload), {
       TTL: TURN_PUSH_TTL_SECONDS,
@@ -126,10 +340,42 @@ async function send(playerId: string, entry: PushEntry, payload: object): Promis
     const status = (err as { statusCode?: number }).statusCode;
     // 404 / 410: the browser dropped the subscription. Forget it.
     if (status === 404 || status === 410) {
-      entries.delete(playerId);
+      entry.subscription = null;
+      if (!entry.fcmToken) entries.delete(playerId);
     } else {
       console.warn("[push] send failed", status ?? err);
     }
+  }
+}
+
+async function sendFcm(playerId: string, entry: PushEntry, roomCode: string): Promise<void> {
+  if (!entry.fcmToken) return;
+  if (!fcmAccount) return; // Safe no-op when credentials are absent.
+
+  const access = await getFcmAccessToken();
+  if (!access) return;
+
+  const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcmAccount.project_id)}/messages:send`;
+  const payload = buildFcmTurnMessage(entry.fcmToken, roomCode);
+  try {
+    const res = await fcmFetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${access}`,
+        "Content-Type": "application/json; charset=UTF-8",
+      },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return;
+    const text = await res.text().catch(() => "");
+    if (fcmErrorMeansUnregistered(res.status, text)) {
+      entry.fcmToken = null;
+      if (!entry.subscription) entries.delete(playerId);
+      return;
+    }
+    console.warn("[push] FCM send failed", res.status, text.slice(0, 200));
+  } catch (err) {
+    console.warn("[push] FCM send error", err);
   }
 }
 
@@ -151,15 +397,24 @@ export function notifyTurnPlayers(room: Room): void {
 
   const entry = entries.get(current.id);
   if (!entry || entry.roomCode !== room.code) return;
+  if (!entry.subscription && !entry.fcmToken) {
+    entries.delete(current.id);
+    return;
+  }
 
   const key = `${room.roundId}:${room.turnPlayerId}:${room.turnSerial}`;
   if (entry.lastNotifiedKey === key) return;
   entry.lastNotifiedKey = key;
 
-  void send(current.id, entry, {
-    title: "Nine Lock",
-    body: `It's your turn in room ${room.code}`,
-    tag: `turn-${room.code}`,
-    url: "/",
-  });
+  if (entry.subscription) {
+    void sendWeb(current.id, entry, {
+      title: "Nine Lock",
+      body: `It's your turn in room ${room.code}`,
+      tag: `turn-${room.code}`,
+      url: "/",
+    });
+  }
+  if (entry.fcmToken) {
+    void sendFcm(current.id, entry, room.code);
+  }
 }

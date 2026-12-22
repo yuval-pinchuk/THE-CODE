@@ -77,9 +77,14 @@ Game actions (such as guessing a row/column, submitting a secret code, or markin
 **Note:** The app code does not store or log IP addresses. Do not claim "processed ephemerally" for the form, because the hosting provider's platform logs may retain them under its own policy (see https://nine-lock.fly.dev/privacy §4–5).
 
 #### Other device identifiers
-- **Collected:** NO (the app does not collect IMEI, Android ID, or advertising IDs)
+- **Collected:** YES — FCM device token (Android only), only if the user turns on turn alerts
+- **Purpose:** App functionality (deliver “it’s your turn” notifications via Firebase Cloud Messaging)
+- **Shared:** NO for ads; Google (Firebase) processes the token as a service provider to route the message
+- **Optional/Required:** Optional (only when turn alerts are turned on)
+- **Encrypted in transit:** YES
+- **Deleted:** when alerts are turned off, the player leaves the room, the room ends, or FCM reports the token invalid
 
-**Note:** The locally generated player ID is not a device identifier. It is app-specific and can be reset by clearing app data.
+**Note:** The locally generated player ID is not a device identifier. It is app-specific and can be reset by clearing app data. The app does not collect IMEI, Android ID, or advertising IDs.
 
 ---
 
@@ -203,8 +208,10 @@ Game actions (such as guessing a row/column, submitting a secret code, or markin
 
 ## Third-Party Libraries and Services
 
-### Push Notifications (web browser only, optional)
-The Android app does not use push notifications and has no push SDK. In a web browser only, if the user turns alerts on, the browser's own Web Push service (depending on the browser, for example Google, Mozilla, Apple or Microsoft) receives the push subscription. The server keeps the subscription in memory only. Users can turn alerts off at any time, which deletes the subscription on the server.
+### Push Notifications (optional)
+- **Web browser:** if the user turns alerts on, the browser's own Web Push service (depending on the browser, for example Google, Mozilla, Apple or Microsoft) receives the push subscription. The server keeps the subscription in memory only.
+- **Android:** if the user turns alerts on, the app uses Firebase Cloud Messaging (Google). An FCM device token is sent to our server and to Google to deliver data-only turn alerts. Encrypted in transit; not used for ads. Deleted when alerts are turned off, the player leaves the room, or the room ends.
+- Users can turn alerts off at any time.
 
 ### Hosting Provider
 The backend is hosted on Fly.io (Frankfurt, Germany) at https://nine-lock.fly.dev. The hosting provider has access to network logs (IP addresses, request timestamps) as part of its infrastructure, under its own policy. We do not use this data for tracking or analytics.

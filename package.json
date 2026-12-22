@@ -53,8 +53,8 @@
     "concurrently": "^9.1.0",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
-    "puppeteer": "^24.15.0",
-    "puppeteer-core": "^26.1.0",
+    "puppeteer": "^26.3.0",
+    "puppeteer-core": "^26.3.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3"
@@ -63,6 +63,8 @@
     "node": ">=22"
   },
   "overrides": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.4",
+    "tar": "^8.1.12",
+    "zod": "^4.6.6"
   }
 }

@@ -48,6 +48,7 @@ import {
   broadcastStates,
   setReconnectGraceForTests,
   setPlayerSocialIdentity,
+  roomRejectsSocial,
   setRoomAchievementEmitter,
 } from "./rooms.js";
 import { getSocialDb } from "./db/index.js";
@@ -327,6 +328,22 @@ io.on("connection", (socket) => {
       failAck(ack, deny("Unauthorized.", "INVALID_SESSION"));
       return;
     }
+    if (data.roomCode && roomRejectsSocial(data.roomCode, user.id)) {
+      const code = data.roomCode;
+      const playerId = data.playerId;
+      if (playerId) {
+        const leaveResult = leaveRoom(code, playerId);
+        if (leaveResult.ok && !leaveResult.deleteRoom) {
+          publishRoom(leaveResult.room.code, leaveResult.states);
+        }
+      }
+      socket.leave(code);
+      data.roomCode = undefined;
+      data.playerId = undefined;
+      socket.emit("room:kicked", { roomCode: code });
+      failAck(ack, deny("The manager removed you from this room.", "REMOVED_BY_MANAGER"));
+      return;
+    }
     data.socialUserId = user.id;
     bindSocketUser(socket.id, user.id);
     if (data.roomCode) setUserRoom(user.id, data.roomCode);
@@ -374,6 +391,7 @@ io.on("connection", (socket) => {
       payload?.deviceId,
       payload?.vsBackup,
       payload?.avatar,
+      data.socialUserId,
     );
 
     if (!result.ok) {
@@ -438,6 +456,7 @@ io.on("connection", (socket) => {
       socket.id,
       payload?.deviceId,
       payload?.avatar,
+      data.socialUserId,
     );
     if (!result.ok) {
       failAck(ack, result);

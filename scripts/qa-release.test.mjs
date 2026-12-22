@@ -132,7 +132,7 @@ test("kicked session cannot rejoin and cannot act on old seat", async () => {
   const g = await join(guest, "7102", "Guest");
   assert.equal((await emit(manager, "room:kick", { playerId: g.playerId })).ok, true);
   const denied = await emit(guest, "room:join", { roomCode: "7102", name: "New name", sessionToken: g.sessionToken });
-  assert.equal(denied.errorCode, "INVALID_SESSION");
+  assert.equal(denied.errorCode, "REMOVED_BY_MANAGER");
   assert.equal((await emit(guest, "room:leave")).ok, false);
 });
 

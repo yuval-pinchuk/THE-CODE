@@ -166,7 +166,7 @@ export interface Room {
   turnTimer: ReturnType<typeof setTimeout> | null;
   botTimer: ReturnType<typeof setTimeout> | null;
   botTurnKey: string | null;
-  /** Legacy public ids. Not used to recognize a kicked player. */
+  /** Public player ids blocked after a kick (reconnect / spoof attempts). */
   kickedIds: Set<string>;
   /** Same display name still cannot walk back in. Identity itself is the token or device id. */
   kickedNames: Set<string>;
@@ -174,6 +174,8 @@ export interface Room {
   kickedTokens: Set<string>;
   /** Device ids revoked by a kick. A new name on the same install still matches. */
   kickedDeviceIds: Set<string>;
+  /** Linked social accounts blocked after a kick (survives a new display name / token). */
+  kickedSocialIds: Set<string>;
   /** Manager rejected every join that does not already have a session token. */
   locked: boolean;
   /** Set when someone is kicked. Tokenless joins wait for an explicit approval. */
@@ -720,6 +722,7 @@ export function setPlayerSocialIdentity(
   if (!room) return false;
   const player = room.players.find((p) => p.id === playerId);
   if (!player || player.isBot) return false;
+  if (kickedSocial(room, social.socialUserId)) return false;
   player.socialUserId = social.socialUserId;
   player.handle = social.handle;
   return true;
@@ -1232,7 +1235,13 @@ export function listPending(room: Room): { id: string; name: string }[] {
 }
 
 export function roomHadKick(room: Room): boolean {
-  return room.kickedTokens.size > 0 || room.kickedDeviceIds.size > 0 || room.kickedNames.size > 0;
+  return (
+    room.kickedTokens.size > 0 ||
+    room.kickedDeviceIds.size > 0 ||
+    room.kickedNames.size > 0 ||
+    room.kickedSocialIds.size > 0 ||
+    room.kickedIds.size > 0
+  );
 }
 
 /** Drop this socket's waiting requests. Those people never received a seat or a token. */
@@ -1256,6 +1265,57 @@ function pendingNameTaken(room: Room, name: string, exceptSocketId?: string): bo
 
 function kickedDevice(room: Room, deviceId: string | null): boolean {
   return Boolean(deviceId && room.kickedDeviceIds.has(deviceId));
+}
+
+function normalizeSocialUserId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const id = raw.trim();
+  return id.length > 0 ? id : null;
+}
+
+/** True when this identity was revoked by a kick in this room. */
+function kickedSocial(room: Room, socialUserId: string | null): boolean {
+  return Boolean(socialUserId && room.kickedSocialIds.has(socialUserId));
+}
+
+/**
+ * Kick blocks that apply even when the client changes display name.
+ * Anonymous clients with no token / device / social id are not fully
+ * identifiable; those still hit approvalRequired / room lock instead.
+ */
+function denyIfKickedIdentity(
+  room: Room | undefined,
+  opts: {
+    sessionToken?: unknown;
+    playerId?: unknown;
+    socialUserId?: string | null;
+    deviceId?: string | null;
+  },
+): Denied | null {
+  if (!room) return null;
+  if (
+    typeof opts.sessionToken === "string" &&
+    /^[a-f0-9]{64}$/.test(opts.sessionToken) &&
+    room.kickedTokens.has(opts.sessionToken)
+  ) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  if (typeof opts.playerId === "string" && room.kickedIds.has(opts.playerId)) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  if (kickedSocial(room, opts.socialUserId ?? null)) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  if (kickedDevice(room, opts.deviceId ?? null)) {
+    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
+  }
+  return null;
+}
+
+/** Whether a linked social account is banned from this room after a kick. */
+export function roomRejectsSocial(roomCode: string, socialUserId: string): boolean {
+  const room = rooms.get(roomCode);
+  return Boolean(room && kickedSocial(room, socialUserId));
 }
 
 function queuePending(room: Room, name: string, socketId: string, deviceId: string | null): JoinResult {
@@ -1405,6 +1465,7 @@ function rehydrateVsComputerRoom(
     kickedNames: new Set(),
     kickedTokens: new Set(),
     kickedDeviceIds: new Set(),
+    kickedSocialIds: new Set(),
     locked: false,
     approvalRequired: false,
     pending: [],
@@ -1583,8 +1644,10 @@ export function joinRoom(
   deviceIdRaw?: unknown,
   vsBackupRaw?: unknown,
   avatarRaw?: unknown,
+  socialUserIdRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
+  const socialUserId = normalizeSocialUserId(socialUserIdRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -1621,6 +1684,13 @@ export function joinRoom(
   // Public player IDs are game identifiers, never credentials. Legacy sessions
   // cannot safely be migrated: require an explicit fresh join.
   if (sessionToken !== undefined || legacyPlayerId !== undefined) {
+    const kicked = denyIfKickedIdentity(room, {
+      sessionToken,
+      playerId: legacyPlayerId,
+      socialUserId,
+      deviceId,
+    });
+    if (kicked) return kicked;
     const player = typeof sessionToken === "string" && /^[a-f0-9]{64}$/.test(sessionToken)
       ? room?.players.find((p) => !p.isBot && p.sessionToken === sessionToken)
       : undefined;
@@ -1640,9 +1710,8 @@ export function joinRoom(
       resendPending: player.id === room.managerId };
   }
 
-  if (room && kickedDevice(room, deviceId)) {
-    return deny("The manager removed you from this room.", "REMOVED_BY_MANAGER");
-  }
+  const freshKick = denyIfKickedIdentity(room, { socialUserId, deviceId });
+  if (freshKick) return freshKick;
   if (room?.locked) {
     return deny("This room is private.", "ROOM_LOCKED");
   }
@@ -1692,6 +1761,7 @@ export function joinRoom(
       kickedNames: new Set(),
       kickedTokens: new Set(),
       kickedDeviceIds: new Set(),
+      kickedSocialIds: new Set(),
       locked: false,
       approvalRequired: false,
       pending: [],
@@ -1791,10 +1861,11 @@ function matchLocks(
   players: PlayerChoice,
   time: TimeChoice,
   deviceId: string | null,
+  socialUserId: string | null = null,
 ): number | null {
   if (!room.matchmade || room.vsComputer || room.phase !== "lobby") return null;
   if (room.locked || room.approvalRequired) return null;
-  if (kickedDevice(room, deviceId)) return null;
+  if (kickedDevice(room, deviceId) || kickedSocial(room, socialUserId)) return null;
   if (room.kickedNames.has(name.toLowerCase()) || isNameTaken(room, name) || pendingNameTaken(room, name)) return null;
 
   const count = room.players.length;
@@ -1825,8 +1896,10 @@ export function findMatch(
   socketId: string,
   deviceIdRaw?: unknown,
   avatarRaw?: unknown,
+  socialUserIdRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
+  const socialUserId = normalizeSocialUserId(socialUserIdRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -1846,7 +1919,7 @@ export function findMatch(
   let best: { room: Room; locks: number } | null = null;
   for (const room of rooms.values()) {
     if (room.players.some((p) => p.socketId === socketId)) continue;
-    const locks = matchLocks(room, name, players, time, deviceId);
+    const locks = matchLocks(room, name, players, time, deviceId, socialUserId);
     if (locks === null) continue;
     if (
       !best ||
@@ -1921,6 +1994,7 @@ export function findMatch(
     kickedNames: new Set(),
     kickedTokens: new Set(),
     kickedDeviceIds: new Set(),
+    kickedSocialIds: new Set(),
     locked: false,
     approvalRequired: false,
     pending: [],
@@ -2086,6 +2160,7 @@ export function startVsComputer(
     kickedNames: new Set(),
     kickedTokens: new Set(),
     kickedDeviceIds: new Set(),
+    kickedSocialIds: new Set(),
     locked: false,
     approvalRequired: false,
     pending: [],
@@ -2573,8 +2648,10 @@ export function kickPlayer(roomCode: string, managerId: string, targetId: unknow
 
   room.kickedIds.add(targetId);
   room.kickedNames.add(target.name.trim().toLowerCase());
+  // Revoke the seat credential so reconnect/rejoin with this token fails.
   room.kickedTokens.add(target.sessionToken);
   if (target.deviceId) room.kickedDeviceIds.add(target.deviceId);
+  if (target.socialUserId) room.kickedSocialIds.add(target.socialUserId);
   room.approvalRequired = true;
   if (kickedSocketId) clearPendingForSocket(kickedSocketId);
   return { ok: true, room, states: result.states, kickedSocketId };
@@ -2624,7 +2701,10 @@ export function approvePending(roomCode: string, managerId: string, pendingId: u
     return deny(`Room is full (max ${cap} players).`, "ROOM_FULL", { max: cap });
   }
   const req = room.pending[index];
-  if (kickedDevice(room, req.deviceId) || room.kickedNames.has(req.name.trim().toLowerCase())) {
+  if (
+    kickedDevice(room, req.deviceId) ||
+    room.kickedNames.has(req.name.trim().toLowerCase())
+  ) {
     room.pending.splice(index, 1);
     return {
       ...deny("The manager removed you from this room.", "REMOVED_BY_MANAGER"),

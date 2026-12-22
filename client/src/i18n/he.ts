@@ -667,7 +667,7 @@ export const hebrew: Record<MessageKey, string> = {
   lobbyInviteFriends: "הזמנת חברים",
   lobbyInviteTitle: "הזמנת חברים לחדר",
   lobbyInviteAction: "הזמנה",
-  lobbyInvitePush: "הזמנה (Push)",
+  lobbyInvitePush: "הזמנה",
   lobbyInviteSent: "נשלחה",
   lobbyInviteInRoom: "כבר בחדר",
   lobbyInviteEmpty: "עדיין אין חברים. אפשר להוסיף חברים במסך החברים.",

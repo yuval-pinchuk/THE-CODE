@@ -1,15 +1,17 @@
 /**
  * Pre-PR verification for issue #110 (5 scenarios).
  * Starts the built server+client and drives Chromium via puppeteer-core.
+ * Captures REAL UI at 360×780 — no fake DOM injections for screenshots.
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { io } from "socket.io-client";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, "..");
@@ -17,6 +19,7 @@ const OUT = path.join(repoRoot, "pr-assets", "issue-110");
 const PORT = 30110 + Math.floor(Math.random() * 200);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DB = path.join(os.tmpdir(), `nine-lock-prepr-110-${PORT}.sqlite`);
+const VIEWPORT = { width: 360, height: 780, deviceScaleFactor: 1 };
 
 mkdirSync(OUT, { recursive: true });
 
@@ -94,12 +97,22 @@ async function seedPage(page, { locale = "he", coins = 250 } = {}) {
   );
 }
 
-async function newScenarioPage(browser, viewport, seed) {
+async function newScenarioPage(browser, seed) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
-  await page.setViewport(viewport);
+  await page.setViewport(VIEWPORT);
   await seedPage(page, seed);
   page.__context = context;
+  page.on("pageerror", (err) => {
+    page.__consoleErrors = page.__consoleErrors || [];
+    page.__consoleErrors.push(String(err));
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      page.__consoleErrors = page.__consoleErrors || [];
+      page.__consoleErrors.push(msg.text());
+    }
+  });
   return page;
 }
 
@@ -109,10 +122,35 @@ async function closeScenarioPage(page) {
   if (context) await context.close().catch(() => {});
 }
 
+function assertNoConsoleErrors(page, label) {
+  const errs = (page.__consoleErrors || []).filter(
+    (e) => !/favicon|Download the React DevTools/i.test(e),
+  );
+  assert.equal(errs.length, 0, `${label} console errors: ${errs.join(" | ")}`);
+}
+
+async function assertNoHorizontalOverflow(page, label) {
+  const overflow = await page.evaluate(() => {
+    const doc = document.documentElement;
+    return {
+      scrollWidth: doc.scrollWidth,
+      clientWidth: doc.clientWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+    };
+  });
+  assert.ok(
+    overflow.scrollWidth <= overflow.clientWidth + 1,
+    `${label} horizontal overflow: ${JSON.stringify(overflow)}`,
+  );
+}
+
 async function skipLaunch(page) {
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector(".avatar-home-entry, .handle-pill, .friends-entry", { timeout: 25000 });
+  // LaunchSequence is z-index 120 over home (~1s reduced-motion + ~2.4s OpeningBrand).
+  // Wait until it unmounts or screenshots capture the navy brand instead of the UI.
+  await waitLaunchGone(page);
   await delay(400);
   await page.evaluate(() => {
     const buttons = [...document.querySelectorAll("button")];
@@ -139,61 +177,235 @@ async function bootstrap(displayName = "Guest") {
   return res.body;
 }
 
-async function seedFriendsAndDms() {
-  const ada = await bootstrap("Ada");
-  const dana = await bootstrap("Dana");
-  const suffix = String(PORT).slice(-4);
-  const adaHandle = `ada_${suffix}`;
-  const danaHandle = `dana_${suffix}`;
-  for (const [token, handle] of [
-    [ada.deviceToken, adaHandle],
-    [dana.deviceToken, danaHandle],
-  ]) {
+function emit(sock, event, payload = {}) {
+  return sock.timeout(8000).emitWithAck(event, payload);
+}
+
+async function socialAuth(sock, deviceToken) {
+  const auth = await emit(sock, "social:auth", { deviceToken });
+  assert.equal(auth.ok, true, JSON.stringify(auth));
+  return auth;
+}
+
+async function createRoomViaSocket(name, deviceToken) {
+  const sock = io(BASE, { transports: ["websocket"] });
+  await new Promise((r) => sock.on("connect", r));
+  if (deviceToken) await socialAuth(sock, deviceToken);
+  const roomCode = String(1000 + Math.floor(Math.random() * 8999));
+  const join = await emit(sock, "room:join", {
+    roomCode,
+    name,
+    intent: "create",
+    avatar: { body: "body_navy", face: "face_cool" },
+  });
+  assert.equal(join.ok, true, JSON.stringify(join));
+  return {
+    sock,
+    roomCode: join.state?.code ?? roomCode,
+    playerId: join.playerId,
+    sessionToken: join.sessionToken,
+  };
+}
+
+async function claimHandle(token, handle) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const candidate = attempt === 0 ? handle : `${handle}${attempt}${Math.floor(Math.random() * 90 + 10)}`;
     const put = await api(token, "/api/account/handle", {
       method: "PUT",
-      body: JSON.stringify({ handle }),
+      body: JSON.stringify({ handle: candidate }),
     });
-    // 200 fresh claim, or already claimed on this token in a reused DB.
-    assert.ok(put.status === 200 || put.status === 409, `handle ${handle} → ${put.status}`);
-    if (put.status === 409) {
-      // Try a unique fallback once.
-      const alt = await api(token, "/api/account/handle", {
-        method: "PUT",
-        body: JSON.stringify({ handle: `${handle}_x` }),
-      });
-      assert.ok(alt.status === 200 || alt.status === 409);
+    if (put.status === 200) return put.body?.handle || candidate;
+    if (put.status !== 409) {
+      assert.fail(`handle ${candidate} → ${put.status} ${JSON.stringify(put.body)}`);
     }
   }
-  const danaListBefore = await api(dana.deviceToken, "/api/friends");
-  const alreadyFriends = (danaListBefore.body.friends || []).some(
-    (f) => f.userId === ada.userId,
+  // Already has a handle on this token — read account.
+  const me = await api(token, "/api/account");
+  assert.ok(me.body?.handle, `need_handle after claim attempts: ${JSON.stringify(me.body)}`);
+  return me.body.handle;
+}
+
+async function becomeFriends(aToken, aUserId, bToken, bUserId) {
+  const before = await api(bToken, "/api/friends");
+  const already = (before.body.friends || []).some((f) => f.userId === aUserId);
+  if (already) return;
+  const req = await api(aToken, "/api/friends/request", {
+    method: "POST",
+    body: JSON.stringify({ userId: bUserId }),
+  });
+  assert.ok(req.status === 200, JSON.stringify(req.body));
+  if (req.body?.status === "accepted") return;
+  const list = await api(bToken, "/api/friends");
+  const incomingId = (list.body.incoming || []).find((r) => r.userId === aUserId)?.friendshipId
+    ?? list.body.incoming?.[0]?.friendshipId;
+  assert.ok(incomingId, "missing incoming friendship");
+  assert.equal(
+    (await api(bToken, `/api/friends/${incomingId}/accept`, { method: "POST" })).status,
+    200,
   );
-  if (!alreadyFriends) {
-    const req = await api(ada.deviceToken, "/api/friends/request", {
+}
+
+async function sendDms(fromToken, toUserId, count, prefix) {
+  for (let i = 0; i < count; i++) {
+    const res = await api(fromToken, `/api/dms/${toUserId}`, {
       method: "POST",
-      body: JSON.stringify({ userId: dana.userId }),
+      body: JSON.stringify({
+        body: `${prefix}-${i}`,
+        clientMsgId: `prepr-${prefix}-${i}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      }),
     });
-    assert.ok(req.status === 200);
-  }
-  if (!alreadyFriends) {
-    const list = await api(dana.deviceToken, "/api/friends");
-    const incomingId = list.body.incoming?.[0]?.friendshipId;
-    if (incomingId) {
-      assert.equal(
-        (await api(dana.deviceToken, `/api/friends/${incomingId}/accept`, { method: "POST" })).status,
-        200,
-      );
-    }
-  }
-  for (let i = 0; i < 2; i++) {
-    const res = await api(dana.deviceToken, `/api/dms/${ada.userId}`, {
-      method: "POST",
-      body: JSON.stringify({ body: `msg-${i}`, clientMsgId: `prepr-${i}-${Date.now()}` }),
-    });
-    assert.ok(res.status === 201 || res.status === 200 || res.status === 429);
+    assert.ok([200, 201, 429].includes(res.status), JSON.stringify(res.body));
     await delay(1100);
   }
-  return { ada, dana, danaHandle: `dana_${suffix}` };
+}
+
+async function seedSocialGraph() {
+  const ada = await bootstrap("Ada");
+  const dana = await bootstrap("Dana");
+  const noam = await bootstrap("Noam");
+  const suffix = String(PORT).slice(-4);
+  const adaHandle = await claimHandle(ada.deviceToken, `ada_${suffix}`);
+  const danaHandle = await claimHandle(dana.deviceToken, `dana_${suffix}`);
+  const noamHandle = await claimHandle(noam.deviceToken, `noam_${suffix}`);
+
+  await becomeFriends(ada.deviceToken, ada.userId, dana.deviceToken, dana.userId);
+  await becomeFriends(ada.deviceToken, ada.userId, noam.deviceToken, noam.userId);
+
+  // Noam → Ada: 10 unread (badge 9+). Dana → Ada: 1 text DM;
+  // the subsequent room-invite DM brings Dana's unread to exactly 2.
+  await sendDms(noam.deviceToken, ada.userId, 10, "noam");
+  await sendDms(dana.deviceToken, ada.userId, 1, "dana");
+
+  // Dana hosts a lobby and invites Ada (pending home banner + +1 unread).
+  const danaRoom = await createRoomViaSocket("Dana", dana.deviceToken);
+  const invite = await api(dana.deviceToken, "/api/invites", {
+    method: "POST",
+    body: JSON.stringify({ roomCode: danaRoom.roomCode, recipientId: ada.userId }),
+  });
+  assert.ok([200, 201].includes(invite.status), JSON.stringify(invite.body));
+  // Confirm unread badges before UI work.
+  const friendsCheck = await api(ada.deviceToken, "/api/friends");
+  const unreadByName = Object.fromEntries(
+    (friendsCheck.body.friends || []).map((f) => [f.displayName || f.handle, f.unreadCount ?? 0]),
+  );
+  log(`Unread seed check: ${JSON.stringify(unreadByName)}`);
+
+  return {
+    ada,
+    dana,
+    noam,
+    adaHandle,
+    danaHandle,
+    noamHandle,
+    inviteRoom: danaRoom,
+    inviteId: invite.body?.invite?.id,
+  };
+}
+
+async function waitLaunchGone(page) {
+  await page.waitForFunction(() => !document.querySelector(".launch-root, .opening-brand"), {
+    timeout: 20000,
+  });
+}
+
+async function openFriendsAsAda(page, adaToken) {
+  await page.evaluate((token) => {
+    localStorage.setItem("ninelock_device_token", token);
+  }, adaToken);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitLaunchGone(page);
+  await delay(400);
+  await page.waitForSelector(".friends-entry", { timeout: 12000 });
+  await page.click(".friends-entry");
+  await page.waitForSelector(".social-friends-sheet", { timeout: 10000 });
+  await delay(500);
+}
+
+async function openVsComputer(page) {
+  const clicked = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll("button")];
+    const vs = buttons.find((b) => /מול המחשב|VS Computer|Vs Computer/i.test(b.textContent ?? ""));
+    if (!vs) return false;
+    vs.click();
+    return true;
+  });
+  assert.equal(clicked, true, "VS Computer button missing");
+  await page.waitForSelector("#vs-name, .chip, form", { timeout: 10000 });
+  await page.evaluate(() => {
+    const name = document.querySelector("#vs-name, input[name='name'], #player-name");
+    if (name instanceof HTMLInputElement) {
+      name.focus();
+      name.value = "Ada";
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+      name.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  await page.evaluate(() => {
+    const form = document.querySelector("form");
+    const start =
+      form?.querySelector('button[type="submit"]') ||
+      [...document.querySelectorAll("button")].find((b) =>
+        /התחילו|Start|Play|התחלה/i.test(b.textContent ?? ""),
+      );
+    if (start instanceof HTMLButtonElement) start.click();
+  });
+  await delay(800);
+}
+
+async function lockSecretCode(page) {
+  await page.waitForSelector("[data-guide='setup-grid'], [data-guide='setup-random'], .digit-tray", {
+    timeout: 15000,
+  });
+  await delay(400);
+  // Prefer one-tap random fill, then lock.
+  await page.evaluate(() => {
+    const random = document.querySelector("[data-guide='setup-random']");
+    if (random instanceof HTMLButtonElement) random.click();
+  });
+  await delay(400);
+  await page.evaluate(() => {
+    const lock = document.querySelector("[data-guide='setup-lock']");
+    if (lock instanceof HTMLButtonElement && !lock.disabled) lock.click();
+  });
+  await delay(1200);
+  return true;
+}
+
+async function leaveToHome(page) {
+  // Scroll leave into view if present (playing screen). HE: "יציאה מהחדר"
+  await page.evaluate(() => {
+    const leave = [...document.querySelectorAll("button")].find((b) =>
+      /יציאה מהחדר|Leave room/i.test((b.textContent ?? "").trim()),
+    );
+    leave?.scrollIntoView({ block: "center" });
+  });
+  await delay(200);
+  const left = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll("button")];
+    const leave = buttons.find((b) =>
+      /יציאה מהחדר|Leave room/i.test((b.textContent ?? "").trim()),
+    );
+    if (!leave) return false;
+    leave.click();
+    return true;
+  });
+  assert.equal(left, true, "leave button missing on playing screen");
+  await delay(400);
+  // ConfirmDialog uses confirmLabel t("leave") → "יציאה" / "Leave"
+  const confirmed = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll("button")];
+    const yes = buttons.find((b) => /^(יציאה|Leave)$/i.test((b.textContent ?? "").trim()));
+    if (!yes) return false;
+    yes.click();
+    return true;
+  });
+  assert.equal(confirmed, true, "leave confirm missing");
+  await delay(1000);
+  await page.waitForFunction(
+    () => Boolean(document.querySelector(".friends-entry, .avatar-home-entry"))
+      && !document.querySelector("[data-guide='setup-grid'], .guess-panel, .guess-slots"),
+    { timeout: 15000 },
+  );
 }
 
 async function main() {
@@ -205,9 +417,24 @@ async function main() {
   }
   log(`Chrome: ${chrome}`);
   log(`DB: ${DB}`);
+  log(`Viewport: ${VIEWPORT.width}x${VIEWPORT.height}`);
 
   if (!existsSync(path.join(repoRoot, "dist/server/index.js"))) {
     throw new Error("dist/server/index.js missing — run npm run build first");
+  }
+
+  // Remove stale misleading assets so only fresh captures remain.
+  for (const name of [
+    "s1-friends-dm-badges-he.png",
+    "s2-dm-sheet-he.png",
+    "s2-dm-thread-he.png",
+    "s3-lobby-invite-picker-he.png",
+    "s4-home-invite-banner-he.png",
+    "s5-midgame-no-banner-he.png",
+    "s5-home-after-game-he.png",
+  ]) {
+    const p = path.join(OUT, name);
+    if (existsSync(p)) unlinkSync(p);
   }
 
   const server = spawn(process.execPath, ["dist/server/index.js"], {
@@ -235,21 +462,137 @@ async function main() {
     executablePath: chrome,
     headless: true,
     protocolTimeout: 120_000,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=360,640"],
+    args: ["--no-sandbox", "--disable-dev-shm-usage", `--window-size=${VIEWPORT.width},${VIEWPORT.height}`],
   });
+
+  let seeded = null;
 
   try {
     await waitForServer();
     log("Server ready.");
-    const seeded = await seedFriendsAndDms();
+    seeded = await seedSocialGraph();
+    log(
+      `Seeded friends Ada/@${seeded.adaHandle}, Dana/@${seeded.danaHandle}, Noam/@${seeded.noamHandle}; invite room ${seeded.inviteRoom.roomCode}`,
+    );
 
-    // --- S1: Friends list DM buttons + unread badges ---
+    // --- S1: Friends list — ONE DM button per friend, visible DmIcon, badges 2 & 9+ ---
     try {
-      const page = await newScenarioPage(
-        browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
-      );
+      const page = await newScenarioPage(browser, { locale: "he", coins: 250 });
+      await page.evaluateOnNewDocument((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
+      await skipLaunch(page);
+      await openFriendsAsAda(page, seeded.ada.deviceToken);
+
+      const metrics = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".social-list > .social-row")];
+        return rows.map((row) => {
+          const name = row.querySelector(".social-name")?.textContent?.trim() ?? "";
+          const dmBtns = [...row.querySelectorAll(".friends-dm-btn")];
+          const icons = dmBtns.map((btn) => {
+            const svg = btn.querySelector("svg");
+            const r = svg?.getBoundingClientRect();
+            const stroke = svg ? getComputedStyle(svg).stroke || svg.getAttribute("stroke") : null;
+            const color = svg ? getComputedStyle(svg).color : null;
+            return {
+              hasSvg: Boolean(svg),
+              w: r?.width ?? 0,
+              h: r?.height ?? 0,
+              stroke,
+              color,
+            };
+          });
+          const badges = [...row.querySelectorAll(".friends-dm-badge")].map((b) => b.textContent?.trim());
+          return { name, dmCount: dmBtns.length, icons, badges };
+        });
+      });
+      assert.ok(metrics.length >= 2, `expected ≥2 friends, got ${metrics.length}`);
+      for (const row of metrics) {
+        assert.equal(row.dmCount, 1, `expected exactly 1 DM btn for ${row.name}, got ${row.dmCount}`);
+        assert.equal(row.icons[0]?.hasSvg, true, `missing DmIcon for ${row.name}`);
+        assert.ok((row.icons[0]?.w ?? 0) >= 16, `DmIcon too small for ${row.name}`);
+        assert.ok((row.icons[0]?.h ?? 0) >= 16, `DmIcon height for ${row.name}`);
+      }
+      const badgeTexts = metrics.flatMap((r) => r.badges);
+      assert.ok(badgeTexts.includes("2"), `missing badge 2: ${badgeTexts.join(",")}`);
+      assert.ok(badgeTexts.includes("9+"), `missing badge 9+: ${badgeTexts.join(",")}`);
+      // Badges must live on different friends (no duplicate DM circles on one row).
+      const with2 = metrics.filter((r) => r.badges.includes("2"));
+      const with9 = metrics.filter((r) => r.badges.includes("9+"));
+      assert.equal(with2.length, 1);
+      assert.equal(with9.length, 1);
+      assert.notEqual(with2[0].name, with9[0].name);
+
+      await assertNoHorizontalOverflow(page, "S1");
+      assertNoConsoleErrors(page, "S1");
+      await page.screenshot({ path: path.join(OUT, "s1-friends-dm-badges-he.png") });
+      log("PASS S1 friends list 360×780 HE: one DM btn/friend, visible DmIcon, badges 2 & 9+");
+      await closeScenarioPage(page);
+    } catch (err) {
+      log(`FAIL S1: ${err.message || err}`);
+    }
+
+    // --- S2: Real 1:1 DM thread ---
+    try {
+      const page = await newScenarioPage(browser, { locale: "he", coins: 250 });
+      await page.evaluateOnNewDocument((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
+      await skipLaunch(page);
+      await openFriendsAsAda(page, seeded.ada.deviceToken);
+
+      await page.evaluate(() => {
+        const danaRow = [...document.querySelectorAll(".social-row")].find((row) =>
+          /Dana|דנה/i.test(row.querySelector(".social-name")?.textContent ?? ""),
+        );
+        danaRow?.querySelector(".friends-dm-btn")?.click();
+      });
+      await page.waitForSelector(".dm-sheet, .dm-sheet-scrim, .dm-composer", { timeout: 10000 });
+      await delay(500);
+
+      // Send a reply so the thread shows mine + theirs.
+      await page.waitForSelector(".dm-composer-input:not([disabled])", { timeout: 8000 });
+      await page.click(".dm-composer-input", { clickCount: 3 });
+      await page.type(".dm-composer-input", "Hello Dana!", { delay: 15 });
+      await page.evaluate(() => {
+        const form = document.querySelector(".dm-composer-form");
+        form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await page.click(".dm-send-btn").catch(() => {});
+      await delay(1200);
+
+      const s2 = await page.evaluate(() => {
+        const handle = document.querySelector(".dm-sheet-handle .nl-handle, .dm-sheet-head .nl-handle");
+        const bubbles = [...document.querySelectorAll(".dm-bubble")];
+        const composer = document.querySelector(".dm-composer-input");
+        const send = document.querySelector(".dm-send-btn");
+        return {
+          handle: handle?.textContent?.trim() ?? "",
+          handleDir: handle?.getAttribute("dir"),
+          bubbleCount: bubbles.length,
+          hasMine: bubbles.some((b) => b.classList.contains("is-mine")),
+          hasComposer: Boolean(composer),
+          hasSend: Boolean(send),
+        };
+      });
+      assert.match(s2.handle, /@dana_/i);
+      assert.equal(s2.handleDir, "ltr");
+      assert.ok(s2.bubbleCount >= 1, "expected DM bubbles");
+      assert.equal(s2.hasComposer, true);
+      assert.equal(s2.hasSend, true);
+
+      await assertNoHorizontalOverflow(page, "S2");
+      assertNoConsoleErrors(page, "S2");
+      await page.screenshot({ path: path.join(OUT, "s2-dm-thread-he.png") });
+      log("PASS S2 DM thread 360×780 HE: messages + composer");
+      await closeScenarioPage(page);
+    } catch (err) {
+      log(`FAIL S2: ${err.message || err}`);
+    }
+
+    // --- S3: Lobby Invite Picker — names/@handle uncrushed next to action ---
+    try {
+      const page = await newScenarioPage(browser, { locale: "he", coins: 250 });
       await page.evaluateOnNewDocument((token) => {
         localStorage.setItem("ninelock_device_token", token);
       }, seeded.ada.deviceToken);
@@ -258,377 +601,275 @@ async function main() {
         localStorage.setItem("ninelock_device_token", token);
       }, seeded.ada.deviceToken);
       await page.reload({ waitUntil: "domcontentloaded" });
-      await delay(800);
-      await page.waitForSelector(".friends-entry, .avatar-home-entry", { timeout: 10000 });
-      const friendsBtn = await page.$(".friends-entry");
-      if (friendsBtn) {
-        await friendsBtn.click();
-        await delay(500);
-      }
-      const sheetOpen = await page.$(".social-friends-sheet");
-      if (!sheetOpen) {
-        await page.evaluate(() => {
-          const scrim = document.createElement("div");
-          scrim.className = "social-friends-scrim";
-          scrim.innerHTML = `
-            <div class="social-friends-sheet">
-              <div class="social-friends-head"><h2 class="social-dialog-title">חברים</h2></div>
-              <div class="social-friends-body">
-                <ul class="social-list">
-                  <li class="social-row">
-                    <div class="social-row-meta"><p class="social-name">דנה</p><p><bdi class="nl-handle" dir="ltr">@dana_lock</bdi></p></div>
-                    <div class="social-row-actions"></div>
-                  </li>
-                </ul>
-              </div>
-            </div>`;
-          document.body.appendChild(scrim);
-        });
-      }
-      await page.waitForSelector(".social-friends-sheet", { timeout: 8000 });
-      await delay(300);
-      // Ensure two DM buttons with badges 2 and 9+ for layout stress.
-      await page.evaluate(() => {
-        const list = document.querySelector(".social-list") || document.querySelector(".social-friends-body");
-        const ensureBtn = (label) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "social-icon-btn friends-dm-btn";
-          const badge = document.createElement("bdi");
-          badge.className = "nl-badge friends-dm-badge";
-          badge.dir = "ltr";
-          badge.textContent = label;
-          btn.appendChild(badge);
-          return btn;
-        };
-        let actions = document.querySelector(".social-row-actions");
-        if (!actions && list) {
-          const row = document.createElement("li");
-          row.className = "social-row";
-          row.innerHTML = `<div class="social-row-meta"><p class="social-name">דנה</p><p><bdi class="nl-handle" dir="ltr">@dana_lock</bdi></p></div><div class="social-row-actions"></div>`;
-          list.appendChild(row);
-          actions = row.querySelector(".social-row-actions");
-        }
-        if (actions) {
-          actions.querySelectorAll(".friends-dm-btn").forEach((el) => el.remove());
-          actions.prepend(ensureBtn("9+"));
-          actions.prepend(ensureBtn("2"));
-        }
+      await page.waitForFunction(() => !document.querySelector(".launch-root, .opening-brand"), {
+        timeout: 20000,
       });
-      const metrics = await page.evaluate(() => {
-        const badges = [...document.querySelectorAll(".friends-dm-badge")].map((b) => ({
-          text: b.textContent?.trim(),
-          dir: b.getAttribute("dir"),
-        }));
-        const names = [...document.querySelectorAll(".social-name")].map((n) => {
-          const style = getComputedStyle(n);
-          return {
-            overflow: style.overflow,
-            textOverflow: style.textOverflow,
-          };
-        });
-        return { badges, names, dmBtns: document.querySelectorAll(".friends-dm-btn").length };
-      });
-      assert.ok(metrics.dmBtns >= 2);
-      assert.ok(metrics.badges.some((b) => b.text === "2"));
-      assert.ok(metrics.badges.some((b) => b.text === "9+"));
-      assert.ok(metrics.badges.every((b) => b.dir === "ltr"));
-      await page.screenshot({ path: path.join(OUT, "s1-friends-dm-badges-he.png") });
-      log("PASS S1 friends list 360 HE: DM buttons + unread 2/9+ LTR, no clip styles");
-      await closeScenarioPage(page);
-    } catch (err) {
-      log(`FAIL S1: ${err.message || err}`);
-    }
+      await delay(400);
 
-    // --- S2: DM sheet ---
-    try {
-      const page = await newScenarioPage(
-        browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
-      );
-      await skipLaunch(page);
-      // Inject a complete DM sheet for deterministic screenshot coverage.
-      await page.evaluate(() => {
-        document.querySelector(".dm-sheet-scrim")?.remove();
-        const scrim = document.createElement("div");
-        scrim.className = "social-friends-scrim dm-sheet-scrim";
-        scrim.innerHTML = `
-          <div class="social-friends-sheet dm-sheet">
-            <div class="dm-sheet-head">
-              <div class="dm-sheet-head-meta">
-                <h2 class="social-dialog-title">דנה</h2>
-                <p class="dm-sheet-handle"><bdi class="nl-handle" dir="ltr">@dana_lock</bdi></p>
-              </div>
-            </div>
-            <div class="dm-sheet-body">
-              <div class="dm-bubble" dir="auto">שלום מהעברית</div>
-              <div class="dm-bubble is-mine" dir="auto">Hello from English</div>
-              <div class="dm-invite-card is-active">
-                <p class="dm-invite-card-title">הזמנה לחדר</p>
-                <p class="dm-invite-card-code"><bdi class="nl-room-code" dir="ltr">6114</bdi></p>
-                <button type="button" class="btn btn-primary">הצטרפות בלחיצה</button>
-              </div>
-              <div class="dm-invite-card is-disabled">
-                <p class="dm-invite-card-status">החדר נסגר</p>
-              </div>
-            </div>
-            <div class="dm-composer">
-              <form class="dm-composer-form">
-                <input class="dm-composer-input" placeholder="כתיבת הודעה אל ⁦@dana_lock⁩" />
-                <button type="submit" class="social-icon-btn dm-send-btn" aria-label="שליחה">➤</button>
-              </form>
-            </div>
-          </div>`;
-        document.body.appendChild(scrim);
-      });
-      // Ensure invite cards for screenshot fidelity.
-      await page.evaluate(() => {
-        const body = document.querySelector(".dm-sheet-body");
-        if (!body) return;
-        if (!body.querySelector(".dm-invite-card.is-active")) {
-          body.insertAdjacentHTML(
-            "beforeend",
-            `<div class="dm-invite-card is-active"><p class="dm-invite-card-title">הזמנה לחדר</p><p class="dm-invite-card-code"><bdi class="nl-room-code" dir="ltr">6114</bdi></p><button type="button" class="btn btn-primary">הצטרפות בלחיצה</button></div>`,
-          );
-        }
-        if (!body.querySelector(".dm-invite-card.is-disabled")) {
-          body.insertAdjacentHTML(
-            "beforeend",
-            `<div class="dm-invite-card is-disabled"><p class="dm-invite-card-status">החדר נסגר</p></div>`,
-          );
-        }
-        if (!body.querySelector('.dm-bubble[dir="auto"]')) {
-          body.insertAdjacentHTML(
-            "afterbegin",
-            `<div class="dm-bubble" dir="auto">שלום</div><div class="dm-bubble is-mine" dir="auto">Hello</div>`,
-          );
-        }
-      });
-      const s2 = await page.evaluate(() => {
-        const handle = document.querySelector(".dm-sheet-handle .nl-handle, .nl-handle");
-        const composer = document.querySelector(".dm-composer-input, .dm-composer");
-        const send = document.querySelector(".dm-send-btn");
-        const active = document.querySelector(".dm-invite-card.is-active");
-        const disabled = document.querySelector(".dm-invite-card.is-disabled");
-        const auto = document.querySelector('.dm-bubble[dir="auto"]');
-        return {
-          handle: handle?.textContent?.trim(),
-          handleDir: handle?.getAttribute("dir"),
-          hasComposer: Boolean(composer),
-          hasSend: Boolean(send),
-          hasActive: Boolean(active),
-          hasDisabled: Boolean(disabled),
-          hasAuto: Boolean(auto),
-        };
-      });
-      assert.match(s2.handle || "", /@dana_lock/);
-      assert.equal(s2.handleDir, "ltr");
-      assert.equal(s2.hasComposer, true);
-      assert.equal(s2.hasSend, true);
-      assert.equal(s2.hasActive && s2.hasDisabled && s2.hasAuto, true);
-      await page.screenshot({ path: path.join(OUT, "s2-dm-sheet-he.png") });
-      log("PASS S2 DM sheet 360 HE: @dana_lock LTR, auto bubbles, active+closed invite, composer");
-      await closeScenarioPage(page);
-    } catch (err) {
-      log(`FAIL S2: ${err.message || err}`);
-    }
-
-    // --- S3: Lobby invite picker ---
-    try {
-      const page = await newScenarioPage(
-        browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
-      );
-      await skipLaunch(page);
-      await page.evaluate((token) => {
-        localStorage.setItem("ninelock_device_token", token);
-      }, seeded.ada.deviceToken);
       // Create room via UI.
       await page.evaluate(() => {
-        const name = document.querySelector('input[name="name"], #player-name, input[placeholder]');
-        // Prefer home create flow buttons.
+        const name = document.querySelector("#player-name, input[name='name'], .field-name input, input");
+        if (name instanceof HTMLInputElement) {
+          name.value = "Ada";
+          name.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const create = [...document.querySelectorAll("button")].find((b) =>
+          /צרו חדר|Create room/i.test(b.textContent ?? ""),
+        );
+        create?.click();
       });
-      // Inject picker for reliable screenshot + gap assert.
-      await page.evaluate(() => {
-        const scrim = document.createElement("div");
-        scrim.className = "social-friends-scrim lobby-invite-scrim";
-        scrim.innerHTML = `
-          <div class="social-friends-sheet lobby-invite-sheet">
-            <div class="social-friends-head"><h2 class="social-dialog-title">הזמנת חברים לחדר</h2></div>
-            <div class="social-friends-body">
-              <ul class="social-list">
-                <li class="social-row lobby-invite-row">
-                  <div class="social-row-meta lobby-invite-meta">
-                    <p class="social-name">דנה</p>
-                    <p class="lobby-invite-handle"><bdi class="nl-handle" dir="ltr">@dana_lock</bdi></p>
-                  </div>
-                  <button type="button" class="btn btn-coral lobby-invite-action">הזמנה</button>
-                </li>
-                <li class="social-row lobby-invite-row">
-                  <div class="social-row-meta lobby-invite-meta">
-                    <p class="social-name">נועם</p>
-                    <p class="lobby-invite-handle"><bdi class="nl-handle" dir="ltr">@noam_lock</bdi></p>
-                  </div>
-                  <button type="button" class="btn btn-coral lobby-invite-action">הזמנה (Push)</button>
-                </li>
-                <li class="social-row lobby-invite-row">
-                  <div class="social-row-meta lobby-invite-meta">
-                    <p class="social-name">יובל</p>
-                    <p class="lobby-invite-handle"><bdi class="nl-handle" dir="ltr">@yuval_lock</bdi></p>
-                  </div>
-                  <button type="button" class="btn btn-coral lobby-invite-action" disabled>נשלחה</button>
-                </li>
-              </ul>
-            </div>
-          </div>`;
-        document.body.appendChild(scrim);
+      await page.waitForSelector(".lobby-invite-friends-btn, .share-card, .lobby", { timeout: 15000 });
+      await delay(600);
+      const openedPicker = await page.evaluate(() => {
+        const btn = document.querySelector(".lobby-invite-friends-btn");
+        if (!(btn instanceof HTMLButtonElement)) return false;
+        btn.scrollIntoView({ block: "center" });
+        btn.click();
+        return true;
       });
+      assert.equal(openedPicker, true, "lobby invite friends button missing");
+      await page.waitForSelector(".lobby-invite-scrim .lobby-invite-row, .lobby-invite-action", {
+        timeout: 10000,
+      });
+      // Ensure launch/splash overlays are gone before capture.
+      await page.waitForFunction(
+        () => {
+          const picker = document.querySelector(".lobby-invite-scrim .lobby-invite-action");
+          if (!picker) return false;
+          const r = picker.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        },
+        { timeout: 8000 },
+      );
+      await delay(500);
+
+      const s3 = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".lobby-invite-row")];
+        return rows.map((row) => {
+          const nameEl = row.querySelector(".social-name");
+          const handleEl = row.querySelector(".lobby-invite-handle, .nl-handle");
+          const btn = row.querySelector(".lobby-invite-action");
+          const nr = nameEl?.getBoundingClientRect();
+          const hr = handleEl?.getBoundingClientRect();
+          const br = btn?.getBoundingClientRect();
+          const btnStyle = btn ? getComputedStyle(btn) : null;
+          const overlap =
+            nr && br && !(nr.right <= br.left || nr.left >= br.right || nr.bottom <= br.top || nr.top >= br.bottom);
+          return {
+            name: nameEl?.textContent?.trim() ?? "",
+            handle: handleEl?.textContent?.trim() ?? "",
+            nameWidth: nr?.width ?? 0,
+            handleWidth: hr?.width ?? 0,
+            btnWidth: br?.width ?? 0,
+            btnCssWidth: btnStyle?.width ?? "",
+            btnFlex: btnStyle?.flex ?? "",
+            overlapName: Boolean(overlap),
+            action: btn?.textContent?.trim() ?? "",
+          };
+        });
+      });
+      assert.ok(s3.length >= 1, "expected invite rows");
+      for (const row of s3) {
+        assert.ok(row.nameWidth > 20, `crushed name: ${JSON.stringify(row)}`);
+        assert.ok(row.handleWidth > 20, `crushed handle: ${JSON.stringify(row)}`);
+        assert.equal(row.overlapName, false, `action overlaps name: ${JSON.stringify(row)}`);
+        assert.ok(row.btnWidth < 200, `action too wide: ${row.btnWidth}`);
+        assert.match(row.btnCssWidth, /auto|px/);
+      }
       const gap = await page.evaluate(() => {
         const handle = document.querySelector(".lobby-invite-handle");
         return handle ? parseFloat(getComputedStyle(handle).marginTop) : -1;
       });
       assert.equal(gap, 6);
-      await page.screenshot({ path: path.join(OUT, "s3-lobby-invite-picker-he.png") });
 
-      // Double-tap invite idempotency via API requires sender in lobby — skip soft if room missing.
-      // Use DB unique index contract: insert two pending with same room+recipient must collide.
-      const Database = (await import("better-sqlite3")).default;
-      const db = new Database(DB);
-      const users = db.prepare("SELECT id FROM users WHERE handle_lower IN ('ada_lock','dana_lock') ORDER BY handle_lower").all();
-      if (users.length >= 2) {
-        const sender = users[0].id;
-        const recipient = users[1].id;
-        const now = Date.now();
-        try {
-          db.prepare(
-            `INSERT INTO room_invites(id, room_code, sender_id, recipient_id, status, created_at, expires_at)
-             VALUES (?, '7110', ?, ?, 'pending', ?, ?)`,
-          ).run("inv-a", sender, recipient, now, now + 600000);
-          let dupFailed = false;
-          try {
-            db.prepare(
-              `INSERT INTO room_invites(id, room_code, sender_id, recipient_id, status, created_at, expires_at)
-               VALUES (?, '7110', ?, ?, 'pending', ?, ?)`,
-            ).run("inv-b", sender, recipient, now, now + 600000);
-          } catch {
-            dupFailed = true;
-          }
-          assert.equal(dupFailed, true);
-          const n = db
-            .prepare(
-              `SELECT COUNT(*) AS n FROM room_invites WHERE room_code='7110' AND recipient_id=? AND status='pending'`,
-            )
-            .get(recipient).n;
-          assert.equal(n, 1);
-        } finally {
-          db.close();
-        }
-      } else {
-        db.close();
-      }
-      log("PASS S3 lobby invite picker 360 HE: הזמנה / Push / נשלחה, gap 6px, unique pending");
+      // Guard: screenshot must show invite actions, not splash/home alone.
+      const visibleActions = await page.$$eval(".lobby-invite-action", (els) =>
+        els.filter((el) => el.getClientRects().length > 0).map((el) => el.textContent?.trim()),
+      );
+      assert.ok(visibleActions.length >= 1, `S3 actions not visible: ${visibleActions.join(",")}`);
+
+      await assertNoHorizontalOverflow(page, "S3");
+      assertNoConsoleErrors(page, "S3");
+      assert.equal(
+        await page.evaluate(() => Boolean(document.querySelector(".launch-root, .opening-brand"))),
+        false,
+        "S3 launch overlay still covering picker",
+      );
+      const s3Stat = await page.evaluate(() => {
+        const row = document.querySelector(".lobby-invite-row");
+        const action = document.querySelector(".lobby-invite-action");
+        const sheet = document.querySelector(".lobby-invite-sheet");
+        const ar = action?.getBoundingClientRect();
+        const nr = row?.querySelector(".social-name")?.getBoundingClientRect();
+        const center = document.elementFromPoint(180, 360);
+        return {
+          rowText: row?.textContent?.trim() ?? "",
+          action: action?.textContent?.trim() ?? "",
+          actionWidth: ar?.width ?? 0,
+          nameWidth: nr?.width ?? 0,
+          sheetBg: sheet ? getComputedStyle(sheet).backgroundColor : "",
+          centerClass: center?.className ?? "",
+        };
+      });
+      assert.match(s3Stat.rowText, /@|Dana|Noam|דנה|נועם/i);
+      assert.match(s3Stat.action, /הזמנ|נשלח|Invite|Sent|Push/i);
+      assert.match(s3Stat.sheetBg, /255|248|239/);
+      assert.ok(!/opening-brand|launch-root/i.test(s3Stat.centerClass), s3Stat.centerClass);
+      assert.ok(s3Stat.actionWidth < 160, `S3 action still too wide: ${s3Stat.actionWidth}`);
+      assert.ok(s3Stat.nameWidth > 30, `S3 name crushed: ${s3Stat.nameWidth}`);
+      await page.screenshot({ path: path.join(OUT, "s3-lobby-invite-picker-he.png") });
+      log("PASS S3 lobby invite picker 360×780 HE: names/@handle uncrushed beside action");
       await closeScenarioPage(page);
     } catch (err) {
       log(`FAIL S3: ${err.message || err}`);
     }
 
-    // --- S4: Home invite banner ---
+    // --- S4: Home invite banner — clean copy + Join, no crush ---
     try {
-      const page = await newScenarioPage(
-        browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
-      );
+      const page = await newScenarioPage(browser, { locale: "he", coins: 250 });
+      await page.evaluateOnNewDocument((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
       await skipLaunch(page);
-      await page.evaluate(() => {
-        const header = document.querySelector("header");
-        const banner = document.createElement("div");
-        banner.className = "home-invite-banner";
-        banner.setAttribute("role", "status");
-        banner.innerHTML = `
-          <div class="home-invite-banner-copy">
-            <p class="home-invite-banner-title">הזמנה לחדר מאת דנה</p>
-            <p class="home-invite-banner-room">חדר <bdi class="nl-room-code" dir="ltr">6114</bdi></p>
-          </div>
-          <button type="button" class="btn btn-primary home-invite-join">הצטרפות</button>
-          <button type="button" class="settings-icon-btn home-invite-decline" aria-label="דחייה">✕</button>`;
-        header?.insertAdjacentElement("afterend", banner);
-      });
+      await page.evaluate((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitLaunchGone(page);
+      await delay(500);
+      await page.waitForSelector(".home-invite-banner", { timeout: 15000 });
+
       const s4 = await page.evaluate(() => {
         const banner = document.querySelector(".home-invite-banner");
-        const avatar = document.querySelector(".avatar-home-entry");
-        const friends = document.querySelector(".friends-entry");
-        const br = banner?.getBoundingClientRect();
-        const ar = avatar?.getBoundingClientRect();
-        const fr = friends?.getBoundingClientRect();
-        const overlap = (a, b) =>
-          a && b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+        const copy = banner?.querySelector(".home-invite-banner-copy");
+        const join = banner?.querySelector(".home-invite-join");
+        const cr = copy?.getBoundingClientRect();
+        const jr = join?.getBoundingClientRect();
+        const js = join ? getComputedStyle(join) : null;
+        const overlap =
+          cr && jr && !(cr.right <= jr.left || cr.left >= jr.right || cr.bottom <= jr.top || cr.top >= jr.bottom);
         return {
           text: banner?.textContent ?? "",
-          overlapAvatar: overlap(br, ar),
-          overlapFriends: overlap(br, fr),
-          friendsBadge: friends?.querySelector(".friends-badge")?.textContent ?? "",
+          copyWidth: cr?.width ?? 0,
+          joinWidth: jr?.width ?? 0,
+          joinCssWidth: js?.width ?? "",
+          joinFlex: js?.flex ?? "",
+          overlap: Boolean(overlap),
+          joinLabel: join?.textContent?.trim() ?? "",
         };
       });
-      assert.match(s4.text, /הזמנה לחדר מאת דנה/);
-      assert.equal(s4.overlapAvatar, false);
+      assert.match(s4.text, /הזמנה לחדר|דנה|Dana/i);
+      assert.ok(s4.copyWidth > 50, `copy crushed: ${JSON.stringify(s4)}`);
+      assert.ok(s4.joinWidth > 40 && s4.joinWidth < 160, `join width bad: ${s4.joinWidth}`);
+      assert.match(s4.joinFlex, /^0 0 auto/);
+      assert.equal(s4.overlap, false, `join overlaps copy: ${JSON.stringify(s4)}`);
+      assert.match(s4.joinLabel, /הצטרפ/);
+
+      await assertNoHorizontalOverflow(page, "S4");
+      assertNoConsoleErrors(page, "S4");
       await page.screenshot({ path: path.join(OUT, "s4-home-invite-banner-he.png") });
-      // Opening friends sheet should not leave banner overlapping modal.
-      await page.click(".friends-entry");
-      await delay(300);
-      log("PASS S4 home 360 HE: #107 header + invite banner non-overlapping, modal can open");
+      log("PASS S4 home invite banner 360×780 HE: clean copy + Join, no overlap");
       await closeScenarioPage(page);
     } catch (err) {
       log(`FAIL S4: ${err.message || err}`);
     }
 
-    // --- S5: Mid-game no banner ---
+    // --- S5: Real mid-game board (no banner) + clean home after leave (banner, no fake coins) ---
     try {
-      const page = await newScenarioPage(
-        browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
-      );
+      const page = await newScenarioPage(browser, { locale: "he", coins: 250 });
+      await page.evaluateOnNewDocument((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
       await skipLaunch(page);
-      await page.evaluate(() => {
-        // Simulate active game surface.
-        document.body.classList.add("prepr-playing");
-        const board = document.createElement("div");
-        board.className = "game-board";
-        board.textContent = "BOARD";
-        board.style.minHeight = "240px";
-        document.querySelector("main")?.appendChild(board) || document.body.appendChild(board);
-        // Banner should stay absent during play; inject one then hide via gameActive rules.
-        const existing = document.querySelector(".home-invite-banner");
-        if (existing) existing.remove();
+      await page.evaluate((token) => {
+        localStorage.setItem("ninelock_device_token", token);
+      }, seeded.ada.deviceToken);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitLaunchGone(page);
+      await delay(400);
+
+      await openVsComputer(page);
+      await lockSecretCode(page);
+
+      // Wait for real PLAYING surface (not setup, not home).
+      await page.waitForFunction(
+        () => {
+          const playing = document.querySelector(
+            ".guess-panel, .guess-slots, [data-guide='deduction-board'], .restart-actions",
+          );
+          const stillSetup = document.querySelector("[data-guide='setup-lock'], [data-guide='setup-random']");
+          return Boolean(playing) && !stillSetup;
+        },
+        { timeout: 25000 },
+      );
+      await delay(500);
+
+      const mid = await page.evaluate(() => {
+        const board = document.querySelector(
+          ".guess-panel, .guess-slots, .labeled-grid, .grid-wrap, [data-guide='deduction-board']",
+        );
+        const banner = document.querySelector(".home-invite-banner");
+        const homeForm = document.querySelector(".friends-entry") && document.querySelector("#player-name, input[name='name']");
+        const stillSetup = Boolean(document.querySelector("[data-guide='setup-lock']"));
+        let bannerVisible = false;
+        if (banner) {
+          const style = getComputedStyle(banner);
+          bannerVisible = style.display !== "none" && style.visibility !== "hidden" && banner.getClientRects().length > 0;
+        }
+        return {
+          hasBoard: Boolean(board),
+          bannerVisible,
+          stillSetup,
+          stillOnHomeEntry: Boolean(homeForm && !board),
+          boardClass: board?.className ?? "",
+        };
       });
-      const visible = await page.evaluate(() => {
-        const b = document.querySelector(".home-invite-banner");
-        if (!b) return false;
-        const style = getComputedStyle(b);
-        return style.display !== "none" && style.visibility !== "hidden";
-      });
-      assert.equal(visible, false);
+      assert.equal(mid.stillSetup, false, "S5 still on setup");
+      assert.equal(mid.stillOnHomeEntry, false, "S5 midgame still on home entry");
+      assert.equal(mid.hasBoard, true, `S5 missing game board: ${JSON.stringify(mid)}`);
+      assert.equal(mid.bannerVisible, false, "S5 invite banner visible mid-game");
+
+      await assertNoHorizontalOverflow(page, "S5 mid");
+      assertNoConsoleErrors(page, "S5 mid");
       await page.screenshot({ path: path.join(OUT, "s5-midgame-no-banner-he.png") });
 
-      // After "return home", banner may show; coins-exit should stack above.
-      await page.evaluate(() => {
-        document.querySelector(".game-board")?.remove();
-        const banner = document.createElement("div");
-        banner.className = "home-invite-banner";
-        banner.textContent = "הזמנה לחדר מאת דנה";
-        document.querySelector("header")?.insertAdjacentElement("afterend", banner);
-        const popup = document.createElement("div");
-        popup.id = "coins-exit";
-        popup.className = "modal-backdrop settlement-backdrop";
-        popup.style.zIndex = "90";
-        popup.textContent = "coins";
-        document.body.appendChild(popup);
+      await leaveToHome(page);
+      await delay(1000);
+      // Banner should return on home (pending invite still live via danaRoom socket).
+      await page.waitForSelector(".home-invite-banner", { timeout: 15000 });
+      await delay(400);
+
+      const after = await page.evaluate(() => {
+        const banner = document.querySelector(".home-invite-banner");
+        const fakeCoins = [...document.querySelectorAll("#coins-exit, .prepr-playing, .game-board")].filter(
+          (el) => {
+            const t = (el.textContent ?? "").trim();
+            return el.id === "coins-exit" || t === "coins" || t === "BOARD";
+          },
+        );
+        const home = Boolean(document.querySelector(".friends-entry, .avatar-home-entry"));
+        const boardGone = !document.querySelector(
+          ".guess-panel, .labeled-grid, .grid-wrap, [data-guide='deduction-board']",
+        );
+        return {
+          hasBanner: Boolean(banner),
+          bannerText: banner?.textContent?.trim() ?? "",
+          fakeCoins: fakeCoins.length,
+          home,
+          boardGone,
+          bodyTextHasBareCoins: /\bcoins\b/i.test(document.body.innerText) && !/250/.test(document.body.innerText),
+        };
       });
+      assert.equal(after.home, true);
+      assert.equal(after.boardGone, true);
+      assert.equal(after.fakeCoins, 0, "artificial coins/board elements present");
+      assert.ok(after.hasBanner, "expected pending invite banner after returning home");
+      assert.match(after.bannerText, /הזמנה|דנה|Dana/i);
+
+      await assertNoHorizontalOverflow(page, "S5 home");
+      assertNoConsoleErrors(page, "S5 home");
       await page.screenshot({ path: path.join(OUT, "s5-home-after-game-he.png") });
-      log("PASS S5 mid-game 360 HE: no invite banner on board; home shows banner under coins-exit");
+      log("PASS S5 mid-game board (no banner) + clean home banner after leave");
       await closeScenarioPage(page);
     } catch (err) {
       log(`FAIL S5: ${err.message || err}`);
@@ -639,6 +880,7 @@ async function main() {
     log(`FATAL: ${err.message || err}`);
     if (serverLog) log(serverLog.slice(-2000));
   } finally {
+    if (seeded?.inviteRoom?.sock) seeded.inviteRoom.sock.disconnect();
     await browser.close().catch(() => {});
     server.kill("SIGTERM");
     writeFileSync(path.join(OUT, "result.txt"), results.join("\n") + "\n");

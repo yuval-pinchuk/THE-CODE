@@ -3446,6 +3446,7 @@ html[dir="rtl"] .chat-send svg {
 
 .social-search-input {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 0 0.75rem;
   border: 2px solid rgba(11, 61, 74, 0.15);
@@ -3468,8 +3469,11 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .social-search-btn {
+  width: auto;
+  flex: 0 0 auto;
   min-width: 44px;
   min-height: 44px;
+  white-space: nowrap;
 }
 
 .social-tabs {
@@ -3571,6 +3575,8 @@ html[dir="rtl"] .chat-send svg {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .social-row-actions--inline {
@@ -3641,6 +3647,13 @@ html[dir="rtl"] .chat-send svg {
   padding: 0.65rem 0.75rem;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.75);
+}
+
+.social-search-card .btn {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.4rem 0.75rem;
 }
 
 .social-chip {
@@ -4037,16 +4050,31 @@ html[dir="rtl"] .chat-send svg {
 /* —— Friend DMs & room invites (#110) —— */
 .friends-dm-btn {
   position: relative;
-  border: 2px solid #1a7f6e;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  border: 2px solid #0e4a40;
   border-radius: 50%;
-  color: #1a7f6e;
-  background: rgba(255, 255, 255, 0.85);
+  color: #0e4a40;
+  background: #fff;
+}
+
+.friends-dm-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
+  color: #0e4a40;
+  stroke: #0e4a40;
+  fill: none;
+  stroke-width: 2.5;
+  pointer-events: none;
 }
 
 .friends-dm-badge {
   position: absolute;
   top: -4px;
   inset-inline-end: -4px;
+  z-index: 1;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
@@ -4057,6 +4085,7 @@ html[dir="rtl"] .chat-send svg {
   font-weight: 800;
   line-height: 18px;
   text-align: center;
+  pointer-events: none;
 }
 
 .friends-muted-tag {
@@ -4078,27 +4107,38 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .home-invite-banner-copy {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-.home-invite-banner-title,
-.home-invite-banner-room {
+.home-invite-banner-title {
   margin: 0;
   font-weight: 800;
   color: var(--navy);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .home-invite-banner-room {
+  margin: 0.1rem 0 0;
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.btn.home-invite-join,
 .home-invite-join {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 0.85rem;
+  width: auto !important;
+  flex: 0 0 auto;
+  min-height: 40px;
+  min-width: 0;
+  max-width: 38%;
+  padding: 0 0.65rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
 }
 
 .home-invite-decline {
@@ -4106,6 +4146,7 @@ html[dir="rtl"] .chat-send svg {
   height: 44px;
   min-width: 44px;
   min-height: 44px;
+  flex: 0 0 auto;
 }
 
 .dm-sheet-scrim,
@@ -4246,7 +4287,10 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .dm-invite-card-actions .btn {
+  width: auto;
+  flex: 0 0 auto;
   min-height: 44px;
+  white-space: nowrap;
 }
 
 .dm-composer {
@@ -4308,6 +4352,15 @@ html[dir="rtl"] .chat-send svg {
   gap: 0.4rem;
 }
 
+.lobby-invite-row {
+  gap: 0.55rem;
+}
+
+.lobby-invite-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .lobby-invite-meta .social-name {
   margin-bottom: 0;
 }
@@ -4316,11 +4369,21 @@ html[dir="rtl"] .chat-send svg {
   margin: 0;
   /* Spec: 6px gap between Hebrew display name and @handle */
   margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.btn.lobby-invite-action,
 .lobby-invite-action {
+  width: auto !important;
+  max-width: 42%;
+  flex: 0 0 auto;
   min-height: 44px;
-  min-width: 44px;
+  min-width: 0;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
 }
 
 .dm-report-body {

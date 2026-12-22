@@ -30,7 +30,26 @@ function areAcceptedFriends(db: SocialDb, a: string, b: string): boolean {
   return Boolean(row);
 }
 
-function inviteDto(invite: InviteRow, now: number, viewerId?: string) {
+function senderCard(db: SocialDb, senderId: string) {
+  const sender = findUserById(db, senderId);
+  if (!sender) return undefined;
+  let avatar: unknown | null = null;
+  if (sender.avatar_json) {
+    try {
+      avatar = JSON.parse(sender.avatar_json);
+    } catch {
+      avatar = null;
+    }
+  }
+  return {
+    userId: sender.id,
+    displayName: sender.display_name,
+    handle: sender.handle,
+    avatar,
+  };
+}
+
+function inviteDto(db: SocialDb, invite: InviteRow, now: number, viewerId?: string) {
   const live = resolveInviteLiveState(invite, now, viewerId);
   return {
     id: invite.id,
@@ -43,6 +62,7 @@ function inviteDto(invite: InviteRow, now: number, viewerId?: string) {
     max: live.max,
     expiresAt: invite.expires_at,
     createdAt: invite.created_at,
+    from: senderCard(db, invite.sender_id),
   };
 }
 
@@ -134,7 +154,7 @@ export function createRoomInvite(
     }
     return {
       ok: true,
-      invite: inviteDto(existing, now, me.id),
+      invite: inviteDto(db, existing, now, me.id),
       messageId,
       message: message!,
       duplicate: true,
@@ -173,7 +193,7 @@ export function createRoomInvite(
       .get(raced.id) as Parameters<typeof dmRowToDto>[1] | undefined;
     return {
       ok: true,
-      invite: inviteDto(raced, now, me.id),
+      invite: inviteDto(db, raced, now, me.id),
       messageId: dm?.id ?? "",
       message: dm ? dmRowToDto(db, dm, me.id, now) : (null as unknown as DmMessageDto),
       duplicate: true,
@@ -185,7 +205,7 @@ export function createRoomInvite(
   const invite = db.prepare(`SELECT * FROM room_invites WHERE id = ?`).get(id) as InviteRow;
   return {
     ok: true,
-    invite: inviteDto(invite, now, me.id),
+    invite: inviteDto(db, invite, now, me.id),
     messageId: dmRow.id,
     message: dmRowToDto(db, dmRow, me.id, now),
     duplicate: false,
@@ -357,7 +377,7 @@ export function listPendingInvitesForUser(
        ORDER BY created_at DESC`,
     )
     .all(userId, now) as InviteRow[];
-  return rows.map((row) => inviteDto(row, now, userId));
+  return rows.map((row) => inviteDto(db, row, now, userId));
 }
 
 export function markInvitePushSent(

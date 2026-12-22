@@ -569,6 +569,8 @@ describe("issue #110 reports + UI contracts", () => {
   test("icons + prepr script present", () => {
     const icons = readFileSync(path.join(repoRoot, "client/src/social/icons.tsx"), "utf8");
     assert.match(icons, /export function DmIcon/);
+    assert.match(icons, /width=\"18\"/);
+    assert.match(icons, /stroke=\"currentColor\"/);
     assert.match(icons, /export function InviteIcon/);
     assert.match(icons, /export function MuteIcon/);
     assert.match(icons, /export function ReportIcon/);
@@ -576,5 +578,28 @@ describe("issue #110 reports + UI contracts", () => {
     const prepr = readFileSync(path.join(repoRoot, "scripts/prepr-110-verify.mjs"), "utf8");
     assert.match(prepr, /issue-110/);
     assert.match(prepr, /S1|scenario 1|Friends list/i);
+    assert.match(prepr, /s2-dm-thread-he\.png/);
+    assert.match(prepr, /360,\s*780|width:\s*360,\s*height:\s*780/);
+  });
+
+  test("Bugmon CSS: invite/DM flex buttons do not inherit width 100%", () => {
+    const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+    assert.match(css, /\.lobby-invite-action\s*\{[^}]*width:\s*auto/s);
+    assert.match(css, /\.lobby-invite-action\s*\{[^}]*flex:\s*0 0 auto;/s);
+    assert.match(css, /\.lobby-invite-meta\s*\{[^}]*min-width:\s*0;/s);
+    assert.match(css, /\.home-invite-join\s*\{[^}]*width:\s*auto/s);
+    assert.match(css, /\.home-invite-join\s*\{[^}]*flex:\s*0 0 auto;/s);
+    assert.match(css, /\.home-invite-banner-copy\s*\{[^}]*min-width:\s*0;/s);
+    assert.match(css, /\.friends-dm-btn\s*\{/);
+    assert.match(css, /\.friends-dm-btn svg\s*\{[^}]*width:\s*18px;/s);
+    assert.match(css, /\.social-handle-input\s*\{[^}]*text-align:\s*left;/s);
+    const friendsSource = readFileSync(
+      path.join(repoRoot, "client/src/social/FriendsSheet.tsx"),
+      "utf8",
+    );
+    assert.match(friendsSource, /dir=\{query \? \"ltr\" : undefined\}/);
+    // Exactly one DM button markup site per accepted friend row.
+    const dmBtnMatches = friendsSource.match(/friends-dm-btn/g) ?? [];
+    assert.equal(dmBtnMatches.length, 1);
   });
 });

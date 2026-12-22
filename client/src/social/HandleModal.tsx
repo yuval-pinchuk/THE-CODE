@@ -13,7 +13,7 @@ type Props = {
 };
 
 export default function HandleModal({ onClose, onSaved, changing = false }: Props) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { account, applyAccount, refreshAccount, setToast } = useSocial();
   const titleId = useId();
   const statusId = useId();
@@ -154,7 +154,6 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
           <input
             className="social-handle-input"
             dir="ltr"
-            style={locale === "he" ? { textAlign: "right" } : undefined}
             value={value.replace(/^@/, "")}
             disabled={onCooldown || saving}
             autoCapitalize="off"

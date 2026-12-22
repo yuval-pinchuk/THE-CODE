@@ -1,0 +1,8 @@
+Chrome: /usr/local/bin/google-chrome
+DB: /tmp/nine-lock-prepr-111-30209.sqlite
+Server ready.
+PASS S1 own profile 360 HE: 4 KPIs, 2 guess-medal chips on all 3 tabs, split on הכול, gap 6px, 1,240 gold medals
+PASS S2 empty state 360 HE: 0 / 0% / —, עוד לא שיחקתם משחק, למשחק הראשון
+PASS S3 friend public + hidden 360 HE: lock, הודעה / הזמנה לחדר
+PASS S4 streak→abandon: games+1, current 0, best unchanged; refresh/reconnect no double-count
+PASS S5 #81: single dialog only; podium & #coins-exit settlement above profile sheet

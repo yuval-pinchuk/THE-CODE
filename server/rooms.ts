@@ -37,6 +37,8 @@ import {
   scoreLine,
 } from "./game.js";
 import { clearSettlementsForTests, settleRoundForAbsentees } from "./settlements.js";
+import { getSocialDb } from "./db/index.js";
+import { recordMatchStats } from "./social/stats.js";
 
 const RECONNECT_GRACE_MS = 15 * 60_000;
 /** Matchmade lobbies drop away players sooner so they can't block the room from filling. */
@@ -407,6 +409,64 @@ function markFinished(player: Player, solved: boolean, at = Date.now()): void {
   }
 }
 
+function sumPlayerGuessMedals(
+  room: Room,
+  playerId: string,
+): { guesses: number; gold: number; silver: number } {
+  let guesses = 0;
+  let gold = 0;
+  let silver = 0;
+  for (const entry of room.history) {
+    if (entry.kind !== "guess" || entry.playerId !== playerId) continue;
+    guesses += 1;
+    gold += entry.gold;
+    silver += entry.silver;
+  }
+  return { guesses, gold, silver };
+}
+
+/**
+ * Record multiplayer profile stats once per (roundId, socialUserId).
+ * Vs-computer matches are reported by the authenticated client endpoint.
+ */
+function maybeRecordMultiplayerStats(
+  room: Room,
+  player: Player,
+  outcome: "solved" | "unsolved" | "abandoned",
+): void {
+  if (room.vsComputer) return;
+  if (player.isBot || !player.socialUserId) return;
+  if (!room.roundId) return;
+  if (room.phase !== "playing" && room.phase !== "setup") return;
+  const medals = sumPlayerGuessMedals(room, player.id);
+  try {
+    recordMatchStats(getSocialDb(), room.roundId, player.socialUserId, {
+      mode: "multiplayer",
+      difficulty: null,
+      outcome,
+      guesses: medals.guesses,
+      goldGuessMedals: medals.gold,
+      silverGuessMedals: medals.silver,
+      startedAt: room.createdAt,
+      endedAt: Date.now(),
+    });
+  } catch {
+    /* stats must never break gameplay */
+  }
+}
+
+/** Finish a personal game and record multiplayer stats on first transition. */
+function finishPersonalGame(
+  room: Room,
+  player: Player,
+  outcome: "solved" | "unsolved",
+  at = Date.now(),
+): void {
+  const wasFinished = player.finished;
+  markFinished(player, outcome === "solved", at);
+  if (!wasFinished) maybeRecordMultiplayerStats(room, player, outcome);
+}
+
 function stillTrying(player: Player): boolean {
   return !player.finished && !player.hasSolved && !player.wantsRestart && !player.resultsForfeited;
 }
@@ -768,6 +828,9 @@ function recordDeparture(room: Room, player: Player): void {
     return;
   }
 
+  // Early leave before personal end → abandoned (idempotent with roundId).
+  maybeRecordMultiplayerStats(room, player, "abandoned");
+
   if (!room.forfeitedDepartures.some((item) => item.id === player.id)) {
     room.forfeitedDepartures.push({
       id: player.id,
@@ -970,7 +1033,7 @@ function syncResultsForfeits(room: Room): { name: string; deadline: number } | n
     const deadline = Math.max(room.resultsWaitStartedAt, disconnectedAt) + resultsWaitMs;
     if (now >= deadline) {
       player.resultsForfeited = true;
-      markFinished(player, false);
+      finishPersonalGame(room, player, "unsolved");
       continue;
     }
     if (!next || deadline < next.deadline) next = { name: player.name, deadline };
@@ -2210,7 +2273,7 @@ export function solve(
   });
 
   if (correct) {
-    markFinished(self, true);
+    finishPersonalGame(room, self, "solved");
     const ownerStillSeated = room.players.some((player) => player.id === target.id);
     if (ownerStillSeated && target.secretGrid) {
       room.revealedTargets.set(target.id, cloneGrid(target.secretGrid));
@@ -2263,7 +2326,7 @@ export function requestRestart(roomCode: string, playerId: string): ActionResult
   }
 
   const playAgain = room.frozenResults != null || roundResultsOrNull(room) !== null;
-  markFinished(player, false);
+  finishPersonalGame(room, player, "unsolved");
   player.wantsRestart = true;
   if (room.vsComputer) {
     for (const other of room.players) {

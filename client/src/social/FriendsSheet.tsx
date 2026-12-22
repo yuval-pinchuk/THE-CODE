@@ -20,9 +20,16 @@ import { useSocial } from "./SocialContext";
 type Props = {
   onClose: () => void;
   onNeedHandle: () => void;
+  onOpenMyProfile?: () => void;
+  onOpenFriendProfile?: (friendUserId: string) => void;
 };
 
-export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
+export default function FriendsSheet({
+  onClose,
+  onNeedHandle,
+  onOpenMyProfile,
+  onOpenFriendProfile,
+}: Props) {
   const { t } = useI18n();
   const {
     account,
@@ -156,6 +163,18 @@ export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
           </button>
         </div>
 
+        {account?.handle ? (
+          <div className="profile-friends-entry">
+            <button
+              type="button"
+              className="btn btn-ghost profile-friends-entry-btn"
+              onClick={() => onOpenMyProfile?.()}
+            >
+              {t("profileEntryFriends")}
+            </button>
+          </div>
+        ) : null}
+
         <div className="social-my-handle">
           <div>
             <p className="social-my-handle-label">{t("yourHandle")}</p>
@@ -190,7 +209,7 @@ export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
         <div className="social-search-row">
           <input
             className="social-search-input"
-            dir={query ? "ltr" : "auto"}
+            dir={query ? "ltr" : undefined}
             placeholder={t("friendsSearchPlaceholder")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -287,33 +306,39 @@ export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
               <ul className="social-list">
                 {friends.map((friend) => (
                   <li key={friend.friendshipId} className="social-row">
-                    <Avatar
-                      avatar={
-                        friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()
-                      }
-                      name={friend.displayName || friend.handle || "?"}
-                      size={40}
-                      decorative
-                    />
-                    <div className="social-row-meta">
-                      <p className="social-name">{friend.displayName || "—"}</p>
-                      <p>
-                        <bdi className="nl-handle" dir="ltr">
-                          @{friend.handle}
-                        </bdi>
-                      </p>
-                      <p className="social-presence">
-                        <span
-                          className={`social-presence-dot presence-${friend.presence}`}
-                          aria-hidden="true"
-                        />
-                        {friend.presence === "online"
-                          ? t("presenceOnline")
-                          : friend.presence === "in_room"
-                            ? t("presenceInRoom")
-                            : t("presenceOffline")}
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      className="social-row-profile"
+                      onClick={() => onOpenFriendProfile?.(friend.userId)}
+                    >
+                      <Avatar
+                        avatar={
+                          friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()
+                        }
+                        name={friend.displayName || friend.handle || "?"}
+                        size={40}
+                        decorative
+                      />
+                      <div className="social-row-meta">
+                        <p className="social-name">{friend.displayName || "—"}</p>
+                        <p>
+                          <bdi className="nl-handle" dir="ltr">
+                            @{friend.handle}
+                          </bdi>
+                        </p>
+                        <p className="social-presence">
+                          <span
+                            className={`social-presence-dot presence-${friend.presence}`}
+                            aria-hidden="true"
+                          />
+                          {friend.presence === "online"
+                            ? t("presenceOnline")
+                            : friend.presence === "in_room"
+                              ? t("presenceInRoom")
+                              : t("presenceOffline")}
+                        </p>
+                      </div>
+                    </button>
                     <div className="social-row-actions">
                       <button
                         type="button"

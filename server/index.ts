@@ -60,7 +60,13 @@ import {
   unbindSocketUser,
 } from "./social/presence.js";
 import { mountSocialRoutes } from "./social/routes.js";
-import { pendingIncomingCount } from "./social/friends.js";
+import { socialBadgeFor } from "./social/dms.js";
+import {
+  cancelPendingInvitesForRoom,
+  cancelPendingInvitesFromSender,
+} from "./social/invites.js";
+import { runDmInviteCleanup } from "./social/cleanup.js";
+import { saveSocialFcmToken } from "./social/socialPush.js";
 import { appleAppSiteAssociation } from "./appleAppSiteAssociation.js";
 import { sendLegalPage } from "./legalPage.js";
 import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
@@ -215,6 +221,39 @@ function emitToSocialUser(userId: string, event: string, payload: unknown): void
   }
 }
 
+function emitSocialBadge(userId: string): void {
+  const badge = socialBadgeFor(getSocialDb(), userId);
+  emitToSocialUser(userId, "friends:badge", { pendingIncoming: badge.pendingIncoming });
+  emitToSocialUser(userId, "social:badge", badge);
+}
+
+/** Cancel pending room invites and notify recipients (issue #110). */
+function invalidateRoomInvites(opts: {
+  roomCode: string;
+  senderId?: string | null;
+  roomDeleted?: boolean;
+}): void {
+  const cancelled = opts.senderId
+    ? cancelPendingInvitesFromSender(getSocialDb(), opts.senderId, opts.roomCode)
+    : cancelPendingInvitesForRoom(
+        getSocialDb(),
+        opts.roomCode,
+        Date.now(),
+        opts.roomDeleted ? "closed" : "cancelled",
+      );
+  const seen = new Set<string>();
+  for (const row of cancelled) {
+    emitToSocialUser(row.recipientId, "invite:expired", {
+      inviteId: row.id,
+      state: row.state,
+    });
+    if (!seen.has(row.recipientId)) {
+      seen.add(row.recipientId);
+      emitSocialBadge(row.recipientId);
+    }
+  }
+}
+
 function disconnectSocialUser(userId: string, socketIds: string[]): void {
   for (const socketId of socketIds) {
     const sock = io.sockets.sockets.get(socketId);
@@ -288,11 +327,14 @@ io.on("connection", (socket) => {
     if (data.roomCode) setUserRoom(user.id, data.roomCode);
     attachSocialToRoomPlayer(data, true);
     syncSocialPresence(user.id);
+    const badge = socialBadgeFor(getSocialDb(), user.id);
     ack?.({
       ok: true,
       userId: user.id,
       handle: user.handle,
-      pendingIncoming: pendingIncomingCount(getSocialDb(), user.id),
+      pendingIncoming: badge.pendingIncoming,
+      unreadDms: badge.unreadDms,
+      pendingInvites: badge.pendingInvites,
     });
   }));
 
@@ -438,6 +480,7 @@ io.on("connection", (socket) => {
       return;
     }
     const code = data.roomCode;
+    const leavingSocialId = data.socialUserId;
     const result = leaveRoom(code, data.playerId);
     socket.leave(code);
     data.roomCode = undefined;
@@ -453,9 +496,13 @@ io.on("connection", (socket) => {
     }
 
     if (!result.deleteRoom) {
+      if (leavingSocialId) {
+        invalidateRoomInvites({ roomCode: code, senderId: leavingSocialId });
+      }
       publishRoom(result.room.code, result.states);
       if (result.resendPending) publishPending(result.room.code);
     } else {
+      invalidateRoomInvites({ roomCode: code, roomDeleted: true });
       stopRoomAutomation(getRoom(code));
       dropRoomSubscriptions(code);
       notifyWaiters(result.pendingSocketIds);
@@ -673,6 +720,7 @@ io.on("connection", (socket) => {
         (socketId) => io.sockets.sockets.has(socketId),
         (room, states) => publishRoom(room.code, states),
         (code) => {
+          invalidateRoomInvites({ roomCode: code, roomDeleted: true });
           dropRoomSubscriptions(code);
         },
       ) || presenceChanged;
@@ -819,7 +867,15 @@ io.on("connection", (socket) => {
 
   socket.on("push:subscribe", safeHandler("push:subscribe", (...args: unknown[]) => {
     const { payload, ack } = splitAck<{ subscription?: unknown; fcmToken?: unknown }>(args);
+    // Persist social-user FCM token for DM / room-invite pushes (#110), even outside a room.
+    if (payload?.fcmToken !== undefined && data.socialUserId) {
+      saveSocialFcmToken(data.socialUserId, payload.fcmToken);
+    }
     if (!data.roomCode || !data.playerId) {
+      if (payload?.fcmToken !== undefined && data.socialUserId) {
+        ack?.({ ok: true });
+        return;
+      }
       failAck(ack, deny("Not in a room.", "NOT_IN_ROOM"));
       return;
     }
@@ -857,6 +913,7 @@ io.on("connection", (socket) => {
         if (resendPending) publishPending(room.code);
       },
       (code, pendingSocketIds) => {
+        invalidateRoomInvites({ roomCode: code, roomDeleted: true });
         dropRoomSubscriptions(code);
         notifyWaiters(pendingSocketIds);
       },
@@ -879,6 +936,16 @@ mountSocialRoutes(app, {
   disconnectUser: disconnectSocialUser,
   emitToUser: emitToSocialUser,
 });
+
+// Hourly DM / invite retention cleanup (issue #110).
+const DM_CLEANUP_MS = 60 * 60 * 1000;
+setInterval(() => {
+  try {
+    runDmInviteCleanup(getSocialDb());
+  } catch (err) {
+    console.warn("[social] dm/invite cleanup failed", err);
+  }
+}, DM_CLEANUP_MS).unref?.();
 
 app.get("/api/settlements/:playerId", (req, res) => {
   const playerId = String(req.params.playerId ?? "").trim();

@@ -1,0 +1,9 @@
+Chrome: /usr/local/bin/google-chrome
+DB: /tmp/nine-lock-prepr-110-30168.sqlite
+Server ready.
+PASS S1 friends list 360 HE: DM buttons + unread 2/9+ LTR, no clip styles
+PASS S2 DM sheet 360 HE: @dana_lock LTR, auto bubbles, active+closed invite, composer
+PASS S3 lobby invite picker 360 HE: הזמנה / Push / נשלחה, gap 6px, unique pending
+PASS S4 home 360 HE: #107 header + invite banner non-overlapping, modal can open
+PASS S5 mid-game 360 HE: no invite banner on board; home shows banner under coins-exit
+Not verified yet: real Android FCM push delivery & TalkBack.

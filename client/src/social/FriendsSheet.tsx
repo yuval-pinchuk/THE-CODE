@@ -13,16 +13,17 @@ import {
   type SearchCard,
 } from "./api";
 import { copyText } from "./copyText";
-import { CopyIcon, FriendsIcon } from "./icons";
+import { CopyIcon, DmIcon, FriendsIcon } from "./icons";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
 
 type Props = {
   onClose: () => void;
   onNeedHandle: () => void;
+  onOpenDm?: (friendUserId: string) => void;
 };
 
-export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
+export default function FriendsSheet({ onClose, onNeedHandle, onOpenDm }: Props) {
   const { t } = useI18n();
   const {
     account,
@@ -312,9 +313,36 @@ export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
                           : friend.presence === "in_room"
                             ? t("presenceInRoom")
                             : t("presenceOffline")}
+                        {friend.muted ? (
+                          <span className="friends-muted-tag">{t("friendsMutedTag")}</span>
+                        ) : null}
                       </p>
                     </div>
                     <div className="social-row-actions">
+                      <button
+                        type="button"
+                        className="social-icon-btn friends-dm-btn"
+                        aria-label={
+                          (friend.unreadCount ?? 0) > 0
+                            ? t("friendsDmButtonUnread", {
+                                count:
+                                  (friend.unreadCount ?? 0) > 9
+                                    ? "9+"
+                                    : String(friend.unreadCount),
+                              })
+                            : t("friendsDmButton")
+                        }
+                        onClick={() => onOpenDm?.(friend.userId)}
+                      >
+                        <DmIcon />
+                        {(friend.unreadCount ?? 0) > 0 ? (
+                          <bdi className="nl-badge friends-dm-badge" dir="ltr">
+                            {(friend.unreadCount ?? 0) > 9
+                              ? "9+"
+                              : String(friend.unreadCount)}
+                          </bdi>
+                        ) : null}
+                      </button>
                       <button
                         type="button"
                         className="social-icon-btn"

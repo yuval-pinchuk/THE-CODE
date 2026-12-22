@@ -34,7 +34,7 @@ const MAX_PLAYERS = 8;
 const NAME_KEY = "ofiny_name";
 
 type PendingPlay =
-  | { kind: "create" }
+  | { kind: "create"; code: string }
   | { kind: "join"; intent: RoomEntryIntent; code: string }
   | { kind: "createNew" }
   | { kind: "vs" }
@@ -187,7 +187,7 @@ export default function Lobby({
     syncName(name);
     if (pending.kind === "create") {
       markRequestSent();
-      onJoin(name, "", "create");
+      onJoin(name, pending.code, "create");
       return;
     }
     if (pending.kind === "join") {
@@ -274,7 +274,7 @@ export default function Lobby({
     if (next.codeError) return;
     const trimmedCode = code.trim();
     withPlayerName(
-      intent === "create" ? { kind: "create" } : { kind: "join", intent, code: trimmedCode },
+      intent === "create" ? { kind: "create", code: trimmedCode } : { kind: "join", intent, code: trimmedCode },
       (name) => {
         markRequestSent();
         onJoin(name, trimmedCode, intent);

@@ -12,6 +12,10 @@ export type FriendCard = {
   avatar: unknown | null;
   presence: Presence;
   friendshipId: string;
+  /** Unread DM count for this friend (issue #110). */
+  unreadCount?: number;
+  /** Whether the viewer muted this DM thread (issue #110). */
+  muted?: boolean;
 };
 
 export type RequestCard = {
@@ -105,7 +109,18 @@ export function listFriends(
   db: SocialDb,
   me: UserRow,
   presenceOf: PresenceResolver,
-): { friends: FriendCard[]; incoming: RequestCard[]; outgoing: RequestCard[] } {
+  extras?: {
+    unreadForPeer?: (peerId: string) => number;
+    mutedForPeer?: (peerId: string) => boolean;
+  },
+): {
+  friends: FriendCard[];
+  incoming: RequestCard[];
+  outgoing: RequestCard[];
+  pendingIncoming: number;
+  unreadDms: number;
+  pendingInvites: number;
+} {
   const accepted = db
     .prepare(
       `SELECT * FROM friendships
@@ -132,6 +147,8 @@ export function listFriends(
       avatar: parseAvatar(other.avatar_json),
       presence,
       friendshipId: row.id,
+      unreadCount: extras?.unreadForPeer?.(other.id) ?? 0,
+      muted: extras?.mutedForPeer?.(other.id) ?? false,
     });
   }
 
@@ -179,7 +196,22 @@ export function listFriends(
     });
   }
 
-  return { friends, incoming, outgoing };
+  const pendingIncoming = incoming.length;
+  let unreadDms = 0;
+  let mutedPeers = 0;
+  void mutedPeers;
+  for (const friend of friends) {
+    unreadDms += friend.unreadCount ?? 0;
+  }
+  // pendingInvites filled by routes (needs invite helper); default 0 here for domain purity.
+  return {
+    friends,
+    incoming,
+    outgoing,
+    pendingIncoming,
+    unreadDms,
+    pendingInvites: 0,
+  };
 }
 
 export function searchByHandle(

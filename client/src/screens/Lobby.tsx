@@ -26,6 +26,9 @@ import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
 import AddFriendButton from "../social/AddFriendButton";
+import LobbyInvitePicker from "../social/LobbyInvitePicker";
+import { InviteIcon } from "../social/icons";
+import { useSocialOptional } from "../social/SocialContext";
 
 const MAX_PLAYERS = 8;
 
@@ -93,6 +96,15 @@ export default function Lobby({
 }: Props) {
   const { t } = useI18n();
   const avatarApi = useAvatarOptional();
+  const social = useSocialOptional();
+  const [invitePickerOpen, setInvitePickerOpen] = useState(false);
+  const seatedSocialIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of state?.players ?? []) {
+      if (p.socialUserId) ids.add(p.socialUserId);
+    }
+    return ids;
+  }, [state?.players]);
   const [savedName] = useState(() => safeLocalStorage.getItem("ofiny_name") ?? "");
   const [name, setName] = useState(savedName);
   const [roomCode, setRoomCode] = useState(() => homeCode(initialRoomCode));
@@ -636,6 +648,16 @@ export default function Lobby({
       ) : null}
 
       <div style={{ height: "0.85rem" }} />
+      {!state.vsComputer && social?.account?.handle ? (
+        <button
+          type="button"
+          className="btn btn-ghost lobby-invite-friends-btn"
+          style={{ width: "100%", minHeight: 48, marginBottom: "0.65rem" }}
+          onClick={() => setInvitePickerOpen(true)}
+        >
+          <InviteIcon /> {t("lobbyInviteFriends")}
+        </button>
+      ) : null}
       {me?.isManager && !state.matchmade ? (
         <TurnTimeControl
           seconds={state.turnLimitSeconds}
@@ -707,6 +729,13 @@ export default function Lobby({
           {t("leaveRoom")}
         </button>
       </div>
+      {invitePickerOpen ? (
+        <LobbyInvitePicker
+          roomCode={state.code}
+          seatedSocialIds={seatedSocialIds}
+          onClose={() => setInvitePickerOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

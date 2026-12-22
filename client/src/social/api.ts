@@ -29,6 +29,73 @@ export type FriendCard = {
   avatar: unknown | null;
   presence: FriendPresence;
   friendshipId: string;
+  unreadCount?: number;
+  muted?: boolean;
+};
+
+export type InviteLiveState =
+  | "active"
+  | "full"
+  | "started"
+  | "closed"
+  | "expired"
+  | "declined"
+  | "cancelled"
+  | "accepted"
+  | "joined";
+
+export type DmInviteCard = {
+  id: string;
+  roomCode: string;
+  state: InviteLiveState;
+  players: number;
+  max: number;
+  expiresAt: number;
+};
+
+export type DmMessage = {
+  id: string;
+  senderId: string;
+  kind: "text" | "invite" | "system";
+  body?: string;
+  invite?: DmInviteCard;
+  createdAt: number;
+  /** Client-only pending/failed flags. */
+  localStatus?: "pending" | "failed";
+  clientMsgId?: string;
+};
+
+export type DmThreadResponse = {
+  messages: DmMessage[];
+  lastReadAt: number;
+  muted: boolean;
+  canSend: boolean;
+  closeReason?: "unfriended" | "blocked";
+};
+
+export type PendingRoomInvite = {
+  id: string;
+  roomCode: string;
+  senderId: string;
+  recipientId: string;
+  status: string;
+  state: InviteLiveState;
+  players: number;
+  max: number;
+  expiresAt: number;
+  createdAt: number;
+  from?: {
+    userId: string;
+    displayName: string | null;
+    handle: string | null;
+    avatar: unknown | null;
+  };
+};
+
+export type SocialBadge = {
+  pendingIncoming: number;
+  unreadDms: number;
+  pendingInvites: number;
 };
 
 export type RequestCard = {
@@ -157,8 +224,89 @@ export function listFriends(): Promise<{
   friends: FriendCard[];
   incoming: RequestCard[];
   outgoing: RequestCard[];
+  pendingIncoming?: number;
+  unreadDms?: number;
+  pendingInvites?: number;
+  pendingRoomInvites?: PendingRoomInvite[];
 }> {
   return socialFetch("/api/friends");
+}
+
+export function fetchDmThread(
+  friendId: string,
+  opts?: { before?: number; limit?: number },
+): Promise<DmThreadResponse> {
+  const params = new URLSearchParams();
+  if (opts?.before != null) params.set("before", String(opts.before));
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  const q = params.toString();
+  return socialFetch(`/api/dms/${encodeURIComponent(friendId)}${q ? `?${q}` : ""}`);
+}
+
+export function sendDm(
+  friendId: string,
+  body: string,
+  clientMsgId: string,
+): Promise<{ message: DmMessage }> {
+  return socialFetch(`/api/dms/${encodeURIComponent(friendId)}`, {
+    method: "POST",
+    body: JSON.stringify({ body, clientMsgId }),
+  });
+}
+
+export function markDmThreadRead(
+  friendId: string,
+  lastReadAt: number,
+): Promise<{ unreadTotal: number }> {
+  return socialFetch(`/api/dms/${encodeURIComponent(friendId)}/read`, {
+    method: "POST",
+    body: JSON.stringify({ lastReadAt }),
+  });
+}
+
+export function setDmThreadMute(
+  friendId: string,
+  muted: boolean,
+): Promise<{ muted: boolean }> {
+  return socialFetch(`/api/dms/${encodeURIComponent(friendId)}/mute`, {
+    method: "PUT",
+    body: JSON.stringify({ muted }),
+  });
+}
+
+export function createRoomInvite(body: {
+  roomCode: string;
+  recipientId: string;
+}): Promise<{ invite: PendingRoomInvite; messageId: string; message?: DmMessage }> {
+  return socialFetch("/api/invites", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function acceptRoomInvite(inviteId: string): Promise<{ roomCode: string }> {
+  return socialFetch(`/api/invites/${encodeURIComponent(inviteId)}/accept`, {
+    method: "POST",
+  });
+}
+
+export function declineRoomInvite(inviteId: string): Promise<{ status: string }> {
+  return socialFetch(`/api/invites/${encodeURIComponent(inviteId)}/decline`, {
+    method: "POST",
+  });
+}
+
+export function submitAbuseReport(body: {
+  reportedId: string;
+  messageId?: string;
+  reason: "spam" | "harassment" | "offensive" | "other";
+  details?: string;
+  alsoBlock?: boolean;
+}): Promise<{ ok: boolean; reportId: string }> {
+  return socialFetch("/api/reports", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function searchFriend(handle: string): Promise<SearchCard> {

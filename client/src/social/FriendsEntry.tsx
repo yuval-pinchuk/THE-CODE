@@ -2,14 +2,14 @@ import { useI18n } from "../i18n/I18nProvider";
 import { FriendsIcon } from "./icons";
 
 type Props = {
-  pendingIncoming: number;
+  /** Combined badge: pendingIncoming + unreadDms + pendingInvites. */
+  badgeTotal: number;
   onClick: () => void;
 };
 
-export default function FriendsEntry({ pendingIncoming, onClick }: Props) {
+export default function FriendsEntry({ badgeTotal, onClick }: Props) {
   const { t } = useI18n();
-  const badge =
-    pendingIncoming > 9 ? "9+" : pendingIncoming > 0 ? String(pendingIncoming) : null;
+  const badge = badgeTotal > 9 ? "9+" : badgeTotal > 0 ? String(badgeTotal) : null;
 
   return (
     <button
@@ -17,7 +17,7 @@ export default function FriendsEntry({ pendingIncoming, onClick }: Props) {
       className="friends-entry"
       aria-label={
         badge
-          ? `${t("friendsAria")}. ${t("friendsBadgeAria", { count: badge })}`
+          ? `${t("friendsAria")}. ${t("friendsBadgeCombinedAria", { count: badge })}`
           : t("friendsAria")
       }
       onClick={onClick}

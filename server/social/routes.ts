@@ -4,6 +4,7 @@ import {
   bootstrapAccount,
   createOrRotateRecoveryCode,
   deleteAccount,
+  findUserById,
   findUserByToken,
   recoverAccount,
   setHandle,
@@ -25,6 +26,24 @@ import {
   sendFriendRequest,
   unblockUser,
 } from "./friends.js";
+import {
+  getDmThread,
+  getMuteState,
+  markDmRead,
+  sendDmText,
+  setDmMute,
+  socialBadgeFor,
+  unreadCountForPeer,
+} from "./dms.js";
+import {
+  acceptRoomInvite,
+  cancelPendingInvitesBetween,
+  createRoomInvite,
+  declineRoomInvite,
+  listPendingInvitesForUser,
+  markInvitePushSent,
+} from "./invites.js";
+import { createAbuseReport } from "./reports.js";
 import { allowFriendRequest, allowHandleSearch } from "./rateLimit.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
 import {
@@ -34,6 +53,7 @@ import {
   setStatsPublic,
   validateComputerMatchBody,
 } from "./stats.js";
+import { maybePushDm, maybePushRoomInvite, saveSocialFcmToken } from "./socialPush.js";
 
 export type SocialRouteHooks = {
   /** Disconnect old sockets after recovery / account delete. */
@@ -68,8 +88,32 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 }
 
 function emitBadge(hooks: SocialRouteHooks, userId: string): void {
-  const pending = pendingIncomingCount(getSocialDb(), userId);
-  hooks.emitToUser?.(userId, "friends:badge", { pendingIncoming: pending });
+  const badge = socialBadgeFor(getSocialDb(), userId);
+  // Keep #109 event for older clients; #110 unified badge.
+  hooks.emitToUser?.(userId, "friends:badge", { pendingIncoming: badge.pendingIncoming });
+  hooks.emitToUser?.(userId, "social:badge", badge);
+}
+
+function emitThreadClosed(
+  hooks: SocialRouteHooks,
+  a: string,
+  b: string,
+  reason: "unfriended" | "blocked",
+): void {
+  hooks.emitToUser?.(a, "dm:thread-closed", { friendId: b, reason });
+  hooks.emitToUser?.(b, "dm:thread-closed", { friendId: a, reason });
+}
+
+function emitInviteExpired(
+  hooks: SocialRouteHooks,
+  cancelled: { id: string; recipientId: string; state: string }[],
+): void {
+  for (const row of cancelled) {
+    hooks.emitToUser?.(row.recipientId, "invite:expired", {
+      inviteId: row.id,
+      state: row.state,
+    });
+  }
 }
 
 export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): void {
@@ -156,8 +200,19 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
 
   app.get("/api/friends", requireAuth, (req: AuthedRequest, res) => {
     const me = req.socialUser!;
-    const list = listFriends(getSocialDb(), me, resolvePresence);
-    res.json(list);
+    const db = getSocialDb();
+    const list = listFriends(db, me, resolvePresence, {
+      unreadForPeer: (peerId) => unreadCountForPeer(db, me.id, peerId),
+      mutedForPeer: (peerId) => getMuteState(db, me.id, peerId).muted,
+    });
+    const badge = socialBadgeFor(db, me.id);
+    res.json({
+      ...list,
+      pendingIncoming: badge.pendingIncoming,
+      unreadDms: badge.unreadDms,
+      pendingInvites: badge.pendingInvites,
+      pendingRoomInvites: listPendingInvitesForUser(db, me.id),
+    });
   });
 
   app.get("/api/friends/search", requireAuth, (req: AuthedRequest, res) => {
@@ -264,9 +319,18 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
           res.status(result.status).json({ code: result.code });
           return;
         }
+        const cancelled = cancelPendingInvitesBetween(
+          getSocialDb(),
+          me.id,
+          result.otherUserId,
+        );
+        emitInviteExpired(hooks, cancelled);
+        emitThreadClosed(hooks, me.id, result.otherUserId, "unfriended");
         hooks.emitToUser?.(result.otherUserId, "friend:removed", {
           by: { userId: me.id },
         });
+        emitBadge(hooks, me.id);
+        emitBadge(hooks, result.otherUserId);
         res.json({ ok: true });
         return;
       }
@@ -276,6 +340,13 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
           res.status(result.status).json({ code: result.code });
           return;
         }
+        const cancelled = cancelPendingInvitesBetween(
+          getSocialDb(),
+          me.id,
+          result.otherUserId,
+        );
+        emitInviteExpired(hooks, cancelled);
+        emitThreadClosed(hooks, me.id, result.otherUserId, "blocked");
         hooks.emitToUser?.(result.otherUserId, "friend:removed", {
           by: { userId: me.id },
         });
@@ -355,5 +426,209 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
       endedAt: now,
     });
     res.json({ ok: true, applied: result.applied });
+  });
+
+  // —— Issue #110: DMs, room invites, abuse reports ——
+
+  app.put("/api/account/fcm-token", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const token = req.body?.fcmToken ?? req.body?.token;
+    if (!saveSocialFcmToken(me.id, token)) {
+      res.status(400).json({ code: "invalid" });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.get("/api/dms/:friendId", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const friendId = String(req.params.friendId ?? "");
+    const beforeRaw = req.query.before;
+    const before =
+      typeof beforeRaw === "string" && beforeRaw
+        ? Number(beforeRaw)
+        : undefined;
+    const limitRaw = req.query.limit;
+    const limit =
+      typeof limitRaw === "string" && limitRaw ? Number(limitRaw) : undefined;
+    const result = getDmThread(getSocialDb(), me, friendId, {
+      before: Number.isFinite(before) ? before : undefined,
+      limit: Number.isFinite(limit) ? limit : undefined,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    res.json({
+      messages: result.messages,
+      lastReadAt: result.lastReadAt,
+      muted: result.muted,
+      canSend: result.canSend,
+      ...(result.closeReason ? { closeReason: result.closeReason } : {}),
+    });
+  });
+
+  app.post("/api/dms/:friendId", requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const friendId = String(req.params.friendId ?? "");
+    const result = sendDmText(getSocialDb(), me, friendId, {
+      body: req.body?.body,
+      clientMsgId: req.body?.clientMsgId,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+
+    if (!result.duplicate) {
+      const unreadForThread = unreadCountForPeer(getSocialDb(), friendId, me.id);
+      hooks.emitToUser?.(friendId, "dm:message", {
+        message: result.message,
+        fromFriendId: me.id,
+        unreadForThread,
+      });
+      emitBadge(hooks, friendId);
+      const other = findUserById(getSocialDb(), friendId);
+      void maybePushDm({
+        db: getSocialDb(),
+        recipientId: friendId,
+        senderId: me.id,
+        senderName: me.display_name || me.handle || "Nine Lock",
+      });
+      void other;
+    }
+
+    res.status(result.status).json({ message: result.message });
+  });
+
+  app.post("/api/dms/:friendId/read", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const friendId = String(req.params.friendId ?? "");
+    const result = markDmRead(getSocialDb(), me, friendId, req.body?.lastReadAt);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    emitBadge(hooks, me.id);
+    res.json({ unreadTotal: result.unreadTotal });
+  });
+
+  app.put("/api/dms/:friendId/mute", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const friendId = String(req.params.friendId ?? "");
+    const result = setDmMute(getSocialDb(), me, friendId, req.body?.muted);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    res.json({ muted: result.muted });
+  });
+
+  app.post("/api/invites", requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const result = createRoomInvite(getSocialDb(), me, {
+      roomCode: req.body?.roomCode,
+      recipientId: req.body?.recipientId,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+
+    if (result.created) {
+      const unreadForThread = unreadCountForPeer(
+        getSocialDb(),
+        result.invite.recipientId,
+        me.id,
+      );
+      hooks.emitToUser?.(result.invite.recipientId, "invite:received", {
+        inviteId: result.invite.id,
+        roomCode: result.invite.roomCode,
+        from: {
+          userId: me.id,
+          displayName: me.display_name,
+          handle: me.handle,
+          avatar: me.avatar_json ? JSON.parse(me.avatar_json) : null,
+        },
+        players: result.invite.players,
+        max: result.invite.max,
+        expiresAt: result.invite.expiresAt,
+      });
+      hooks.emitToUser?.(result.invite.recipientId, "dm:message", {
+        message: result.message,
+        fromFriendId: me.id,
+        unreadForThread,
+      });
+      // Also mirror to sender so their open thread updates.
+      hooks.emitToUser?.(me.id, "dm:message", {
+        message: result.message,
+        fromFriendId: result.invite.recipientId,
+        unreadForThread: 0,
+      });
+      emitBadge(hooks, result.invite.recipientId);
+
+      const pushed = await maybePushRoomInvite({
+        recipientId: result.invite.recipientId,
+        roomCode: result.invite.roomCode,
+        inviteId: result.invite.id,
+        senderName: me.display_name || me.handle || "Nine Lock",
+      });
+      if (pushed) markInvitePushSent(getSocialDb(), result.invite.id);
+    }
+
+    res.status(result.status).json({
+      invite: result.invite,
+      messageId: result.messageId,
+      message: result.message,
+    });
+  });
+
+  app.post("/api/invites/:id/accept", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const id = String(req.params.id ?? "");
+    const result = acceptRoomInvite(getSocialDb(), me, id);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    emitBadge(hooks, me.id);
+    res.json({ roomCode: result.roomCode });
+  });
+
+  app.post("/api/invites/:id/decline", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const id = String(req.params.id ?? "");
+    const result = declineRoomInvite(getSocialDb(), me, id);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    emitBadge(hooks, me.id);
+    res.json({ status: "declined" });
+  });
+
+  app.post("/api/reports", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const result = createAbuseReport(getSocialDb(), me, {
+      reportedId: req.body?.reportedId,
+      messageId: req.body?.messageId,
+      reason: req.body?.reason,
+      details: req.body?.details,
+      alsoBlock: req.body?.alsoBlock,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code });
+      return;
+    }
+    if (result.blocked) {
+      emitInviteExpired(hooks, result.cancelledInvites);
+      emitThreadClosed(hooks, me.id, result.otherUserId, "blocked");
+      hooks.emitToUser?.(result.otherUserId, "friend:removed", {
+        by: { userId: me.id },
+      });
+      emitBadge(hooks, me.id);
+      emitBadge(hooks, result.otherUserId);
+    }
+    res.status(201).json({ ok: true, reportId: result.reportId });
   });
 }

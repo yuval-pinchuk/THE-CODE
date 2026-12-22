@@ -21,7 +21,7 @@ export default function LobbyInvitePicker({ roomCode, seatedSocialIds, onClose }
   const { friends, refreshFriends, setToast } = useSocial();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
-  useBackHandler(onClose, true, BackPriority.settings);
+  useBackHandler(onClose, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
   useEffect(() => {
     void refreshFriends();

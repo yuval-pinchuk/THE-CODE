@@ -23,7 +23,7 @@ export default function ReportModal({
   const { t } = useI18n();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
-  useBackHandler(onClose, true, BackPriority.settings);
+  useBackHandler(onClose, true, BackPriority.socialNested);
   useEffect(() => registerSocialSurface(), []);
 
   const [reason, setReason] = useState<"spam" | "harassment" | "offensive" | "other" | "">("");

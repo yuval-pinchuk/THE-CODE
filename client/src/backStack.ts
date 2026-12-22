@@ -5,6 +5,9 @@ import { useEffect, useRef } from "react";
  * Sheets share a z-index, so later siblings in Game get a higher number.
  * Wrong-solve (z-index 30), the celebration (z-index 40) and confirm (z-index 80)
  * sit above them.
+ *
+ * Social nesting: Friends < Dm/Profile/Handle/LobbyInvite < Report, so Back
+ * closes the topmost social surface first when more than one is registered.
  */
 export const BackPriority = {
   screen: 10,
@@ -16,9 +19,13 @@ export const BackPriority = {
   wrongSolve: 30,
   celebration: 40,
   avatarShop: 42,
+  friends: 43,
   chat: 44,
   settings: 45,
+  social: 46,
+  socialNested: 47,
   confirm: 50,
+  settlement: 55,
   intro: 60,
 } as const;
 

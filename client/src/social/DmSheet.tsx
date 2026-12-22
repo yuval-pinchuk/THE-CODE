@@ -77,7 +77,7 @@ export default function DmSheet({
   const { refreshFriends, setToast } = useSocial();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onBack);
-  useBackHandler(onBack, true, BackPriority.settings);
+  useBackHandler(onBack, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
 
   const [messages, setMessages] = useState<DmMessage[]>([]);

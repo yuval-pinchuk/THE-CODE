@@ -86,7 +86,7 @@ export default function ProfileSheet({
   const isSelf = target.kind === "self";
   const closeOrBack = onBackToFriends ?? onClose;
   const dialogRef = useDialogA11y(true, closeOrBack);
-  useBackHandler(closeOrBack, true, BackPriority.settings);
+  useBackHandler(closeOrBack, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
 
   const [view, setView] = useState<ViewId>(

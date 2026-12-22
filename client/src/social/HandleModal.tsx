@@ -18,7 +18,7 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
   const titleId = useId();
   const statusId = useId();
   const dialogRef = useDialogA11y(true, onClose);
-  useBackHandler(onClose, true, BackPriority.settings);
+  useBackHandler(onClose, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
 
   const [value, setValue] = useState(account?.handle ?? "");

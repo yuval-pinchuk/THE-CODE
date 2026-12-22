@@ -345,6 +345,65 @@ async function pressBack() {
 }
 
 /**
+ * Android 15 emulators sometimes surface a system ANR / "isn't responding"
+ * dialog (package="android") right after boot. That popup eats KEYCODE_BACK
+ * and blocks uiautomator from seeing the in-app confirm. Dismiss Wait / Close
+ * app when it is clearly a system dialog — never Close app on Nine Lock itself.
+ * @returns {Promise<boolean>} true when a system dialog was tapped away
+ */
+async function dismissSystemDialogIfPresent(xml) {
+  const nodes = uiNodes(xml);
+  const androidNodes = nodes.filter((item) => (item.package || "") === "android");
+  if (androidNodes.length === 0) return false;
+
+  const dialogText = androidNodes
+    .map((item) => (item.text || item["content-desc"] || "").trim())
+    .filter(Boolean)
+    .join(" | ");
+  const lower = dialogText.toLowerCase();
+  const mentionsNineLock = /nine\s*lock|ninelock|yuvalpinchuk/.test(lower);
+
+  const waitBtn = androidNodes.find((item) => {
+    const id = item["resource-id"] || "";
+    const text = (item.text || item["content-desc"] || "").trim().toLowerCase();
+    const clickable = item.clickable === "true" || (item.class || "").includes("Button");
+    return clickable && (id.includes("aerr_wait") || text === "wait");
+  });
+  if (waitBtn?.bounds) {
+    note(`dismissing android system dialog via Wait: ${dialogText || "(no text)"}`);
+    await tapBounds(waitBtn.bounds, "system Wait");
+    return true;
+  }
+
+  const closeBtn = androidNodes.find((item) => {
+    const id = item["resource-id"] || "";
+    const text = (item.text || item["content-desc"] || "").trim().toLowerCase();
+    const clickable = item.clickable === "true" || (item.class || "").includes("Button");
+    return clickable && (id.includes("aerr_close") || text === "close app");
+  });
+  if (closeBtn?.bounds && !mentionsNineLock) {
+    note(`dismissing android system dialog via Close app: ${dialogText || "(no text)"}`);
+    await tapBounds(closeBtn.bounds, "system Close app");
+    return true;
+  }
+
+  if (dialogText || androidNodes.some((item) => (item["resource-id"] || "").includes("aerr_"))) {
+    note(`unexpected package=android dialog (not dismissed): ${dialogText || xml.slice(0, 500)}`);
+  }
+  return false;
+}
+
+async function tapBounds(bounds, label) {
+  const match = bounds.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+  if (!match) throw new Error(`Bad bounds for ${label}: ${bounds}`);
+  const x = Math.round((Number(match[1]) + Number(match[3])) / 2);
+  const y = Math.round((Number(match[2]) + Number(match[4])) / 2);
+  await adb(["shell", "input", "tap", String(x), String(y)]);
+  note(`tapped ${label} at ${x},${y}`);
+  await delay(700);
+}
+
+/**
  * In a live game the first Back closes an open overlay (a guess result, for
  * example) instead of asking to leave. API 35 can also give one Back to the
  * IME. Press again until the confirm is on screen.
@@ -356,6 +415,9 @@ async function pressBackUntilDialog(snippet) {
     const deadline = Date.now() + 4000;
     while (Date.now() < deadline) {
       last = await dumpUi();
+      if (await dismissSystemDialogIfPresent(last)) {
+        last = await dumpUi();
+      }
       if (last.toLowerCase().includes(snippet.toLowerCase())) return last;
       if (!(await resumed())) {
         throw new Error(`Back left the app instead of opening “${snippet}”`);
@@ -421,6 +483,9 @@ async function waitForDialog(snippet) {
   let last = "";
   while (Date.now() < deadline) {
     last = await dumpUi();
+    if (await dismissSystemDialogIfPresent(last)) {
+      last = await dumpUi();
+    }
     if (last.toLowerCase().includes(snippet.toLowerCase())) return last;
     if (!(await resumed())) throw new Error(`Back left the app instead of opening “${snippet}”`);
     await delay(400);
@@ -593,8 +658,7 @@ async function run() {
   await waitForText(`Room ${ROOM}`);
   await shot("02-lobby");
 
-  await pressBack();
-  const lobbyDialog = await waitForDialog("Leave this game?");
+  const lobbyDialog = await pressBackUntilDialog("Leave this game?");
   await shot("03-lobby-dialog-open");
   await pressBack();
   await waitDialogGone();
@@ -603,8 +667,7 @@ async function run() {
   if (!(await resumed())) throw new Error("Back on the lobby dialog left the app");
   await shot("03-lobby-dialog-back");
 
-  await pressBack();
-  const lobbyCancel = await waitForDialog("Leave this game?");
+  const lobbyCancel = await pressBackUntilDialog("Leave this game?");
   await tapLabeled(lobbyCancel, "Cancel");
   await waitDialogGone();
   await connectCdp();
@@ -612,8 +675,7 @@ async function run() {
   if (!(await resumed())) throw new Error("Cancel on lobby Back left the app");
   await shot("03-lobby-back-cancel");
 
-  await pressBack();
-  await waitForDialog("Leave this game?");
+  await pressBackUntilDialog("Leave this game?");
   await shot("03-lobby-back-dialog");
   await clickConfirmYes();
   await waitDialogGone();

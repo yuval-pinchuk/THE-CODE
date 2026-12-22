@@ -43,7 +43,7 @@ export default function FriendsSheet({
   } = useSocial();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
-  useBackHandler(onClose, true, BackPriority.settings);
+  useBackHandler(onClose, true, BackPriority.friends);
   useEffect(() => registerSocialSurface(), []);
   useEffect(() => {
     void refreshFriends();

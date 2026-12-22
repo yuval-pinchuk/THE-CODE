@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { PublicRoomState, RoundResults } from "@shared/types";
+import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
 import { podiumSteps } from "../roundResultsCopy";
 import type { PendingSettlementDto } from "../settlementsApi";
@@ -72,6 +73,7 @@ export default function SettlementPopup({
 }) {
   const { t } = useI18n();
   const [podium, setPodium] = useState<RoundResults | null>(null);
+  useBackHandler(onDismiss, true, BackPriority.settlement);
   const total = settlements.reduce((sum, item) => sum + item.coins, 0);
   const title =
     settlements.length === 1

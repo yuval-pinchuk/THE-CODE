@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, test } from "node:test";
 import {
   BackPriority,
@@ -7,6 +9,9 @@ import {
   resetBackStack,
   runNativeBack,
 } from "../client/src/backStack.ts";
+
+const repoRoot = path.join(import.meta.dirname, "..");
+const read = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8");
 
 beforeEach(() => {
   resetBackStack();
@@ -127,4 +132,107 @@ test("a closed screen panel no longer swallows Back", () => {
   }, () => ran.push("exit"));
 
   assert.deepEqual(ran, ["home", "exit"]);
+});
+
+test("nested social sheets close inner-first (Report → Dm → Friends)", () => {
+  const ran: string[] = [];
+  const open = (name: string, priority: number) => {
+    const close = pushBackHandler(() => {
+      ran.push(name);
+      close();
+    }, priority);
+  };
+  open("friends", BackPriority.friends);
+  open("dm", BackPriority.social);
+  open("report", BackPriority.socialNested);
+
+  while (consumeBack()) {
+    /* each press closes only the top overlay */
+  }
+  assert.deepEqual(ran, ["report", "dm", "friends"]);
+});
+
+test("Profile over Friends closes Profile before Friends", () => {
+  const ran: string[] = [];
+  const open = (name: string, priority: number) => {
+    const close = pushBackHandler(() => {
+      ran.push(name);
+      close();
+    }, priority);
+  };
+  open("friends", BackPriority.friends);
+  open("profile", BackPriority.social);
+
+  assert.equal(consumeBack(), true);
+  assert.deepEqual(ran, ["profile"]);
+  assert.equal(consumeBack(), true);
+  assert.deepEqual(ran, ["profile", "friends"]);
+});
+
+test("confirm dialog closes above social sheets without leaving the room", () => {
+  const ran: string[] = [];
+  pushBackHandler(() => ran.push("friends"), BackPriority.friends);
+  pushBackHandler(() => ran.push("confirm"), BackPriority.confirm);
+
+  runNativeBack(() => {
+    ran.push("leave-room");
+    return true;
+  }, () => ran.push("exit"));
+
+  assert.deepEqual(ran, ["confirm"]);
+});
+
+test("settlement popup sits above confirm and blocks Home exit", () => {
+  const ran: string[] = [];
+  pushBackHandler(() => ran.push("settlement"), BackPriority.settlement);
+
+  runNativeBack(() => {
+    ran.push("home");
+    return false;
+  }, () => ran.push("exit"));
+
+  assert.deepEqual(ran, ["settlement"]);
+});
+
+test("with no overlay, Home screen exits cleanly", () => {
+  const exits: string[] = [];
+  runNativeBack(() => false, () => exits.push("exit"));
+  assert.deepEqual(exits, ["exit"]);
+});
+
+test("with no overlay, an active-room screen handler can open leave confirm instead of exiting", () => {
+  const ran: string[] = [];
+  runNativeBack(() => {
+    ran.push("leave-confirm");
+    return true;
+  }, () => ran.push("exit"));
+  assert.deepEqual(ran, ["leave-confirm"]);
+});
+
+test("social Back priorities match paint nesting", () => {
+  assert.ok(BackPriority.friends < BackPriority.social);
+  assert.ok(BackPriority.social < BackPriority.socialNested);
+  assert.ok(BackPriority.socialNested < BackPriority.confirm);
+  assert.ok(BackPriority.confirm < BackPriority.settlement);
+});
+
+test("Phase 4 social surfaces and settlement register on the Back stack", () => {
+  assert.match(read("client/src/social/FriendsSheet.tsx"), /BackPriority\.friends/);
+  assert.match(read("client/src/social/DmSheet.tsx"), /BackPriority\.social/);
+  assert.match(read("client/src/social/ProfileSheet.tsx"), /BackPriority\.social/);
+  assert.match(read("client/src/social/HandleModal.tsx"), /BackPriority\.social/);
+  assert.match(read("client/src/social/LobbyInvitePicker.tsx"), /BackPriority\.social/);
+  assert.match(read("client/src/social/ReportModal.tsx"), /BackPriority\.socialNested/);
+  assert.match(read("client/src/components/SettlementPopup.tsx"), /BackPriority\.settlement/);
+  assert.match(read("client/src/components/ConfirmDialog.tsx"), /BackPriority\.confirm/);
+});
+
+test("active room Back uses in-app askConfirm, never window.confirm", () => {
+  const app = read("client/src/App.tsx");
+  const back = read("client/src/useBackButton.ts");
+  assert.match(app, /askConfirm\(t\("leaveAsk"\)/);
+  assert.match(app, /askConfirm\(t\("leaveAppAsk"\)/);
+  assert.doesNotMatch(app, /window\.confirm\s*\(/);
+  assert.doesNotMatch(back, /window\.confirm\s*\(/);
+  assert.doesNotMatch(back, /window\.alert\s*\(/);
 });

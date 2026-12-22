@@ -873,10 +873,11 @@ button {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: calc(1rem + env(safe-area-inset-top, 0px))
-    calc(1rem + env(safe-area-inset-right, 0px))
-    calc(1rem + env(safe-area-inset-bottom, 0px))
-    calc(1rem + env(safe-area-inset-left, 0px));
+  /* Explicit sides — never a 3-value shorthand that maps bottom inset to horizontal. */
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
   z-index: 40;
   animation: fade-in 0.2s ease;
 }
@@ -2086,7 +2087,10 @@ input[type="range"] {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: -0.25rem 0 0;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  margin: 0;
   padding: 0.65rem 0.85rem;
   border-radius: 14px;
   font-weight: 700;
@@ -2134,8 +2138,12 @@ input[type="range"] {
   min-width: 0;
 }
 
-.connection-retry {
+.connection-retry,
+.btn.connection-retry {
+  /* Override global .btn { width: 100% } so Retry stays compact at 360px. */
+  width: auto;
   flex: 0 0 auto;
+  white-space: nowrap;
   margin-inline-start: auto;
   min-width: 48px;
   min-height: 48px;
@@ -2258,11 +2266,10 @@ html[dir="rtl"] .settings-back-icon {
   overflow: hidden;
   background: var(--cream);
   color: var(--ink);
-  padding:
-    calc(0.75rem + env(safe-area-inset-top, 0px))
-    calc(1rem + env(safe-area-inset-right, 0px))
-    calc(1rem + env(safe-area-inset-bottom, 0px))
-    calc(1rem + env(safe-area-inset-left, 0px));
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 
 .settings-sheet,
@@ -2285,7 +2292,9 @@ html[dir="rtl"] .settings-back-icon {
   flex-direction: column;
   max-height: 85dvh;
   border-radius: 22px 22px 0 0;
-  padding: 0.25rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding-top: 0.25rem;
+  padding-inline: 1rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 
 .settings-head {
@@ -2716,7 +2725,9 @@ html[dir="rtl"] .avatar-root {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 0.75rem 1.25rem;
+  padding-top: 0;
+  padding-inline: 0.75rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
 }
 
 .avatar-storage-error {
@@ -2940,7 +2951,9 @@ html[dir="rtl"] .avatar-root {
   color: var(--ink);
   border-radius: var(--chat-sheet-radius);
   box-shadow: var(--chat-sheet-shadow);
-  padding: 0.25rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  padding-top: 0.25rem;
+  padding-inline: 0.85rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   animation: chat-sheet-in 200ms ease-out;
 }
 
@@ -3396,6 +3409,13 @@ html[dir="rtl"] .chat-send svg {
   flex-direction: column;
   overflow: hidden;
   box-shadow: var(--shadow);
+  /* Full-height sheets: keep bottom actions clear of the Android gesture bar. */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.social-friends-sheet.dm-sheet {
+  /* Composer already pads for the gesture bar — avoid double inset. */
+  padding-bottom: 0;
 }
 
 .social-friends-head {
@@ -3512,7 +3532,9 @@ html[dir="rtl"] .chat-send svg {
 .social-friends-body {
   flex: 1;
   overflow: auto;
-  padding: 0.25rem 1rem 1.25rem;
+  padding-top: 0.25rem;
+  padding-inline: 1rem;
+  padding-bottom: 1.25rem;
 }
 
 .social-list {
@@ -3886,7 +3908,9 @@ html[dir="rtl"] .chat-send svg {
 .profile-body {
   flex: 1;
   overflow: auto;
-  padding: 0 1rem 1.25rem;
+  padding-top: 0;
+  padding-inline: 1rem;
+  padding-bottom: 1.25rem;
 }
 
 .profile-kpi-grid {
@@ -4717,7 +4741,9 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .dm-composer {
-  padding: 0.55rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  padding-top: 0.55rem;
+  padding-inline: 0.75rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(11, 61, 74, 0.08);
   background: rgba(255, 248, 239, 0.96);
 }
@@ -4810,7 +4836,9 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .dm-report-body {
-  padding: 0 1rem 1.25rem;
+  padding-top: 0;
+  padding-inline: 1rem;
+  padding-bottom: 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;

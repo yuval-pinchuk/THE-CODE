@@ -1,0 +1,11 @@
+Chrome: /usr/local/bin/google-chrome
+Server ready.
+PASS S1 he coins=250 badge=2 dir=ltr
+PASS S1 he coins=9999 badge=9+ dir=ltr
+PASS S1 en coins=250 badge=2 dir=ltr
+PASS S1 en coins=9999 badge=9+ dir=ltr
+PASS S2 sheet open: bubbles=3 chips=6 no bottom clip
+PASS S3 keyboard inset=280px, board height unchanged
+PASS S4 mute/unmute: no badge while muted; both messages restored
+PASS S5 history len=2; Escape/Back closes chat only
+Pre-PR #108 verification complete.

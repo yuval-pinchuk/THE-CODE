@@ -2,6 +2,10 @@ import { io, Socket } from "socket.io-client";
 import { Capacitor } from "@capacitor/core";
 import type { AvatarConfig } from "../../shared/avatar";
 import type {
+  ChatErrorPayload,
+  ChatHistoryPayload,
+  ChatMessage,
+  ChatSendPayload,
   Difficulty,
   FindMatchPayload,
   GuessLinePayload,
@@ -263,4 +267,38 @@ export function onConnect(handler: () => void) {
 export function onSessionReplaced(handler: () => void) {
   socket.on("room:sessionReplaced", handler);
   return () => { socket.off("room:sessionReplaced", handler); };
+}
+
+export function sendChat(payload: ChatSendPayload) {
+  if (!socket.connected) return false;
+  socket.emit("chat:send", payload);
+  return true;
+}
+
+export function onChatMessage(handler: (message: ChatMessage) => void) {
+  socket.on("chat:message", handler);
+  return () => {
+    socket.off("chat:message", handler);
+  };
+}
+
+export function onChatHistory(handler: (payload: ChatHistoryPayload) => void) {
+  socket.on("chat:history", handler);
+  return () => {
+    socket.off("chat:history", handler);
+  };
+}
+
+export function onChatError(handler: (payload: ChatErrorPayload) => void) {
+  socket.on("chat:error", handler);
+  return () => {
+    socket.off("chat:error", handler);
+  };
+}
+
+export function onSocketDisconnect(handler: () => void) {
+  socket.on("disconnect", handler);
+  return () => {
+    socket.off("disconnect", handler);
+  };
 }

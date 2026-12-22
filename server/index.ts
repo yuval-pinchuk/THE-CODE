@@ -61,6 +61,8 @@ import {
   saveSubscription,
 } from "./push.js";
 import { ackPendingSettlements, listPendingSettlements } from "./settlements.js";
+import { chatHistoryForRoom, sendChatMessage } from "./chat.js";
+import type { ChatSendPayload } from "../shared/chat.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -193,6 +195,14 @@ function notifyWaiters(ids: string[] | undefined): void {
   }
 }
 
+function emitChatHistory(
+  target: { emit: (event: string, payload: unknown) => void },
+  room: NonNullable<ReturnType<typeof getRoom>>,
+): void {
+  if (room.vsComputer) return;
+  target.emit("chat:history", { messages: chatHistoryForRoom(room) });
+}
+
 io.on("connection", (socket) => {
   const data = socket.data as SocketData;
 
@@ -249,6 +259,7 @@ io.on("connection", (socket) => {
     socket.join(result.room.code);
 
     ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
+    emitChatHistory(socket, result.room);
 
     publishRoom(
       result.room.code,
@@ -295,6 +306,7 @@ io.on("connection", (socket) => {
     socket.join(result.room.code);
 
     ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
+    emitChatHistory(socket, result.room);
 
     publishRoom(
       result.room.code,
@@ -409,6 +421,7 @@ io.on("connection", (socket) => {
           sessionToken: result.sessionToken,
           state: result.state,
         });
+        emitChatHistory(guest, result.room);
       }
       publishRoom(result.room.code, result.states);
     } else {
@@ -443,6 +456,27 @@ io.on("connection", (socket) => {
       publishRoom(result.room.code, result.states);
     }
     ack?.({ ok: true });
+  }));
+
+  socket.on("chat:send", safeHandler("chat:send", (...args: unknown[]) => {
+    const { payload } = splitAck<ChatSendPayload>(args);
+    const clientMsgId = typeof payload?.clientMsgId === "string" ? payload.clientMsgId : undefined;
+    if (!data.roomCode || !data.playerId) {
+      socket.emit("chat:error", { clientMsgId, code: "not_in_room" });
+      return;
+    }
+    const room = getRoom(data.roomCode);
+    if (!room || room.vsComputer) {
+      socket.emit("chat:error", { clientMsgId, code: "not_in_room" });
+      return;
+    }
+    const result = sendChatMessage(room, data.playerId, payload);
+    if (!result.ok) {
+      socket.emit("chat:error", { clientMsgId, code: result.code });
+      return;
+    }
+    if (result.duplicate) return;
+    io.to(room.code).emit("chat:message", result.message);
   }));
 
   socket.on("room:cancelPending", safeHandler("room:cancelPending", (...args: unknown[]) => {

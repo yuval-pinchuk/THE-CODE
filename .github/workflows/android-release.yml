@@ -23,6 +23,9 @@ on:
         required: false
         type: boolean
         default: false
+    secrets:
+      GOOGLE_SERVICES_JSON_BASE64:
+        required: false
   pull_request:
     # main is included so the release AAB's baked server URL is checked on
     # pull requests. The emulator jobs still start a local server.
@@ -127,6 +130,55 @@ jobs:
             exit 1
           fi
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
+      - name: Inject google-services.json (optional)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          dest="android/app/google-services.json"
+          # Never print the secret, decoded file, or any part of it.
+          if [ -z "${GOOGLE_SERVICES_JSON_BASE64//[[:space:]]/}" ]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 is not set; skipping google-services.json injection (FCM disabled in this build)."
+            echo "GOOGLE_SERVICES_INJECTED=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          rm -f -- "$dest"
+          if ! printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d ' \t\r\n' | base64 -d > "$dest"; then
+            rm -f -- "$dest"
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 is not valid Base64. The value was not printed."
+            exit 1
+          fi
+          if [ ! -s "$dest" ]; then
+            rm -f -- "$dest"
+            echo "::error::Decoded google-services.json is empty. The value was not printed."
+            exit 1
+          fi
+          if ! node -e '
+            const fs = require("fs");
+            const path = process.argv[1];
+            let data;
+            try {
+              data = JSON.parse(fs.readFileSync(path, "utf8"));
+            } catch {
+              process.exit(2);
+            }
+            if (!data || typeof data !== "object" || Array.isArray(data)) process.exit(3);
+            if (!data.project_info || typeof data.project_info !== "object" || Array.isArray(data.project_info)) process.exit(3);
+            if (!Array.isArray(data.client) || data.client.length === 0) process.exit(3);
+          ' "$dest"; then
+            rm -f -- "$dest"
+            echo "::error::Decoded google-services.json is not valid JSON with project_info and a non-empty client array. The value was not printed."
+            exit 1
+          fi
+          if ! grep -Fq "apply plugin: 'com.google.gms.google-services'" android/app/build.gradle; then
+            rm -f -- "$dest"
+            echo "::error::android/app/build.gradle is missing apply plugin: 'com.google.gms.google-services'"
+            exit 1
+          fi
+          echo "GOOGLE_SERVICES_INJECTED=true" >> "$GITHUB_ENV"
+          echo "Injected android/app/google-services.json from secret (JSON validated)."
       - name: Build unsigned AAB
         working-directory: android
         run: |
@@ -158,10 +210,19 @@ jobs:
             echo "::error::The build job must produce an unsigned AAB"
             exit 1
           fi
+          if [ "${GOOGLE_SERVICES_INJECTED:-false}" = "true" ]; then
+            if ! find android/app/build/generated/res -type f -name 'values.xml' \( -path '*GoogleServices*' -o -path '*google-services*' \) | grep -q .; then
+              echo "::error::google-services.json was injected but the google-services Gradle plugin did not generate resources"
+              exit 1
+            fi
+          fi
           echo "UNSIGNED. This artifact is not for upload to Google Play." > android/app/build/outputs/bundle/release/SIGNING.txt
           printf 'versionCode=%s\nversionName=%s\napplicationId=com.yuvalpinchuk.ninelock\n' \
             "$ANDROID_VERSION_CODE" "$ANDROID_VERSION_NAME" \
             > android/app/build/outputs/bundle/release/VERSION.txt
+      - name: Remove injected google-services.json
+        if: always()
+        run: rm -f android/app/google-services.json
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:

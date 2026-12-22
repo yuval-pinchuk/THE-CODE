@@ -190,7 +190,7 @@ export default function FriendsSheet({ onClose, onNeedHandle }: Props) {
         <div className="social-search-row">
           <input
             className="social-search-input"
-            dir="ltr"
+            dir={query ? "ltr" : "auto"}
             placeholder={t("friendsSearchPlaceholder")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}

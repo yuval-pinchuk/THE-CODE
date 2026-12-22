@@ -231,14 +231,37 @@ export function setHandle(
   }
 
   // First claim: handle_changes = 1, handle_changed_at stays NULL (first change free).
+  // Atomic with handle_cooldowns re-check so a locked handle cannot race past availability.
   if (!user.handle) {
-    try {
+    const claimTx = db.transaction(() => {
+      const again = checkHandleAvailability(db, nextHandle, user.id, now);
+      if (!again.available || !again.handle || !again.handleLower) {
+        const code = again.reason ?? "invalid";
+        if (code === "taken") {
+          return {
+            ok: false as const,
+            status: 409 as const,
+            code: "taken",
+            suggestions: again.suggestions,
+          };
+        }
+        return {
+          ok: false as const,
+          status: 400 as const,
+          code,
+          suggestions: again.suggestions,
+        };
+      }
       db.prepare(
         `UPDATE users SET
            handle = ?, handle_lower = ?, handle_changes = 1,
            handle_changed_at = NULL, last_seen_at = ?
          WHERE id = ?`,
-      ).run(nextHandle, nextLower, now, user.id);
+      ).run(again.handle, again.handleLower, now, user.id);
+      return { ok: true as const, handle: again.handle, nextChangeAt: null };
+    });
+    try {
+      return claimTx();
     } catch (error) {
       if (isUniqueViolation(error)) {
         return {
@@ -250,7 +273,6 @@ export function setHandle(
       }
       throw error;
     }
-    return { ok: true, handle: nextHandle, nextChangeAt: null };
   }
 
   // First change after claim is free when handle_changed_at is NULL.

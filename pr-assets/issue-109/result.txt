@@ -1,9 +1,9 @@
 Chrome: /usr/local/bin/google-chrome
-DB: /tmp/nine-lock-prepr-109-30277.sqlite
+DB: /tmp/nine-lock-prepr-109-30159.sqlite
 Server ready.
 PASS S1 home 360 HE: friends+gear, 250 & 9999 coins, 9+ dir=ltr, no overlap
-PASS S2 handle taken Yuval/yuval + suggestions + DB 1 row
-PASS S3 friends sheet with incoming + friends and LTR handles
-PASS S4 guest claims handle and sends pending friend request; room path exercised
-PASS S5 duplicate request = 1 row; podium add-friend does not cover coins
+PASS S2 handle taken Yuval/yuval + suggestions + DB 1 row + unified @ field
+PASS S3 friends sheet with incoming + friends and LTR handles; Accept/Decline single row
+PASS S4 real 2-player lobby: Add Friend → ממתינה; FriendsEntry hidden in room
+PASS S5 duplicate request = 1 row; real podium add-friend does not cover coins
 ALL PRE-PR SCENARIOS PASSED

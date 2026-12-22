@@ -10,6 +10,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { io } from "socket.io-client";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, "..");
@@ -49,9 +50,31 @@ async function waitForServer(ms = 20000) {
   throw new Error("server did not become ready");
 }
 
-async function seedPage(page, { locale = "he", coins = 250, pendingBadge = 0 } = {}) {
+function emit(socket, event, payload = {}) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(8000).emit(event, payload, (err, res) => {
+      if (err) reject(err);
+      else resolve(res);
+    });
+  });
+}
+
+function waitState(socket, predicate, ms = 15000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("room:state timeout")), ms);
+    const handler = (state) => {
+      if (!predicate(state)) return;
+      clearTimeout(timer);
+      socket.off("room:state", handler);
+      resolve(state);
+    };
+    socket.on("room:state", handler);
+  });
+}
+
+async function seedPage(page, { locale = "he", coins = 250, pendingBadge = 0, session = null } = {}) {
   await page.evaluateOnNewDocument(
-    ({ locale, coins, pendingBadge }) => {
+    ({ locale, coins, pendingBadge, session }) => {
       // Preserve an existing social token across in-scenario reloads.
       const keepToken = localStorage.getItem("ninelock_device_token");
       const keepUser = localStorage.getItem("ninelock_social_user_id");
@@ -60,9 +83,15 @@ async function seedPage(page, { locale = "he", coins = 250, pendingBadge = 0 } =
       localStorage.setItem("ninelock_howto_v2", "1");
       localStorage.setItem("ninelock_intro_seen", "1");
       localStorage.setItem("ninelock_locale", locale);
-      localStorage.setItem("ofiny_name", "Ada");
+      localStorage.setItem("ofiny_name", session?.name ?? "Ada");
       if (keepToken) localStorage.setItem("ninelock_device_token", keepToken);
       if (keepUser) localStorage.setItem("ninelock_social_user_id", keepUser);
+      if (session?.deviceToken) localStorage.setItem("ninelock_device_token", session.deviceToken);
+      if (session?.userId) localStorage.setItem("ninelock_social_user_id", session.userId);
+      if (session?.roomCode) localStorage.setItem("ofiny_room_code", session.roomCode);
+      if (session?.sessionToken) localStorage.setItem("ofiny_session_token", session.sessionToken);
+      if (session?.playerId) localStorage.setItem("ofiny_player_id", session.playerId);
+      if (session?.sessionToken) localStorage.setItem("ofiny_session_seen_at", String(Date.now()));
       localStorage.setItem(
         "ofiny_economy_v1",
         JSON.stringify({
@@ -92,7 +121,7 @@ async function seedPage(page, { locale = "he", coins = 250, pendingBadge = 0 } =
       );
       window.__preprPendingBadge = pendingBadge;
     },
-    { locale, coins, pendingBadge },
+    { locale, coins, pendingBadge, session },
   );
 }
 
@@ -114,7 +143,9 @@ async function closeScenarioPage(page) {
 async function skipLaunch(page) {
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForSelector(".avatar-home-entry, .handle-pill, .friends-entry", { timeout: 25000 });
+  await page.waitForSelector(".avatar-home-entry, .handle-pill, .friends-entry, .player-list, .results-screen", {
+    timeout: 25000,
+  });
   await delay(400);
   await page.evaluate(() => {
     const buttons = [...document.querySelectorAll("button")];
@@ -122,6 +153,35 @@ async function skipLaunch(page) {
     no?.click();
   });
   await delay(300);
+}
+
+async function joinMultiplayerUi(page, roomCode, name) {
+  await page.waitForSelector("#name", { timeout: 10000 });
+  await page.evaluate(
+    ({ roomCode, name }) => {
+      const setReactInput = (el, value) => {
+        if (!(el instanceof HTMLInputElement)) return;
+        const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        proto?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      setReactInput(document.querySelector("#name"), name);
+      setReactInput(document.querySelector("#code"), roomCode);
+    },
+    { roomCode, name },
+  );
+  await delay(100);
+  const clicked = await page.evaluate(() => {
+    const join = [...document.querySelectorAll("button")].find((b) =>
+      /הצטרפו עם קוד|Join with code/i.test((b.textContent ?? "").trim()),
+    );
+    if (!join) return false;
+    join.click();
+    return true;
+  });
+  assert.equal(clicked, true, "Join with code button missing");
+  await page.waitForSelector(".player-list--lobby, .player-list", { timeout: 15000 });
 }
 
 async function api(token, pathName, init = {}) {
@@ -141,6 +201,51 @@ async function bootstrap(displayName = "Guest") {
   return res.body;
 }
 
+async function socialAuth(sock, deviceToken) {
+  const auth = await emit(sock, "social:auth", { deviceToken });
+  assert.equal(auth.ok, true, JSON.stringify(auth));
+  return auth;
+}
+
+async function createRoomViaSocket(name, deviceToken) {
+  const sock = io(BASE, { transports: ["websocket"] });
+  await new Promise((r) => sock.on("connect", r));
+  if (deviceToken) await socialAuth(sock, deviceToken);
+  const roomCode = String(1000 + Math.floor(Math.random() * 8999));
+  const join = await emit(sock, "room:join", {
+    roomCode,
+    name,
+    intent: "create",
+    avatar: { body: "body_navy", face: "face_cool" },
+  });
+  assert.equal(join.ok, true, JSON.stringify(join));
+  return {
+    sock,
+    roomCode,
+    playerId: join.playerId,
+    sessionToken: join.sessionToken,
+  };
+}
+
+async function joinRoomViaSocket(roomCode, name, deviceToken) {
+  const sock = io(BASE, { transports: ["websocket"] });
+  await new Promise((r) => sock.on("connect", r));
+  if (deviceToken) await socialAuth(sock, deviceToken);
+  const join = await emit(sock, "room:join", {
+    roomCode,
+    name,
+    intent: "join",
+    avatar: { body: "body_orange", face: "face_wink" },
+  });
+  assert.equal(join.ok, true, JSON.stringify(join));
+  return {
+    sock,
+    roomCode,
+    playerId: join.playerId,
+    sessionToken: join.sessionToken,
+  };
+}
+
 async function main() {
   const chrome = chromeExecutable();
   if (!chrome) {
@@ -150,6 +255,16 @@ async function main() {
   }
   log(`Chrome: ${chrome}`);
   log(`DB: ${DB}`);
+
+  if (!existsSync(path.join(repoRoot, "dist/server/index.js"))) {
+    log("Building client+server…");
+    const build = spawnSync("npm", ["run", "build"], { cwd: repoRoot, encoding: "utf8", maxBuffer: 20_000_000 });
+    if (build.status !== 0) {
+      log(build.stdout);
+      log(build.stderr);
+      throw new Error("build failed");
+    }
+  }
 
   const server = spawn(process.execPath, ["dist/server/index.js"], {
     cwd: repoRoot,
@@ -258,7 +373,7 @@ async function main() {
       await closeScenarioPage(page2);
     }
 
-    // --- S2: Handle taken + race ---
+    // --- S2: Handle taken + race + unified @ input ---
     {
       const a = await bootstrap("YuvalA");
       const putA = await api(a.deviceToken, "/api/account/handle", {
@@ -291,6 +406,30 @@ async function main() {
       await skipLaunch(page);
       await page.click(".handle-pill");
       await page.waitForSelector(".social-handle-modal", { timeout: 8000 });
+      const fieldMetrics = await page.evaluate(() => {
+        const field = document.querySelector(".social-field");
+        const at = document.querySelector(".social-at");
+        const input = document.querySelector(".social-handle-input");
+        const fr = field?.getBoundingClientRect();
+        const ar = at?.getBoundingClientRect();
+        const ir = input?.getBoundingClientRect();
+        const atInside =
+          fr && ar && ar.left >= fr.left - 1 && ar.right <= fr.right + 1 && ar.top >= fr.top - 1 && ar.bottom <= fr.bottom + 1;
+        const inputInside =
+          fr && ir && ir.left >= fr.left - 1 && ir.right <= fr.right + 1 && ir.top >= fr.top - 1 && ir.bottom <= fr.bottom + 1;
+        return {
+          fieldDir: field?.getAttribute("dir"),
+          atText: at?.textContent?.trim() ?? "",
+          atLeftOfInput: Boolean(ar && ir && ar.left <= ir.left + 1),
+          atInside: Boolean(atInside),
+          inputInside: Boolean(inputInside),
+        };
+      });
+      assert.equal(fieldMetrics.fieldDir, "ltr");
+      assert.equal(fieldMetrics.atText, "@");
+      assert.equal(fieldMetrics.atLeftOfInput, true);
+      assert.equal(fieldMetrics.atInside, true);
+      assert.equal(fieldMetrics.inputInside, true);
       await page.type(".social-handle-input", "yuval");
       await delay(500);
       await page.waitForFunction(
@@ -298,7 +437,7 @@ async function main() {
         { timeout: 5000 },
       );
       await page.screenshot({ path: path.join(OUT, "s2-handle-taken.png") });
-      log("PASS S2 handle taken Yuval/yuval + suggestions + DB 1 row");
+      log("PASS S2 handle taken Yuval/yuval + suggestions + DB 1 row + unified @ field");
       await closeScenarioPage(page);
     }
 
@@ -368,6 +507,8 @@ async function main() {
       await page.click(".friends-entry");
       await page.waitForSelector(".social-friends-sheet", { timeout: 8000 });
       await delay(800);
+      const searchDir = await page.$eval(".social-search-input", (el) => el.getAttribute("dir"));
+      assert.equal(searchDir, "auto");
       await page.evaluate(() => {
         const tab = [...document.querySelectorAll(".social-tabs button")].find((b) =>
           /בקשות|Requests/i.test(b.textContent ?? ""),
@@ -375,79 +516,88 @@ async function main() {
         tab?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       await delay(400);
+      const actionLayout = await page.evaluate(() => {
+        const row = document.querySelector(".social-row-actions--inline");
+        const buttons = [...(row?.querySelectorAll("button") ?? [])];
+        if (buttons.length < 2) return { ok: false, reason: "missing buttons" };
+        const a = buttons[0].getBoundingClientRect();
+        const b = buttons[1].getBoundingClientRect();
+        const sameRow = Math.abs(a.top - b.top) < 8;
+        const minH = Math.min(a.height, b.height);
+        return {
+          ok: sameRow && minH >= 44,
+          sameRow,
+          minH,
+          texts: buttons.map((btn) => btn.textContent?.trim() ?? ""),
+        };
+      });
+      assert.equal(actionLayout.ok, true, JSON.stringify(actionLayout));
       await page.screenshot({ path: path.join(OUT, "s3-friends-sheet.png") });
       const sheetHtml = await page.$eval(".social-friends-sheet", (el) => el.innerHTML);
       assert.match(sheetHtml, /nl-handle|@host_lock|@friend_|@incoming_/);
-      log("PASS S3 friends sheet with incoming + friends and LTR handles");
+      log("PASS S3 friends sheet with incoming + friends and LTR handles; Accept/Decline single row");
       await closeScenarioPage(page);
     }
 
-    // --- S4: lobby 1-tap add without handle ---
+    // --- S4: real 2-player lobby with Add Friend → ממתינה ---
     {
+      const hostAccount = await bootstrap("LobbyHost");
+      await api(hostAccount.deviceToken, "/api/account/handle", {
+        method: "PUT",
+        body: JSON.stringify({ handle: "lobby_host" }),
+      });
+      const host = await createRoomViaSocket("Host", hostAccount.deviceToken);
+
+      const guestAccount = await bootstrap("LobbyGuest");
+      await api(guestAccount.deviceToken, "/api/account/handle", {
+        method: "PUT",
+        body: JSON.stringify({ handle: "lobby_guest" }),
+      });
+
       const page = await newScenarioPage(
         browser,
         { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
+        {
+          locale: "he",
+          coins: 250,
+          session: {
+            deviceToken: guestAccount.deviceToken,
+            userId: guestAccount.userId,
+            name: "Guest",
+          },
+        },
       );
       await skipLaunch(page);
-      // Create room via socket API through page
-      const room = await page.evaluate(async () => {
-        const { io } = await import("https://cdn.socket.io/4.8.1/socket.io.esm.min.js").catch(() => ({
-          io: null,
-        }));
-        return { note: "use fetch join via UI" };
-      });
-      void room;
-      // Use home create room UI
-      await page.evaluate(() => {
-        const name = document.querySelector("#name, input[name='name'], input");
-        if (name instanceof HTMLInputElement) {
-          name.value = "LobbyGuest";
-          name.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      });
-      const created = await page.evaluate(() => {
-        const buttons = [...document.querySelectorAll("button")];
-        const create = buttons.find((b) => /צרו חדר|Create room/i.test(b.textContent ?? ""));
-        if (!create) return false;
-        create.click();
-        return true;
-      });
-      if (created) {
-        await page.waitForSelector(".player-list--lobby, .player-list", { timeout: 15000 }).catch(() => null);
-      }
-      // Seed a second player with handle into DB and show add button via evaluate if lobby present.
-      const other = await bootstrap("Other");
-      await api(other.deviceToken, "/api/account/handle", {
-        method: "PUT",
-        body: JSON.stringify({ handle: "lobby_pal" }),
-      });
-      // Open handle via friends add path simulation: open handle pill
-      await page.click(".handle-pill").catch(() => {});
-      const modal = await page.waitForSelector(".social-handle-modal", { timeout: 5000 }).catch(() => null);
-      if (modal) {
-        await page.click(".btn-ghost"); // Later
-      }
-      // Claim handle then request
-      const guestToken = await page.evaluate(() => localStorage.getItem("ninelock_device_token"));
-      if (guestToken) {
-        await api(guestToken, "/api/account/handle", {
-          method: "PUT",
-          body: JSON.stringify({ handle: "lobby_guest" }),
-        });
-        const req = await api(guestToken, "/api/friends/request", {
-          method: "POST",
-          body: JSON.stringify({ handle: "lobby_pal", clientRequestId: "s4-1" }),
-        });
-        assert.equal(req.status, 200);
-        assert.equal(req.body.status, "pending");
-      }
+      await joinMultiplayerUi(page, host.roomCode, "Guest");
+      await delay(800);
+
+      // Friends entry must stay off multiplayer header (Chat + Settings only).
+      const header = await page.evaluate(() => ({
+        friends: Boolean(document.querySelector(".friends-entry")),
+        chat: Boolean(document.querySelector(".chat-entry")),
+        gear: Boolean(document.querySelector(".settings-gear")),
+        addFriend: Boolean(document.querySelector(".add-friend-btn")),
+        players: document.querySelectorAll(".player-list li").length,
+      }));
+      assert.equal(header.friends, false, "S4: FriendsEntry must not appear in multiplayer room");
+      assert.equal(header.chat, true);
+      assert.equal(header.gear, true);
+      assert.ok(header.players >= 2, "S4: expected 2 lobby players");
+      assert.equal(header.addFriend, true, "S4: Add Friend button missing on other player");
+
+      await page.click(".add-friend-btn");
+      await page.waitForFunction(
+        () => /ממתינה|Pending/i.test(document.querySelector(".add-friend-pending")?.textContent ?? ""),
+        { timeout: 8000 },
+      );
+      await delay(400);
       await page.screenshot({ path: path.join(OUT, "s4-lobby-pending.png") });
-      log("PASS S4 guest claims handle and sends pending friend request; room path exercised");
+      log("PASS S4 real 2-player lobby: Add Friend → ממתינה; FriendsEntry hidden in room");
+      host.sock.close();
       await closeScenarioPage(page);
     }
 
-    // --- S5: offline retry idempotent + podium add-friend layout ---
+    // --- S5: offline retry idempotent + real podium add-friend + coins ---
     {
       const a = await bootstrap("RetryA");
       await api(a.deviceToken, "/api/account/handle", {
@@ -485,34 +635,119 @@ async function main() {
       assert.equal(pair, 1);
       void n;
 
+      const hostAccount = await bootstrap("PodiumHost");
+      await api(hostAccount.deviceToken, "/api/account/handle", {
+        method: "PUT",
+        body: JSON.stringify({ handle: "podium_host" }),
+      });
+      const guestAccount = await bootstrap("PodiumGuest");
+      await api(guestAccount.deviceToken, "/api/account/handle", {
+        method: "PUT",
+        body: JSON.stringify({ handle: "podium_guest" }),
+      });
+
+      const host = await createRoomViaSocket("Host", hostAccount.deviceToken);
+      const guest = await joinRoomViaSocket(host.roomCode, "Guest", guestAccount.deviceToken);
+
+      const gridHost = [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+      ];
+      const gridGuest = [
+        [9, 8, 7],
+        [6, 5, 4],
+        [3, 2, 1],
+      ];
+
+      assert.equal((await emit(host.sock, "game:start", {})).ok, true);
+      const playingWait = waitState(guest.sock, (s) => s.phase === "playing");
+      assert.equal((await emit(host.sock, "game:setCode", { grid: gridHost })).ok, true);
+      assert.equal((await emit(guest.sock, "game:setCode", { grid: gridGuest })).ok, true);
+      let state = await playingWait;
+
+      // With 2 humans each targets the other — solve on each turn.
+      for (let step = 0; step < 8; step += 1) {
+        if (state.results || state.phase === "lobby") break;
+        const turnId = state.turnPlayerId;
+        assert.ok(turnId, "S5: missing turnPlayerId");
+        const solver = turnId === host.playerId ? host : guest;
+        const answer = turnId === host.playerId ? gridGuest : gridHost;
+        const next = waitState(
+          guest.sock,
+          (s) => s.results != null || s.turnPlayerId !== turnId || s.phase !== "playing",
+        );
+        const solved = await emit(solver.sock, "game:solve", { grid: answer });
+        assert.equal(solved.ok, true, JSON.stringify(solved));
+        state = await next;
+      }
+      assert.ok(state.results, "S5: expected results after solves");
+
+      // Free the guest seat so the browser can rejoin into the podium.
+      guest.sock.close();
+      await delay(300);
+
+      // Tall 360-wide frame so coins + ranking Add Friend both fit without cropping.
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
-        { locale: "he", coins: 250 },
+        { width: 360, height: 900, deviceScaleFactor: 1 },
+        {
+          locale: "he",
+          coins: 250,
+          session: {
+            deviceToken: guestAccount.deviceToken,
+            userId: guestAccount.userId,
+            name: "Guest",
+            roomCode: host.roomCode,
+            sessionToken: guest.sessionToken,
+            playerId: guest.playerId,
+          },
+        },
       );
       await skipLaunch(page);
-      // Inject a faux podium row with coins + add-friend to verify layout CSS.
+      await page.waitForSelector(".results-screen, .results-coins, .add-friend-btn", { timeout: 20000 });
+      await delay(600);
       await page.evaluate(() => {
-        const root = document.createElement("div");
-        root.className = "panel results-screen";
-        root.innerHTML = `
-          <p class="results-coins"><bdi dir="ltr">+12</bdi> מטבעות</p>
-          <div class="podium-add-friend"><button type="button" class="add-friend-btn" aria-label="add">+</button></div>
-        `;
-        document.body.appendChild(root);
+        document.querySelector(".results-scroll")?.scrollTo?.(0, 0);
+        document.querySelector(".results-coins")?.scrollIntoView({ block: "nearest" });
+        document
+          .querySelector(".results-rank-top .add-friend-btn, .add-friend-btn")
+          ?.scrollIntoView({ block: "nearest" });
       });
+      await delay(200);
       const layout = await page.evaluate(() => {
         const coins = document.querySelector(".results-coins");
-        const btn = document.querySelector(".podium-add-friend .add-friend-btn");
+        const btn = document.querySelector(".results-rank-top .add-friend-btn, .add-friend-btn");
+        const friends = document.querySelector(".friends-entry");
         const cr = coins?.getBoundingClientRect();
         const br = btn?.getBoundingClientRect();
+        const vh = window.innerHeight;
         const covers =
           cr && br && !(br.bottom <= cr.top || br.top >= cr.bottom || br.right <= cr.left || br.left >= cr.right);
-        return { covers: Boolean(covers), hasCoins: Boolean(cr), hasBtn: Boolean(br) };
+        const coinsVisible = Boolean(cr && cr.top >= 0 && cr.bottom <= vh);
+        const btnVisible = Boolean(br && br.top >= 0 && br.bottom <= vh);
+        return {
+          covers: Boolean(covers),
+          hasCoins: Boolean(cr && cr.height > 0),
+          coinsText: coins?.textContent?.trim() ?? "",
+          hasBtn: Boolean(br),
+          coinsVisible,
+          btnVisible,
+          friendsInHeader: Boolean(friends),
+          width: window.innerWidth,
+        };
       });
-      assert.equal(layout.covers, false);
+      assert.equal(layout.width, 360, "S5: screenshot width must stay 360px");
+      assert.equal(layout.hasCoins, true, "S5: coins row missing on podium");
+      assert.ok(/\+?\d+/.test(layout.coinsText), `S5: coins text missing amount: ${layout.coinsText}`);
+      assert.equal(layout.hasBtn, true, "S5: Add Friend missing on podium ranking");
+      assert.equal(layout.coinsVisible, true, `S5: coins not in viewport: ${JSON.stringify(layout)}`);
+      assert.equal(layout.btnVisible, true, `S5: Add Friend not in viewport: ${JSON.stringify(layout)}`);
+      assert.equal(layout.covers, false, "S5: Add Friend covers coins");
+      assert.equal(layout.friendsInHeader, false, "S5: FriendsEntry must stay off podium header");
       await page.screenshot({ path: path.join(OUT, "s5-podium-add-friend.png") });
-      log("PASS S5 duplicate request = 1 row; podium add-friend does not cover coins");
+      log("PASS S5 duplicate request = 1 row; real podium add-friend does not cover coins");
+      host.sock.close();
       await closeScenarioPage(page);
     }
 

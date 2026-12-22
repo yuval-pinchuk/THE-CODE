@@ -146,7 +146,7 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
         {changing && account?.handle ? (
           <p className="social-note">{t("handleChangeNote")}</p>
         ) : null}
-        <label className="social-field">
+        <label className="social-field" dir="ltr">
           <span className="visually-hidden">{t("yourHandle")}</span>
           <span className="social-at" aria-hidden="true">
             @

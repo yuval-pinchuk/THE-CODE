@@ -322,14 +322,21 @@ describe("client copy + markup contracts", () => {
     const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
     assert.match(app, /socialUiBlocked/);
     assert.match(app, /FriendsEntry/);
+    assert.match(app, /gearMode === \"home\"/);
     assert.match(app, /HandlePill/);
     const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
     assert.match(css, /\.nl-handle/);
     assert.match(css, /\.nl-badge/);
     assert.match(css, /unicode-bidi:\s*isolate/);
+    assert.match(css, /\.social-field[\s\S]*direction:\s*ltr/);
+    assert.match(css, /\.social-row-actions--inline[\s\S]*flex-wrap:\s*nowrap/);
     const entry = readFileSync(path.join(repoRoot, "client/src/social/FriendsEntry.tsx"), "utf8");
     assert.match(entry, /dir=\"ltr\"/);
     assert.match(entry, /9\+/);
+    const handleModal = readFileSync(path.join(repoRoot, "client/src/social/HandleModal.tsx"), "utf8");
+    assert.match(handleModal, /className=\"social-field\" dir=\"ltr\"/);
+    const friendsSheet = readFileSync(path.join(repoRoot, "client/src/social/FriendsSheet.tsx"), "utf8");
+    assert.match(friendsSheet, /dir=\{query \? \"ltr\" : \"auto\"\}/);
   });
 
   test("fly.toml mounts + Dockerfile build deps for better-sqlite3", () => {

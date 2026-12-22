@@ -1,9 +1,10 @@
 /**
  * Where the Settings gear appears, and whether Settings is a full screen or a sheet.
- * Home and the lobby are a full screen. Setup, playing, and round results are a sheet.
- * The waiting room, reconnect, guide, and launch are not Settings surfaces.
+ * Home is "home" (Friends entry allowed). Lobby is a full "screen". Setup, playing,
+ * and round results are a sheet. The waiting room, reconnect, guide, and launch are
+ * not Settings surfaces.
  */
-export type SettingsMode = "screen" | "sheet";
+export type SettingsMode = "home" | "screen" | "sheet";
 
 export function settingsMode(input: {
   launchDone: boolean;
@@ -16,7 +17,7 @@ export function settingsMode(input: {
 }): SettingsMode | null {
   if (!input.launchDone || input.guide || input.reconnecting || input.showWaiting) return null;
   if (input.showResults) return "sheet";
-  if (!input.inRoom) return "screen";
+  if (!input.inRoom) return "home";
   if (input.phase === "lobby") return "screen";
   if (input.phase === "setup" || input.phase === "playing") return "sheet";
   return null;

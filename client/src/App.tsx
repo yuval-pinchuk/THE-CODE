@@ -1302,7 +1302,7 @@ function AppShell() {
               )}
               {gearMode || showChatEntry ? (
                 <div className="header-tools-end">
-                  {gearMode && !socialUiBlocked ? (
+                  {gearMode === "home" && !socialUiBlocked ? (
                     <FriendsEntry
                       pendingIncoming={social.account?.pendingIncoming ?? 0}
                       onClick={openFriends}

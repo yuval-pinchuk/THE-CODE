@@ -86,7 +86,7 @@ export default function SettlementPopup({
 
   if (podium && podiumState) {
     return (
-      <div className="modal-backdrop" role="presentation" onClick={onDismiss}>
+      <div className="modal-backdrop settlement-backdrop" role="presentation" onClick={onDismiss}>
         <div
           className="modal settlement-modal"
           role="dialog"
@@ -132,7 +132,7 @@ export default function SettlementPopup({
   }
 
   return (
-    <div id="coins-exit" className="modal-backdrop" role="presentation" onClick={onDismiss}>
+    <div id="coins-exit" className="modal-backdrop settlement-backdrop" role="presentation" onClick={onDismiss}>
       <div
         className="modal settlement-modal"
         role="dialog"

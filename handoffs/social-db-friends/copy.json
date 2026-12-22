@@ -1,0 +1,142 @@
+{
+  "friendsAria": { "he": "חברים", "en": "Friends" },
+  "friendsBadgeAria": {
+    "he": "{count} בקשות חברות ממתינות",
+    "en": "{count} pending friend requests"
+  },
+  "handlePillChoose": { "he": "בחירת כינוי", "en": "Choose a handle" },
+  "handleModalTitle": { "he": "בחירת כינוי ייחודי", "en": "Choose your unique handle" },
+  "handleModalBody": {
+    "he": "הכינוי עוזר לחברים למצוא אתכם. אפשר לשחק גם בלי כינוי.",
+    "en": "Your handle helps friends find you. You can keep playing without one."
+  },
+  "handleRules": {
+    "he": "3–16 תווים: אותיות באנגלית, ספרות וקו תחתון",
+    "en": "3–16 characters: English letters, digits and underscore"
+  },
+  "handleChecking": { "he": "בודקים זמינות…", "en": "Checking availability…" },
+  "handleAvailable": { "he": "הכינוי פנוי", "en": "This handle is available" },
+  "handleTaken": {
+    "he": "הכינוי תפוס. אפשר לבחור אחת מההצעות:",
+    "en": "This handle is taken. Try one of these:"
+  },
+  "handleRace": {
+    "he": "מישהו הקדים ולקח את הכינוי. אפשר לבחור הצעה אחרת.",
+    "en": "Someone just took this handle. Pick another option."
+  },
+  "handleSaved": { "he": "הכינוי נשמר: {handle}", "en": "Handle saved: {handle}" },
+  "handleSave": { "he": "שמירת הכינוי", "en": "Save handle" },
+  "handleLater": { "he": "אחר כך", "en": "Later" },
+  "handleFirstChangeFree": {
+    "he": "השינוי הראשון חינמי וללא המתנה",
+    "en": "Your first change is free, with no wait"
+  },
+  "handleCooldown": {
+    "he": "אפשר לשנות כינוי שוב בעוד {days} ימים",
+    "en": "You can change your handle again in {days} days"
+  },
+  "handleChange.note": {
+    "he": "החברים והפרופיל נשמרים. הכינוי הקודם נעול ל-30 יום.",
+    "en": "Friends and profile stay the same. Your previous handle is locked for 30 days."
+  },
+  "handleInvalid": { "he": "הכינוי לא תקין", "en": "That handle isn’t valid" },
+  "handleReserved": {
+    "he": "אי אפשר להשתמש בכינוי הזה",
+    "en": "That handle isn’t available"
+  },
+  "handleTooShort": { "he": "הכינוי קצר מדי", "en": "Handle is too short" },
+  "handleTooLong": { "he": "הכינוי ארוך מדי", "en": "Handle is too long" },
+  "recoveryTitle": { "he": "קוד שחזור", "en": "Recovery code" },
+  "recoveryCreate": { "he": "יצירת קוד שחזור", "en": "Create recovery code" },
+  "recoveryCopy": { "he": "העתקת הקוד", "en": "Copy code" },
+  "recoveryOnce": {
+    "he": "הקוד מוצג פעם אחת בלבד",
+    "en": "The code is shown only once"
+  },
+  "recoveryRestore": { "he": "שחזור חשבון", "en": "Restore account" },
+  "recoveryInvalid": {
+    "he": "הקוד לא תקין. כדאי לבדוק ולהזין שוב.",
+    "en": "That code isn’t valid. Check it and try again."
+  },
+  "recoveryRestored": { "he": "החשבון שוחזר", "en": "Account restored" },
+  "yourHandle": { "he": "הכינוי שלכם", "en": "Your handle" },
+  "copyHandle": { "he": "העתקת הכינוי", "en": "Copy handle" },
+  "handleCopied": { "he": "הכינוי הועתק", "en": "Handle copied" },
+  "friends.searchPlaceholder": {
+    "he": "חיפוש לפי כינוי, למשל \u2066@dana_lock\u2069",
+    "en": "Search by handle, e.g. @dana_lock"
+  },
+  "friendsSearch": { "he": "חיפוש", "en": "Search" },
+  "friendsTabFriends": { "he": "חברים", "en": "Friends" },
+  "friendsTabRequests": { "he": "בקשות", "en": "Requests" },
+  "friendsIncoming": { "he": "בקשות שהתקבלו", "en": "Incoming requests" },
+  "friendsOutgoing": { "he": "בקשות שנשלחו", "en": "Sent requests" },
+  "friendsAccept": { "he": "אישור", "en": "Accept" },
+  "friendsDecline": { "he": "דחייה", "en": "Decline" },
+  "friendsCancelRequest": { "he": "ביטול הבקשה", "en": "Cancel request" },
+  "friendsAdd": { "he": "הוספה לחברים", "en": "Add friend" },
+  "friendsRequestSent": { "he": "הבקשה נשלחה", "en": "Request sent" },
+  "friendsPending": { "he": "ממתינה", "en": "Pending" },
+  "friendsAlready": { "he": "כבר חברים", "en": "Already friends" },
+  "friendsNotFound": {
+    "he": "לא נמצא חשבון עם הכינוי הזה",
+    "en": "No account found with this handle"
+  },
+  "friendsSelf": { "he": "זה הכינוי שלכם", "en": "That’s your own handle" },
+  "friendsRemove": { "he": "הסרת חבר", "en": "Remove friend" },
+  "friendsRemoveAsk": {
+    "he": "להסיר את {name} מהחברים?",
+    "en": "Remove {name} from friends?"
+  },
+  "friendsBlock": { "he": "חסימה", "en": "Block" },
+  "friendsBlockAsk": {
+    "he": "לחסום את {name}? לא יתקבלו מכם בקשות חברות.",
+    "en": "Block {name}? They won’t be able to send you friend requests."
+  },
+  "friendsEmpty": {
+    "he": "עדיין אין חברים. אפשר לחפש לפי כינוי או להוסיף שחקנים מהלובי.",
+    "en": "No friends yet. Search by handle or add players from the lobby."
+  },
+  "friendsNoRequests": { "he": "אין בקשות ממתינות", "en": "No pending requests" },
+  "friendsNeedHandle": {
+    "he": "כדי להוסיף חברים צריך קודם לבחור כינוי",
+    "en": "Choose a handle first to add friends"
+  },
+  "friendsTargetNoHandle": {
+    "he": "אי אפשר להוסיף שחקן שעדיין לא בחר כינוי",
+    "en": "This player hasn’t chosen a handle yet"
+  },
+  "friendsRateLimited": {
+    "he": "יותר מדי ניסיונות. כדאי לנסות שוב בעוד דקה.",
+    "en": "Too many tries. Try again in a minute."
+  },
+  "friendsOffline": {
+    "he": "אין חיבור לרשת. הבקשה לא נשלחה.",
+    "en": "No connection. The request wasn’t sent."
+  },
+  "friendsRetry": { "he": "ניסיון נוסף", "en": "Try again" },
+  "presenceOnline": { "he": "מחובר עכשיו", "en": "Online" },
+  "presenceInRoom": { "he": "בחדר", "en": "In a room" },
+  "presenceOffline": { "he": "לא מחובר עכשיו", "en": "Offline" },
+  "hidePresence": {
+    "he": "הסתרת סטטוס מחוברים מחברים",
+    "en": "Hide online status from friends"
+  },
+  "friendsMutualAccept": {
+    "he": "{name} כבר שלחו לכם בקשה — עכשיו אתם חברים!",
+    "en": "{name} already sent you a request — you’re now friends!"
+  },
+  "deleteAccount": { "he": "מחיקת החשבון", "en": "Delete account" },
+  "deleteAccountAsk": {
+    "he": "למחוק את החשבון? הכינוי, החברים והבקשות יימחקו לצמיתות.",
+    "en": "Delete your account? Your handle, friends and requests will be permanently deleted."
+  },
+  "changeHandle": { "he": "שינוי כינוי", "en": "Change handle" },
+  "friendsClose": { "he": "סגירה", "en": "Close" },
+  "friendsMenu": { "he": "עוד פעולות", "en": "More actions" },
+  "addFriendNamed": {
+    "he": "הוספה של {name} לחברים",
+    "en": "Add {name} as a friend"
+  },
+  "codeCopied": { "he": "הקוד הועתק", "en": "Code copied" }
+}

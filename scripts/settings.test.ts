@@ -41,7 +41,7 @@ type SettingsApi = {
   resumeTurnAlerts: () => Promise<"on" | "failed">;
   turnAlertsWanted: () => boolean;
   SettingsScreen: ComponentType<{
-    mode: "screen" | "sheet";
+    mode: "home" | "screen" | "sheet";
     myTurn: boolean;
     onClose: () => void;
     onHowToPlay: () => void;
@@ -100,7 +100,7 @@ const requestTurnAlerts = () => api.requestTurnAlerts();
 const resumeTurnAlerts = () => api.resumeTurnAlerts();
 const turnAlertsWanted = () => api.turnAlertsWanted();
 const SettingsScreen = (props: {
-  mode: "screen" | "sheet";
+  mode: "home" | "screen" | "sheet";
   myTurn: boolean;
   onClose: () => void;
   onHowToPlay: () => void;
@@ -111,7 +111,7 @@ const FLAG = "ofiny_turn_alerts";
 
 test("settings gear is on home, the lobby, setup, play, and results", () => {
   const home = { launchDone: true, guide: false, reconnecting: false, inRoom: false, phase: undefined, showResults: false, showWaiting: false };
-  assert.equal(settingsMode(home), "screen");
+  assert.equal(settingsMode(home), "home");
   assert.equal(settingsMode({ ...home, inRoom: true, phase: "lobby" }), "screen");
   assert.equal(settingsMode({ ...home, inRoom: true, phase: "setup" }), "sheet");
   assert.equal(settingsMode({ ...home, inRoom: true, phase: "playing" }), "sheet");
@@ -343,7 +343,7 @@ test("settings copy is bilingual and the screen matches the spec", async () => {
   let closed = 0;
   let guides = 0;
   let myTurn = false;
-  function render(mode: "screen" | "sheet", turn = myTurn) {
+  function render(mode: "home" | "screen" | "sheet", turn = myTurn) {
     myTurn = turn;
     return createElement(api.I18nProvider, { initial: "en" }, createElement(SettingsScreen, {
       mode,

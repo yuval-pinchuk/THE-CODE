@@ -47,7 +47,20 @@ import {
   updateLockedBoard,
   broadcastStates,
   setReconnectGraceForTests,
+  setPlayerSocialIdentity,
 } from "./rooms.js";
+import { getSocialDb } from "./db/index.js";
+import { findUserById, findUserByToken } from "./social/account.js";
+import {
+  bindSocketUser,
+  getSocketUser,
+  resolvePresence,
+  setUserRoom,
+  socketIdsForUser,
+  unbindSocketUser,
+} from "./social/presence.js";
+import { mountSocialRoutes } from "./social/routes.js";
+import { pendingIncomingCount } from "./social/friends.js";
 import { appleAppSiteAssociation } from "./appleAppSiteAssociation.js";
 import { sendLegalPage } from "./legalPage.js";
 import { assetLinksJson, isWellKnownPath } from "./assetlinks.js";
@@ -118,6 +131,7 @@ const io = new Server(httpServer, {
 type SocketData = {
   playerId?: string;
   roomCode?: string;
+  socialUserId?: string;
 };
 
 type AckFn = (res: unknown) => void;
@@ -195,6 +209,61 @@ function notifyWaiters(ids: string[] | undefined): void {
   }
 }
 
+function emitToSocialUser(userId: string, event: string, payload: unknown): void {
+  for (const socketId of socketIdsForUser(userId)) {
+    io.to(socketId).emit(event, payload);
+  }
+}
+
+function disconnectSocialUser(userId: string, socketIds: string[]): void {
+  for (const socketId of socketIds) {
+    const sock = io.sockets.sockets.get(socketId);
+    if (!sock) continue;
+    const data = sock.data as SocketData;
+    data.socialUserId = undefined;
+    unbindSocketUser(socketId);
+    sock.emit("social:sessionReplaced");
+  }
+}
+
+function syncSocialPresence(userId: string): void {
+  const user = findUserById(getSocialDb(), userId);
+  if (!user) return;
+  const presence = resolvePresence(userId, user.hide_presence === 1);
+  // Notify accepted friends only (cheap: clients refresh list; event carries update).
+  emitToSocialUser(userId, "presence:self", { presence });
+  const rows = getSocialDb()
+    .prepare(
+      `SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS friend_id
+       FROM friendships
+       WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`,
+    )
+    .all(userId, userId, userId) as { friend_id: string }[];
+  for (const row of rows) {
+    emitToSocialUser(row.friend_id, "presence:update", { userId, presence });
+  }
+}
+
+function attachSocialToRoomPlayer(data: SocketData, publish = false): boolean {
+  if (!data.roomCode || !data.playerId || !data.socialUserId) return false;
+  const user = findUserById(getSocialDb(), data.socialUserId);
+  if (!user) return false;
+  const applied = setPlayerSocialIdentity(data.roomCode, data.playerId, {
+    socialUserId: user.id,
+    handle: user.handle,
+  });
+  if (applied && publish) {
+    const room = getRoom(data.roomCode);
+    if (room) {
+      publishRoom(
+        data.roomCode,
+        new Map(room.players.map((p) => [p.id, toPublicState(room, p.id)])),
+      );
+    }
+  }
+  return applied;
+}
+
 function emitChatHistory(
   target: { emit: (event: string, payload: unknown) => void },
   room: NonNullable<ReturnType<typeof getRoom>>,
@@ -205,6 +274,44 @@ function emitChatHistory(
 
 io.on("connection", (socket) => {
   const data = socket.data as SocketData;
+
+  socket.on("social:auth", safeHandler("social:auth", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ deviceToken?: string }>(args);
+    const token = typeof payload?.deviceToken === "string" ? payload.deviceToken : "";
+    const user = findUserByToken(getSocialDb(), token);
+    if (!user) {
+      failAck(ack, deny("Unauthorized.", "INVALID_SESSION"));
+      return;
+    }
+    data.socialUserId = user.id;
+    bindSocketUser(socket.id, user.id);
+    if (data.roomCode) setUserRoom(user.id, data.roomCode);
+    attachSocialToRoomPlayer(data, true);
+    syncSocialPresence(user.id);
+    ack?.({
+      ok: true,
+      userId: user.id,
+      handle: user.handle,
+      pendingIncoming: pendingIncomingCount(getSocialDb(), user.id),
+    });
+  }));
+
+  socket.on("presence:room", safeHandler("presence:room", (...args: unknown[]) => {
+    const { payload, ack } = splitAck<{ inRoom?: boolean; roomCode?: string | null }>(args);
+    const userId = data.socialUserId ?? getSocketUser(socket.id);
+    if (!userId) {
+      failAck(ack, deny("Unauthorized.", "INVALID_SESSION"));
+      return;
+    }
+    const inRoom = Boolean(payload?.inRoom);
+    const code =
+      typeof payload?.roomCode === "string" && payload.roomCode
+        ? payload.roomCode
+        : data.roomCode ?? null;
+    setUserRoom(userId, inRoom ? code : null);
+    syncSocialPresence(userId);
+    ack?.({ ok: true });
+  }));
 
   socket.on("room:join", safeHandler("room:join", (...args: unknown[]) => {
     const { payload, ack } = splitAck<JoinPayload>(args);
@@ -257,6 +364,11 @@ io.on("connection", (socket) => {
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
+    if (data.socialUserId) {
+      setUserRoom(data.socialUserId, result.room.code);
+      attachSocialToRoomPlayer(data);
+      syncSocialPresence(data.socialUserId);
+    }
 
     ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
     emitChatHistory(socket, result.room);
@@ -304,6 +416,11 @@ io.on("connection", (socket) => {
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
+    if (data.socialUserId) {
+      setUserRoom(data.socialUserId, result.room.code);
+      attachSocialToRoomPlayer(data);
+      syncSocialPresence(data.socialUserId);
+    }
 
     ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
     emitChatHistory(socket, result.room);
@@ -325,6 +442,10 @@ io.on("connection", (socket) => {
     socket.leave(code);
     data.roomCode = undefined;
     data.playerId = undefined;
+    if (data.socialUserId) {
+      setUserRoom(data.socialUserId, null);
+      syncSocialPresence(data.socialUserId);
+    }
 
     if (!result.ok) {
       failAck(ack, result);
@@ -518,6 +639,11 @@ io.on("connection", (socket) => {
     data.playerId = result.playerId;
     data.roomCode = result.room.code;
     socket.join(result.room.code);
+    if (data.socialUserId) {
+      setUserRoom(data.socialUserId, result.room.code);
+      attachSocialToRoomPlayer(data);
+      syncSocialPresence(data.socialUserId);
+    }
     ack?.({ ok: true, playerId: result.playerId, sessionToken: result.sessionToken, state: result.state });
     publishRoom(
       result.room.code,
@@ -718,6 +844,12 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => {
     const touched = clearPendingForSocket(socket.id);
     for (const room of touched) publishPending(room.code);
+    const socialUserId = unbindSocketUser(socket.id) ?? data.socialUserId;
+    data.socialUserId = undefined;
+    if (socialUserId) {
+      setUserRoom(socialUserId, null);
+      syncSocialPresence(socialUserId);
+    }
     handleDisconnect(
       socket.id,
       (room, states, resendPending) => {
@@ -740,6 +872,13 @@ app.get("/health", (_req, res) => {
 });
 
 app.use(express.json({ limit: "32kb" }));
+
+// Social identity + friends (issue #109). Init DB on boot.
+getSocialDb();
+mountSocialRoutes(app, {
+  disconnectUser: disconnectSocialUser,
+  emitToUser: emitToSocialUser,
+});
 
 app.get("/api/settlements/:playerId", (req, res) => {
   const playerId = String(req.params.playerId ?? "").trim();

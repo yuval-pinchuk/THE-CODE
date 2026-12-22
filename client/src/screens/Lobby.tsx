@@ -25,6 +25,7 @@ import RoomEndedBanner from "../components/RoomEndedBanner";
 import TurnTimeControl from "../components/TurnTimeControl";
 import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
+import AddFriendButton from "../social/AddFriendButton";
 
 const MAX_PLAYERS = 8;
 
@@ -569,6 +570,13 @@ export default function Lobby({
                   {face}
                   {identity}
                   {p.isManager ? <span className="badge">{t("manager")}</span> : null}
+                  {!p.isBot && p.id !== playerId ? (
+                    <AddFriendButton
+                      targetSocialUserId={p.socialUserId}
+                      targetHandle={p.handle}
+                      targetName={p.name}
+                    />
+                  ) : null}
                   {me?.isManager && !p.isManager ? (
                     <button
                       type="button"

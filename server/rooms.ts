@@ -116,6 +116,9 @@ interface Player {
   /** Stopped blocking results after the reconnect countdown. Their code stays hidden. */
   resultsForfeited: boolean;
   avatar: AvatarConfig;
+  /** Linked social account (from deviceToken auth). */
+  socialUserId: string | null;
+  handle: string | null;
 }
 
 interface FinishedDeparture {
@@ -619,7 +622,24 @@ function newPlayer(id: string, name: string, socketId: string, deviceId: string 
     disconnectedAt: null,
     resultsForfeited: false,
     avatar: defaultAvatar(),
+    socialUserId: null,
+    handle: null,
   };
+}
+
+/** Attach social identity so lobby/podium can offer 1-tap add friend. */
+export function setPlayerSocialIdentity(
+  roomCode: string,
+  playerId: string,
+  social: { socialUserId: string | null; handle: string | null },
+): boolean {
+  const room = rooms.get(roomCode);
+  if (!room) return false;
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player || player.isBot) return false;
+  player.socialUserId = social.socialUserId;
+  player.handle = social.handle;
+  return true;
 }
 
 function adoptAvatar(room: Room, player: Player, raw: unknown): void {
@@ -1061,6 +1081,8 @@ export function toPublicState(room: Room, viewerId: string): PublicRoomState {
       isBot: p.isBot,
       avatar: p.isBot ? botAvatar() : p.avatar,
       resultsForfeited: p.resultsForfeited,
+      socialUserId: p.isBot ? null : p.socialUserId,
+      handle: p.isBot ? null : p.handle,
     })),
     turnPlayerId: room.turnPlayerId,
     history: room.history,

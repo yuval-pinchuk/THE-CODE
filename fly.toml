@@ -33,6 +33,9 @@ kill_timeout = 5
   # Hostname only, no scheme.
   PUBLIC_HOST = "nine-lock.fly.dev"
   APPLE_BUNDLE_ID = "com.yuvalpinchuk.ninelock"
+  # SQLite social DB on the persistent volume (create once before deploy:
+  # fly volumes create nine_lock_data --app nine-lock --region fra --size 1).
+  SQLITE_DB_PATH = "/data/nine-lock.sqlite"
 
 [http_service]
   internal_port = 3000
@@ -62,3 +65,8 @@ kill_timeout = 5
   memory = "512mb"
   cpu_kind = "shared"
   cpus = 1
+
+# Single-machine SQLite. Keep min_machines_running = 1; do not scale out.
+[[mounts]]
+  source = "nine_lock_data"
+  destination = "/data"

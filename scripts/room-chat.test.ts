@@ -230,8 +230,14 @@ describe("issue #108 room chat", { concurrency: false }, () => {
 
   test("mutual exclusion with Settings, Avatar/Shop, podium, and coin popup", () => {
     assert.match(appSource, /function openChat\(\) \{\s*setSettingsOpen\(false\);\s*setAvatarShop\(false\);/);
-    assert.match(appSource, /function openSettings\(\) \{\s*setAvatarShop\(false\);\s*setChatOpen\(false\);/);
-    assert.match(appSource, /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);\s*setChatOpen\(false\);/);
+    assert.match(
+      appSource,
+      /function openSettings\(\) \{\s*setAvatarShop\(false\);[\s\S]*?setChatOpen\(false\);/,
+    );
+    assert.match(
+      appSource,
+      /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);[\s\S]*?setChatOpen\(false\);/,
+    );
     assert.match(appSource, /if \(showResults\) setChatOpen\(false\)/);
     assert.match(appSource, /if \(settlementPopup\) setChatOpen\(false\)/);
     assert.match(

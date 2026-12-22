@@ -19,6 +19,18 @@ import { registerSettingsSheet } from "../settingsGate";
 import type { SettingsMode } from "../settingsSurface";
 import { setVibrationEnabled, vibrationEnabled } from "../vibration";
 import { useDialogA11y } from "../useDialogA11y";
+import ConfirmDialog from "./ConfirmDialog";
+import {
+  createRecoveryCode,
+  deleteAccount,
+  recoverAccount,
+  setHidePresence,
+  SocialApiError,
+} from "../social/api";
+import { copyText } from "../social/copyText";
+import { CopyIcon } from "../social/icons";
+import { useSocialOptional } from "../social/SocialContext";
+import { clearDeviceToken, writeDeviceToken, writeSocialUserId } from "../social/storage";
 
 const CONTACT_EMAIL = "ninelock.app@gmail.com";
 const SWIPE_CLOSE_PX = 48;
@@ -97,10 +109,12 @@ type Props = {
   myTurn: boolean;
   onClose: () => void;
   onHowToPlay: () => void;
+  onChangeHandle?: () => void;
 };
 
-export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: Props) {
+export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onChangeHandle }: Props) {
   const { t, locale, setLocale } = useI18n();
+  const social = useSocialOptional();
   const version = useInstalledVersion();
   const dialogRef = useDialogA11y(true, onClose);
   const midGame = mode === "sheet";
@@ -110,6 +124,13 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
   const [busy, setBusy] = useState(false);
   const [vibrate, setVibrate] = useState(() => vibrationEnabled());
   const [showTurn, setShowTurn] = useState(false);
+  const [hidePresence, setHidePresenceLocal] = useState(
+    () => social?.account?.hidePresence ?? false,
+  );
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [restoreCode, setRestoreCode] = useState("");
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const wasMyTurn = useRef(myTurn);
   const drag = useRef<{ y: number; pointerId: number } | null>(null);
   const languageHelpId = useId();
@@ -371,6 +392,138 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
             </div>
           </div>
           <SwitchRow label={t("vibration")} checked={vibrate} disabled={false} onToggle={toggleVibrate} />
+          {!midGame && social ? (
+            <>
+              <h3 className="settings-section">{t("yourHandle")}</h3>
+              <div className="settings-social-block">
+                {social.account?.handle ? (
+                  <p className="settings-note">
+                    <bdi className="nl-handle" dir="ltr">
+                      @{social.account.handle}
+                    </bdi>
+                  </p>
+                ) : (
+                  <p className="settings-note">{t("handlePillChoose")}</p>
+                )}
+                <button
+                  type="button"
+                  className="settings-row"
+                  onClick={() => {
+                    onClose();
+                    onChangeHandle?.();
+                  }}
+                >
+                  <span className="settings-row-label">{t("changeHandle")}</span>
+                </button>
+                <SwitchRow
+                  label={t("hidePresence")}
+                  checked={hidePresence}
+                  disabled={busy}
+                  onToggle={() => {
+                    const next = !hidePresence;
+                    setHidePresenceLocal(next);
+                    void setHidePresence(next).catch(() => setHidePresenceLocal(!next));
+                  }}
+                />
+                <h3 className="settings-section">{t("recoveryTitle")}</h3>
+                <p className="settings-note">{t("recoveryOnce")}</p>
+                {recoveryCode ? (
+                  <p className="settings-recovery-code">
+                    <bdi className="nl-recovery-code" dir="ltr">
+                      {recoveryCode}
+                    </bdi>
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void createRecoveryCode()
+                      .then((res) => setRecoveryCode(res.code))
+                      .catch(() => social.setToast(t("friendsOffline")))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {t("recoveryCreate")}
+                </button>
+                {recoveryCode ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    aria-label={t("recoveryCopy")}
+                    onClick={() => {
+                      void copyText(recoveryCode).then((ok) => {
+                        if (ok) social.setToast(t("codeCopied"));
+                      });
+                    }}
+                  >
+                    <CopyIcon /> {t("recoveryCopy")}
+                  </button>
+                ) : null}
+                <h3 className="settings-section">{t("recoveryRestore")}</h3>
+                <input
+                  className="social-handle-input"
+                  dir="ltr"
+                  style={locale === "he" ? { textAlign: "right" } : undefined}
+                  value={restoreCode}
+                  aria-label={t("recoveryRestore")}
+                  onChange={(event) => setRestoreCode(event.target.value)}
+                />
+                {restoreError ? <p className="settings-note">{restoreError}</p> : null}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !restoreCode.trim()}
+                  onClick={() => {
+                    setBusy(true);
+                    setRestoreError(null);
+                    void recoverAccount(restoreCode)
+                      .then((res) => {
+                        clearDeviceToken();
+                        writeDeviceToken(res.deviceToken);
+                        writeSocialUserId(res.userId);
+                        social.applyAccount({
+                          userId: res.userId,
+                          deviceToken: res.deviceToken,
+                          handle: res.handle,
+                          displayName: null,
+                          handleChanges: 0,
+                          nextChangeAt: null,
+                          hidePresence: false,
+                          friendsCount: 0,
+                          pendingIncoming: 0,
+                          avatar: null,
+                        });
+                        social.authSocket();
+                        void social.refreshAccount();
+                        void social.refreshFriends();
+                        social.setToast(t("recoveryRestored"));
+                        setRestoreCode("");
+                        setRecoveryCode(null);
+                      })
+                      .catch((err) => {
+                        if (err instanceof SocialApiError && err.code === "invalid") {
+                          setRestoreError(t("recoveryInvalid"));
+                        } else setRestoreError(t("friendsOffline"));
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {t("recoveryRestore")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-danger"
+                  disabled={busy}
+                  onClick={() => setDeleteConfirm(true)}
+                >
+                  {t("deleteAccount")}
+                </button>
+              </div>
+            </>
+          ) : null}
 
           <h3 className="settings-section">{t("settingsHelp")}</h3>
           <button
@@ -415,6 +568,28 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay }: P
           </p>
         </div>
       </div>
+      {deleteConfirm && social ? (
+        <ConfirmDialog
+          message={t("deleteAccountAsk")}
+          confirmLabel={t("deleteAccount")}
+          destructive
+          onCancel={() => setDeleteConfirm(false)}
+          onConfirm={() => {
+            setDeleteConfirm(false);
+            setBusy(true);
+            void deleteAccount()
+              .then(async () => {
+                social.resetLocalAccount();
+                clearDeviceToken();
+                await social.refreshAccount();
+                social.authSocket();
+                onClose();
+              })
+              .catch(() => social.setToast(t("friendsOffline")))
+              .finally(() => setBusy(false));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

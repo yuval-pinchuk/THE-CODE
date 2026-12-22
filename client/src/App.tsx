@@ -104,7 +104,14 @@ import {
   setRoomLocked,
   setTurnLimit,
   updateAvatar,
+  socket,
 } from "./socket";
+import { SocialProvider, useSocial } from "./social/SocialContext";
+import FriendsEntry from "./social/FriendsEntry";
+import HandlePill from "./social/HandlePill";
+import FriendsSheet from "./social/FriendsSheet";
+import HandleModal from "./social/HandleModal";
+import { sendFriendRequest } from "./social/api";
 
 const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
@@ -144,6 +151,7 @@ function hasSavedSession(): boolean {
 function AppShell() {
   const { t, locale } = useI18n();
   const { avatar, economy, commitReward, commitSettlement } = useAvatar();
+  const social = useSocial();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const [settlementPopup, setSettlementPopup] = useState<PendingSettlementDto[] | null>(null);
@@ -217,6 +225,15 @@ function AppShell() {
     if (!state || !playerId) return;
     commitReward(state, playerId);
   }, [state, playerId, commitReward]);
+
+  useEffect(() => {
+    if (!social.account?.userId) return;
+    if (state?.code) {
+      socket.emit("presence:room", { inRoom: true, roomCode: state.code });
+    } else {
+      socket.emit("presence:room", { inRoom: false, roomCode: null });
+    }
+  }, [social.account?.userId, state?.code]);
 
   // Pending coin settlements: Home or post-game only — never interrupt active play.
   useEffect(() => {
@@ -1057,6 +1074,8 @@ function AppShell() {
 
   function openSettings() {
     setAvatarShop(false);
+    social.setFriendsOpen(false);
+    social.setHandleOpen(false);
     setChatOpen(false);
     openedOnResultsRef.current = showResults;
     setSettingsOpen(true);
@@ -1069,13 +1088,41 @@ function AppShell() {
 
   function openAvatarShop() {
     setSettingsOpen(false);
+    social.setFriendsOpen(false);
+    social.setHandleOpen(false);
     setChatOpen(false);
     setAvatarShop(true);
+  }
+
+  const handleChangingRef = useRef(false);
+
+  /** No Friends UI during an active game; lobby + podium remain allowed. */
+  const socialUiBlocked = Boolean(state && state.phase === "playing" && !state.results);
+
+  function openFriends() {
+    if (socialUiBlocked) return;
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setHandleOpen(false);
+    social.setFriendsOpen(true);
+  }
+
+  function openHandleModal(changing = false) {
+    if (socialUiBlocked) return;
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setFriendsOpen(false);
+    social.setHandleOpen(true);
+    handleChangingRef.current = changing;
   }
 
   function openChat() {
     setSettingsOpen(false);
     setAvatarShop(false);
+    social.setFriendsOpen(false);
+    social.setHandleOpen(false);
     setChatOpen(true);
   }
 
@@ -1255,6 +1302,12 @@ function AppShell() {
               )}
               {gearMode || showChatEntry ? (
                 <div className="header-tools-end">
+                  {gearMode === "home" && !socialUiBlocked ? (
+                    <FriendsEntry
+                      pendingIncoming={social.account?.pendingIncoming ?? 0}
+                      onClick={openFriends}
+                    />
+                  ) : null}
                   {showChatEntry ? (
                     <ChatEntryButton
                       entryRef={chatEntryRef}
@@ -1273,6 +1326,15 @@ function AppShell() {
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
+          {!state && !reconnecting && launchDone ? (
+            <HandlePill
+              handle={social.account?.handle ?? null}
+              onClick={() => {
+                if (social.account?.handle) openFriends();
+                else openHandleModal(false);
+              }}
+            />
+          ) : null}
           <p className="tagline">{t("tagline")}</p>
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
@@ -1490,6 +1552,7 @@ function AppShell() {
           myTurn={isPlayerTurn(state, playerId)}
           onClose={closeSettings}
           onHowToPlay={openGuide}
+          onChangeHandle={() => openHandleModal(Boolean(social.account?.handle))}
         />
       ) : null}
       {confirmRequest && !avatarShop ? (
@@ -1499,6 +1562,39 @@ function AppShell() {
           onCancel={() => settleConfirm(false)}
           onConfirm={() => settleConfirm(true)}
         />
+      ) : null}
+      {social.friendsOpen && !socialUiBlocked ? (
+        <FriendsSheet
+          onClose={() => social.setFriendsOpen(false)}
+          onNeedHandle={() => {
+            social.setFriendsOpen(false);
+            openHandleModal(false);
+          }}
+        />
+      ) : null}
+      {social.handleOpen && !socialUiBlocked ? (
+        <HandleModal
+          changing={handleChangingRef.current}
+          onClose={() => {
+            social.setHandleOpen(false);
+            social.setPendingAddTarget(null);
+          }}
+          onSaved={() => {
+            const pending = social.pendingAddTarget;
+            if (pending) {
+              void sendFriendRequest({ userId: pending.userId }).then(() => {
+                social.setToast(t("friendsRequestSent"));
+                void social.refreshFriends();
+              });
+              social.setPendingAddTarget(null);
+            }
+          }}
+        />
+      ) : null}
+      {social.toast ? (
+        <div className="social-toast" role="status" aria-live="polite">
+          {social.toast}
+        </div>
       ) : null}
     </>
   );
@@ -1512,7 +1608,9 @@ function shouldSkipLaunch(): boolean {
 export default function App() {
   return (
     <AvatarProvider>
-      <AppShell />
+      <SocialProvider>
+        <AppShell />
+      </SocialProvider>
     </AvatarProvider>
   );
 }

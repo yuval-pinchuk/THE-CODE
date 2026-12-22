@@ -14,7 +14,9 @@ import {
   listFriends,
   type AccountSnapshot,
   type FriendCard,
+  type PendingRoomInvite,
   type RequestCard,
+  type SocialBadge,
 } from "./api";
 import {
   clearDeviceToken,
@@ -55,6 +57,9 @@ type SocialState = {
   friends: FriendCard[];
   incoming: RequestCard[];
   outgoing: RequestCard[];
+  unreadDms: number;
+  pendingInvites: number;
+  pendingRoomInvites: PendingRoomInvite[];
   toast: string | null;
   pendingAddTarget: { userId: string; name: string } | null;
   friendsOpen: boolean;
@@ -63,9 +68,11 @@ type SocialState = {
   profileTarget: ProfileTargetState;
   /** Unseen achievement unlocks waiting for the non-blocking banner (#112). */
   pendingAchievements: PendingAchievementUnlock[];
+  dmFriendId: string | null;
   setFriendsOpen: (open: boolean) => void;
   setHandleOpen: (open: boolean) => void;
   setProfileTarget: (target: ProfileTargetState) => void;
+  setDmFriendId: (id: string | null) => void;
   setToast: (message: string | null) => void;
   setPendingAddTarget: (target: { userId: string; name: string } | null) => void;
   queueAchievements: (items: PendingAchievementUnlock[]) => void;
@@ -75,6 +82,7 @@ type SocialState = {
   applyAccount: (snapshot: AccountSnapshot) => void;
   resetLocalAccount: () => void;
   authSocket: () => void;
+  badgeTotal: number;
 };
 
 const SocialContext = createContext<SocialState | null>(null);
@@ -87,6 +95,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [friends, setFriends] = useState<FriendCard[]>([]);
   const [incoming, setIncoming] = useState<RequestCard[]>([]);
   const [outgoing, setOutgoing] = useState<RequestCard[]>([]);
+  const [unreadDms, setUnreadDms] = useState(0);
+  const [pendingInvites, setPendingInvites] = useState(0);
+  const [pendingRoomInvites, setPendingRoomInvites] = useState<PendingRoomInvite[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingAddTarget, setPendingAddTarget] = useState<{
     userId: string;
@@ -98,6 +109,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [pendingAchievements, setPendingAchievements] = useState<
     PendingAchievementUnlock[]
   >([]);
+  const [dmFriendId, setDmFriendId] = useState<string | null>(null);
 
   const queueAchievements = useCallback((items: PendingAchievementUnlock[]) => {
     if (!items.length) return;
@@ -134,6 +146,22 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const applyBadge = useCallback((badge: Partial<SocialBadge>) => {
+    setAccount((prev) =>
+      prev
+        ? {
+            ...prev,
+            pendingIncoming:
+              badge.pendingIncoming != null
+                ? Number(badge.pendingIncoming)
+                : prev.pendingIncoming,
+          }
+        : prev,
+    );
+    if (badge.unreadDms != null) setUnreadDms(Number(badge.unreadDms));
+    if (badge.pendingInvites != null) setPendingInvites(Number(badge.pendingInvites));
+  }, []);
+
   const refreshFriends = useCallback(async () => {
     if (!readDeviceToken()) return;
     try {
@@ -141,12 +169,20 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       setFriends(list.friends);
       setIncoming(list.incoming);
       setOutgoing(list.outgoing);
+      const pendingIncoming = list.pendingIncoming ?? list.incoming.length;
+      const nextUnread = list.unreadDms ?? 0;
+      const nextInvites = list.pendingInvites ?? 0;
+      setUnreadDms(nextUnread);
+      setPendingInvites(nextInvites);
+      if (list.pendingRoomInvites) {
+        setPendingRoomInvites(list.pendingRoomInvites);
+      }
       setAccount((prev) =>
         prev
           ? {
               ...prev,
               friendsCount: list.friends.length,
-              pendingIncoming: list.incoming.length,
+              pendingIncoming,
             }
           : prev,
       );
@@ -176,6 +212,11 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     setFriends([]);
     setIncoming([]);
     setOutgoing([]);
+    setUnreadDms(0);
+    setPendingInvites(0);
+    setPendingRoomInvites([]);
+    setProfileTarget(null);
+    setDmFriendId(null);
   }, []);
 
   useEffect(() => {
@@ -213,12 +254,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let socket: SocketLike | null = null;
     const onBadge = (...args: unknown[]) => {
+      const payload = (args[0] ?? {}) as Partial<SocialBadge>;
+      applyBadge(payload);
+      void refreshFriends();
+    };
+    const onFriendsBadge = (...args: unknown[]) => {
       const payload = (args[0] ?? {}) as { pendingIncoming?: number };
-      setAccount((prev) =>
-        prev
-          ? { ...prev, pendingIncoming: Number(payload.pendingIncoming ?? prev.pendingIncoming) }
-          : prev,
-      );
+      applyBadge({ pendingIncoming: payload.pendingIncoming });
       void refreshFriends();
     };
     const onRequest = () => {
@@ -262,35 +304,80 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         );
       }
     };
+    const onInviteReceived = (...args: unknown[]) => {
+      const payload = (args[0] ?? {}) as PendingRoomInvite & {
+        inviteId?: string;
+        from?: PendingRoomInvite["from"];
+      };
+      const invite: PendingRoomInvite = {
+        id: payload.inviteId || payload.id,
+        roomCode: payload.roomCode,
+        senderId: payload.from?.userId || payload.senderId || "",
+        recipientId: payload.recipientId || "",
+        status: "pending",
+        state: payload.state || "active",
+        players: payload.players ?? 0,
+        max: payload.max ?? 8,
+        expiresAt: payload.expiresAt,
+        createdAt: payload.createdAt ?? Date.now(),
+        from: payload.from,
+      };
+      setPendingRoomInvites((prev) => {
+        const without = prev.filter((i) => i.id !== invite.id);
+        return [invite, ...without];
+      });
+      void refreshFriends();
+    };
+    const onInviteExpired = (...args: unknown[]) => {
+      const payload = (args[0] ?? {}) as { inviteId?: string };
+      if (payload.inviteId) {
+        setPendingRoomInvites((prev) => prev.filter((i) => i.id !== payload.inviteId));
+      }
+      void refreshFriends();
+    };
+    const onDmMessage = () => {
+      void refreshFriends();
+    };
 
     void loadSocket().then((s) => {
       if (cancelled) return;
       socket = s;
-      socket.on("friends:badge", onBadge);
+      socket.on("friends:badge", onFriendsBadge);
+      socket.on("social:badge", onBadge);
       socket.on("friend:request", onRequest);
       socket.on("friend:accepted", onAccepted);
       socket.on("friend:removed", onRemoved);
       socket.on("presence:update", onPresence);
       socket.on("social:sessionReplaced", onReplaced);
       socket.on("achievement:unlocked", onAchievement);
+      socket.on("invite:received", onInviteReceived);
+      socket.on("invite:expired", onInviteExpired);
+      socket.on("dm:message", onDmMessage);
     });
     return () => {
       cancelled = true;
-      socket?.off("friends:badge", onBadge);
+      socket?.off("friends:badge", onFriendsBadge);
+      socket?.off("social:badge", onBadge);
       socket?.off("friend:request", onRequest);
       socket?.off("friend:accepted", onAccepted);
       socket?.off("friend:removed", onRemoved);
       socket?.off("presence:update", onPresence);
       socket?.off("social:sessionReplaced", onReplaced);
       socket?.off("achievement:unlocked", onAchievement);
+      socket?.off("invite:received", onInviteReceived);
+      socket?.off("invite:expired", onInviteExpired);
+      socket?.off("dm:message", onDmMessage);
     };
-  }, [authSocket, queueAchievements, refreshAccount, refreshFriends, resetLocalAccount]);
+  }, [applyBadge, authSocket, queueAchievements, refreshAccount, refreshFriends, resetLocalAccount]);
 
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  const badgeTotal =
+    (account?.pendingIncoming ?? 0) + unreadDms + pendingInvites;
 
   const value = useMemo(
     () => ({
@@ -299,15 +386,20 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friends,
       incoming,
       outgoing,
+      unreadDms,
+      pendingInvites,
+      pendingRoomInvites,
       toast,
       pendingAddTarget,
       friendsOpen,
       handleOpen,
       profileTarget,
       pendingAchievements,
+      dmFriendId,
       setFriendsOpen,
       setHandleOpen,
       setProfileTarget,
+      setDmFriendId,
       setToast,
       setPendingAddTarget,
       queueAchievements,
@@ -317,6 +409,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       applyAccount,
       resetLocalAccount,
       authSocket,
+      badgeTotal,
     }),
     [
       ready,
@@ -324,6 +417,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friends,
       incoming,
       outgoing,
+      unreadDms,
+      pendingInvites,
+      pendingRoomInvites,
       toast,
       pendingAchievements,
       queueAchievements,
@@ -332,11 +428,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friendsOpen,
       handleOpen,
       profileTarget,
+      dmFriendId,
       refreshAccount,
       refreshFriends,
       applyAccount,
       resetLocalAccount,
       authSocket,
+      badgeTotal,
     ],
   );
 

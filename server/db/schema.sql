@@ -130,6 +130,91 @@ CREATE TABLE IF NOT EXISTS user_privacy (
   updated_at INTEGER NOT NULL
 );
 
+-- Issue #110: 1:1 friend DMs, room invites, mutes, abuse reports.
+-- room_invites must exist before direct_messages (invite_id FK).
+
+CREATE TABLE IF NOT EXISTS room_invites (
+  id TEXT PRIMARY KEY,
+  room_code TEXT NOT NULL CHECK (length(room_code) BETWEEN 4 AND 6),
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (
+    status IN ('pending', 'accepted', 'declined', 'expired', 'cancelled')
+  ),
+  push_sent_at INTEGER,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  responded_at INTEGER,
+  CHECK (sender_id <> recipient_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_room_invites_pending
+  ON room_invites(room_code, recipient_id)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS ix_room_invites_recipient
+  ON room_invites(recipient_id, status, expires_at);
+
+CREATE INDEX IF NOT EXISTS ix_room_invites_room
+  ON room_invites(room_code, status);
+
+CREATE INDEX IF NOT EXISTS ix_room_invites_sender
+  ON room_invites(sender_id, status);
+
+CREATE TABLE IF NOT EXISTS direct_messages (
+  id TEXT PRIMARY KEY,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system')),
+  body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 300),
+  invite_id TEXT REFERENCES room_invites(id) ON DELETE SET NULL,
+  client_msg_id TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  pair_a TEXT GENERATED ALWAYS AS (min(sender_id, recipient_id)) VIRTUAL,
+  pair_b TEXT GENERATED ALWAYS AS (max(sender_id, recipient_id)) VIRTUAL,
+  CHECK (sender_id <> recipient_id),
+  CHECK (kind <> 'text' OR body IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_dm_client_msg
+  ON direct_messages(sender_id, client_msg_id)
+  WHERE client_msg_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_dm_thread
+  ON direct_messages(pair_a, pair_b, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_dm_recipient
+  ON direct_messages(recipient_id, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_dm_expiry
+  ON direct_messages(expires_at);
+
+CREATE TABLE IF NOT EXISTS dm_mutes (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  peer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  muted INTEGER NOT NULL DEFAULT 0 CHECK (muted IN (0, 1)),
+  last_read_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, peer_id),
+  CHECK (user_id <> peer_id)
+);
+
+CREATE TABLE IF NOT EXISTS abuse_reports (
+  id TEXT PRIMARY KEY,
+  reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message_id TEXT REFERENCES direct_messages(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('spam', 'harassment', 'offensive', 'other')),
+  details TEXT CHECK (details IS NULL OR length(details) <= 300),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed', 'dismissed')),
+  created_at INTEGER NOT NULL,
+  CHECK (reporter_id <> reported_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_abuse_reports_reported
+  ON abuse_reports(reported_id, created_at);
+
 -- Issue #112: Achievements & exclusive Lock-Bot unlockables (Phase 4B).
 -- Progress is computed on read from #111/#109 tables; this stores unlocks only.
 

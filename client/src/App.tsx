@@ -115,9 +115,12 @@ import ProfileSheet from "./social/ProfileSheet";
 import AchievementBanner from "./social/AchievementBanner";
 import { fetchMyAchievements, sendFriendRequest } from "./social/api";
 import { reportComputerMatchStats } from "./social/computerStats";
+import DmSheet from "./social/DmSheet";
+import HomeInviteBanner from "./social/HomeInviteBanner";
+import { useSocialSurfaceOpen } from "./social/socialGate";
+import { useChatSheetOpen } from "./chatGate";
 import { useConfirmOpen } from "./dialogGate";
 import { useAvatarShopOpen } from "./avatarShopGate";
-import { useSocialSurfaceOpen } from "./social/socialGate";
 
 const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
@@ -161,6 +164,7 @@ function AppShell() {
   const confirmOpen = useConfirmOpen();
   const avatarShopGateOpen = useAvatarShopOpen();
   const socialSurfaceOpen = useSocialSurfaceOpen();
+  const chatSheetIsOpen = useChatSheetOpen();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const [settlementPopup, setSettlementPopup] = useState<PendingSettlementDto[] | null>(null);
@@ -1174,6 +1178,7 @@ function AppShell() {
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
     social.setProfileTarget(null);
+    social.setDmFriendId(null);
     setChatOpen(false);
     openedOnResultsRef.current = showResults;
     setSettingsOpen(true);
@@ -1190,6 +1195,7 @@ function AppShell() {
     social.setHandleOpen(false);
     social.setProfileTarget(null);
     setChatOpen(false);
+    social.setDmFriendId(null);
     setAvatarShop(true);
   }
 
@@ -1197,7 +1203,12 @@ function AppShell() {
 
   /** No Friends UI during an active game; lobby + podium remain allowed. */
   const socialUiBlocked = Boolean(state && state.phase === "playing" && !state.results);
-
+  const gameActiveBoard = Boolean(
+    state &&
+      (state.phase === "playing" || state.phase === "setup") &&
+      !state.results &&
+      !showWaiting,
+  );
   function openFriends() {
     if (socialUiBlocked) return;
     setSettingsOpen(false);
@@ -1205,7 +1216,19 @@ function AppShell() {
     setChatOpen(false);
     social.setHandleOpen(false);
     social.setProfileTarget(null);
+    social.setDmFriendId(null);
     social.setFriendsOpen(true);
+  }
+
+  function openDm(friendUserId: string) {
+    if (socialUiBlocked) return;
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setHandleOpen(false);
+    social.setFriendsOpen(false);
+    social.setProfileTarget(null);
+    social.setDmFriendId(friendUserId);
   }
 
   function openHandleModal(changing = false) {
@@ -1428,7 +1451,7 @@ function AppShell() {
                 <div className="header-tools-end">
                   {gearMode === "home" && !socialUiBlocked ? (
                     <FriendsEntry
-                      pendingIncoming={social.account?.pendingIncoming ?? 0}
+                      badgeTotal={social.badgeTotal}
                       onClick={openFriends}
                     />
                   ) : null}
@@ -1466,6 +1489,35 @@ function AppShell() {
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
       </header>
+
+      {!guide && launchDone ? (
+        <HomeInviteBanner
+          invites={social.pendingRoomInvites}
+          gameActive={gameActiveBoard}
+          podiumOpen={Boolean(showResults)}
+          coinsExitOpen={Boolean(settlementPopup)}
+          otherModalOpen={
+            settingsOpen ||
+            avatarShop ||
+            chatOpen ||
+            socialSurfaceOpen ||
+            chatSheetIsOpen ||
+            confirmOpen ||
+            avatarShopGateOpen ||
+            Boolean(confirmRequest) ||
+            Boolean(social.dmFriendId) ||
+            Boolean(social.profileTarget)
+          }
+          currentRoomCode={state?.code ?? null}
+          onJoined={(roomCode) => {
+            const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
+            void handleJoin(name, roomCode, "join");
+          }}
+          onChanged={() => {
+            void social.refreshFriends();
+          }}
+        />
+      ) : null}
 
       {!state && reconnecting ? (
         <div className="panel">
@@ -1698,6 +1750,7 @@ function AppShell() {
           }}
           onOpenMyProfile={() => openMyProfile()}
           onOpenFriendProfile={(friendUserId) => openFriendProfile(friendUserId)}
+          onOpenDm={(friendUserId) => openDm(friendUserId)}
         />
       ) : null}
       {social.profileTarget &&
@@ -1745,11 +1798,37 @@ function AppShell() {
               }}
               onMessage={() => {
                 social.setProfileTarget(null);
-                social.setFriendsOpen(true);
+                openDm(friend.userId);
               }}
               onInvite={() => {
                 social.setProfileTarget(null);
+                openDm(friend.userId);
+              }}
+            />
+          );
+        })()
+      ) : null}
+      {social.dmFriendId && !socialUiBlocked ? (
+        (() => {
+          const friend =
+            social.friends.find((f) => f.userId === social.dmFriendId) ?? null;
+          if (!friend || !social.account) return null;
+          const lobbyCode =
+            state && state.phase === "lobby" && !state.vsComputer ? state.code : null;
+          return (
+            <DmSheet
+              friend={friend}
+              lobbyRoomCode={lobbyCode}
+              myUserId={social.account.userId}
+              onBack={() => {
+                social.setDmFriendId(null);
                 social.setFriendsOpen(true);
+              }}
+              onClose={() => social.setDmFriendId(null)}
+              onJoinRoom={(roomCode) => {
+                social.setDmFriendId(null);
+                const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
+                void handleJoin(name, roomCode, "join");
               }}
             />
           );

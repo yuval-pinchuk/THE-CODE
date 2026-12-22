@@ -1,0 +1,12 @@
+Chrome: /usr/local/bin/google-chrome
+DB: /tmp/nine-lock-prepr-110-30223.sqlite
+Viewport: 360x780
+Server ready.
+Unread seed check: {"Noam":10,"Dana":2}
+Seeded friends Ada/@ada_0223, Dana/@dana_0223, Noam/@noam_0223; invite room 1160
+PASS S1 friends list 360×780 HE: one DM btn/friend, visible DmIcon, badges 2 & 9+
+PASS S2 DM thread 360×780 HE: messages + composer
+PASS S3 lobby invite picker 360×780 HE: names/@handle uncrushed beside action
+PASS S4 home invite banner 360×780 HE: clean copy + Join, no overlap
+PASS S5 mid-game board (no banner) + clean home banner after leave
+Not verified yet: real Android FCM push delivery & TalkBack.

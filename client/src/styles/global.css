@@ -3446,6 +3446,7 @@ html[dir="rtl"] .chat-send svg {
 
 .social-search-input {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 0 0.75rem;
   border: 2px solid rgba(11, 61, 74, 0.15);
@@ -3468,8 +3469,11 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .social-search-btn {
+  width: auto;
+  flex: 0 0 auto;
   min-width: 44px;
   min-height: 44px;
+  white-space: nowrap;
 }
 
 .social-tabs {
@@ -3571,6 +3575,8 @@ html[dir="rtl"] .chat-send svg {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .social-row-actions--inline {
@@ -3641,6 +3647,13 @@ html[dir="rtl"] .chat-send svg {
   padding: 0.65rem 0.75rem;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.75);
+}
+
+.social-search-card .btn {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.4rem 0.75rem;
 }
 
 .social-chip {
@@ -4455,4 +4468,392 @@ html[dir="rtl"] .chat-send svg {
   .ach-banner {
     animation: none;
   }
+}
+
+/* —— Friend DMs & room invites (#110) —— */
+.friends-dm-btn {
+  position: relative;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  border: 2px solid #0e4a40;
+  border-radius: 50%;
+  color: #0e4a40;
+  background: #fff;
+}
+
+.friends-dm-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
+  color: #0e4a40;
+  stroke: #0e4a40;
+  fill: none;
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+.friends-dm-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  z-index: 1;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #c8391c;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.friends-muted-tag {
+  margin-inline-start: 0.35rem;
+  color: #3a5862;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.home-invite-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.35rem 0.75rem 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 14px;
+  background: rgba(255, 248, 239, 0.96);
+  box-shadow: 0 2px 0 rgba(11, 61, 74, 0.08);
+}
+
+.home-invite-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.home-invite-banner-title {
+  margin: 0;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.home-invite-banner-room {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.home-invite-join,
+.home-invite-join {
+  width: auto !important;
+  flex: 0 0 auto;
+  min-height: 40px;
+  min-width: 0;
+  max-width: 38%;
+  padding: 0 0.65rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.home-invite-decline {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
+.dm-sheet-scrim,
+.lobby-invite-scrim,
+.dm-report-scrim {
+  z-index: 58;
+}
+
+.dm-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+}
+
+.dm-sheet-head-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.dm-sheet-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.dm-sheet-handle {
+  margin: 0;
+}
+
+.dm-muted-banner {
+  margin: 0 0.85rem 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  background: #e6e1d7;
+  color: #3a5862;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.dm-retention {
+  margin: 0 0.85rem 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.dm-sheet-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0.35rem 0.85rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.dm-day-label {
+  align-self: center;
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.dm-bubble-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 86%;
+}
+
+.dm-bubble-row.is-mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.dm-bubble {
+  padding: 0.55rem 0.75rem;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 0 rgba(11, 61, 74, 0.06);
+  unicode-bidi: plaintext;
+}
+
+.dm-bubble.is-mine {
+  background: #1a7f6e;
+  color: #fff;
+}
+
+.dm-bubble-meta {
+  margin-top: 0.15rem;
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.dm-retry {
+  background: transparent;
+  color: #c8391c;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 0 0.35rem;
+}
+
+.dm-invite-card {
+  width: 86%;
+  margin: 0.15rem 0;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 2px solid #c5bfb3;
+  background: #e6e1d7;
+  color: #3a5862;
+}
+
+.dm-invite-card.is-active {
+  border-color: #f5c518;
+  background: #fff8ef;
+  color: var(--navy);
+}
+
+.dm-invite-card-title,
+.dm-invite-card-code,
+.dm-invite-card-players,
+.dm-invite-card-expires,
+.dm-invite-card-status {
+  margin: 0 0 0.25rem;
+  font-weight: 800;
+}
+
+.dm-invite-card-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.dm-invite-card-actions .btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.dm-composer {
+  padding: 0.55rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(11, 61, 74, 0.08);
+  background: rgba(255, 248, 239, 0.96);
+}
+
+.dm-invite-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 0.35rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  background: rgba(245, 197, 24, 0.25);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.dm-composer-form {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.dm-composer-input {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 2px solid rgba(11, 61, 74, 0.15);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.dm-send-btn {
+  border-radius: 50%;
+  background: #1a7f6e;
+  color: #fff;
+}
+
+.dm-send-btn:disabled {
+  opacity: .45;
+}
+
+.dm-composer-disabled,
+.dm-composer-hint {
+  margin: 0.35rem 0 0;
+  color: #3a5862;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.lobby-invite-friends-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.lobby-invite-row {
+  gap: 0.55rem;
+}
+
+.lobby-invite-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lobby-invite-meta .social-name {
+  margin-bottom: 0;
+}
+
+.lobby-invite-handle {
+  margin: 0;
+  /* Spec: 6px gap between Hebrew display name and @handle */
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.lobby-invite-action,
+.lobby-invite-action {
+  width: auto !important;
+  max-width: 42%;
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.dm-report-body {
+  padding: 0 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dm-report-reasons {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dm-report-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.dm-report-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+.dm-report-details textarea {
+  min-height: 88px;
+  padding: 0.65rem 0.75rem;
+  border: 2px solid rgba(11, 61, 74, 0.15);
+  border-radius: 12px;
+  resize: vertical;
+}
+
+.dm-report-thanks {
+  padding: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.social-icon-btn.is-active {
+  color: #c8391c;
 }

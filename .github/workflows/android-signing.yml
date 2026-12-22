@@ -23,6 +23,8 @@ jobs:
       version_name: ${{ inputs.version_name }}
       version_code: ${{ inputs.version_code }}
       skip_emulator: true
+    secrets:
+      GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
 
   sign:
     if: github.ref == 'refs/heads/mobile/store-foundation' || github.ref == 'refs/heads/main'

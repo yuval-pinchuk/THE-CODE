@@ -120,6 +120,43 @@ function rootText() {
   return document.getElementById("root")?.textContent ?? "";
 }
 
+/** Home play actions require @handle — stub Social bootstrap so VS/Find can open. */
+function installSocialHandle(handle = "Ada") {
+  const account = {
+    userId: "user-test",
+    deviceToken: "device-test-token",
+    handle,
+    displayName: handle,
+    handleChanges: 0,
+    nextChangeAt: null,
+    hidePresence: false,
+    friendsCount: 0,
+    pendingIncoming: 0,
+    avatar: null,
+  };
+  const prior = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(typeof input === "string" ? input : (input as Request).url);
+    if (url.includes("/api/account/bootstrap")) {
+      return new Response(JSON.stringify(account), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (url.includes("/api/")) {
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (typeof prior === "function") return prior(input, init);
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = prior;
+  };
+}
+
 async function mountApp() {
   const host = document.createElement("div");
   host.id = "root";
@@ -409,6 +446,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
               listeners.set(event, list.filter((fn) => fn !== handler));
               return socket;
             },
+            emit() { return socket; },
             connect() { socket.connected = true; return socket; },
             disconnect() { return socket; },
             close() {},
@@ -496,6 +534,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
       window.history.replaceState(null, "", "/");
       sessionStorage.clear();
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      const restoreFetch = installSocialHandle("Ada");
       const rejections: unknown[] = [];
       const onReject = (error: unknown) => {
         rejections.push(error);
@@ -506,9 +545,10 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
         await waitFor(() => rootText().includes("Want to learn how to play?"), "learn prompt");
         await click("No");
         await waitFor(() => !rootText().includes("Want to learn how to play?"), "prompt closed");
+        await waitFor(() => rootText().includes("@Ada"), "handle ready");
         await click("VS Computer");
         await waitFor(() => Boolean(document.getElementById("vs-name")), "vs form");
-        await typeName("Ada");
+        // @handle is the locked identity — no display-name typing on Home/VS setup.
         installLocalStorage(mode);
         if (mode === "get") {
           assert.throws(() => localStorage.getItem("ofiny_name"), /getItem blocked/);
@@ -529,6 +569,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
         assert.doesNotMatch(rootText(), /Not connected/);
       } finally {
         process.off("unhandledRejection", onReject);
+        restoreFetch();
         await view.unmount();
       }
     });
@@ -542,6 +583,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
       window.history.replaceState(null, "", "/");
       sessionStorage.clear();
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      const restoreFetch = installSocialHandle("Ada");
       const rejections: unknown[] = [];
       const onReject = (error: unknown) => {
         rejections.push(error);
@@ -552,9 +594,9 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
         await waitFor(() => rootText().includes("Want to learn how to play?"), "learn prompt");
         await click("No");
         await waitFor(() => !rootText().includes("Want to learn how to play?"), "prompt closed");
+        await waitFor(() => rootText().includes("@Ada"), "handle ready");
         await click("Join random game");
         await waitFor(() => Boolean(document.getElementById("find-name")), "find form");
-        await typeName("Ada", "find-name");
         installLocalStorage(mode);
         if (mode === "get") {
           assert.throws(() => localStorage.getItem("ofiny_name"), /getItem blocked/);
@@ -576,6 +618,7 @@ describe("VS Computer start survives a throwing localStorage", { concurrency: 1 
         assert.doesNotMatch(rootText(), /Not connected/);
       } finally {
         process.off("unhandledRejection", onReject);
+        restoreFetch();
         await view.unmount();
       }
     });

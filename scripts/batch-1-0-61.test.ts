@@ -10,7 +10,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import {
   CODE_INVALID,
-  NAME_REQUIRED,
   hasSavedDisplayName,
 } from "../client/src/homeEntry.ts";
 import { APP_VERSION_CODE, APP_VERSION_NAME } from "../client/src/appVersion.ts";
@@ -79,6 +78,7 @@ function props(calls: Call[], extra: Record<string, unknown> = {}) {
     busy: false,
     error: null,
     initialRoomCode: null,
+    playerHandle: "Ada",
     onJoin: (name: string, code: string, intent: string) => calls.push({ name, code, intent }),
     onCreateNewRoom: () => {},
     onStart: () => {},
@@ -202,27 +202,12 @@ test("#102 hasSavedDisplayName: non-empty trimmed saved name only", () => {
 
 // ---------- Spec #102 component behavior ----------
 
-test("#102 AC1+AC2: Enter in Name moves focus to Room code, or shows nameRequired when blank", async () => {
+test("#102 Home: no display-name field; @handle is the identity", async () => {
   await withLobby(null, {}, async (dom, calls) => {
-    const name = dom.host.querySelector("#name") as HTMLInputElement;
-    assert.equal(name.getAttribute("enterkeyhint"), "next");
-    await dom.enter("#name");
-    assert.equal(calls.length, 0);
-    assert.equal(dom.host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
-    assert.equal(dom.host.querySelector("#name-error")?.getAttribute("role"), "alert");
-    assert.equal(dom.active(), "name");
-
-    await dom.type("#name", "   ");
-    await dom.enter("#name");
-    assert.equal(calls.length, 0);
-    assert.equal(dom.host.querySelector("#name-error")?.textContent, NAME_REQUIRED);
-    assert.equal(dom.active(), "name");
-
-    await dom.type("#name", "Ada");
-    await dom.enter("#name");
-    assert.equal(calls.length, 0, "Enter in Name never creates or joins");
-    assert.equal(dom.active(), "code");
-    assert.equal(dom.host.querySelector("#name-error"), null);
+    assert.equal(dom.host.querySelector("#name"), null);
+    assert.equal(dom.host.querySelector("label[for='name']"), null);
+    await dom.click("Create room");
+    assert.deepEqual(calls, [{ name: "Ada", code: "", intent: "create" }]);
   });
 });
 
@@ -233,7 +218,6 @@ test("#102: typing or pasting 4 digits never auto-joins; Join with code submits 
     assert.equal(code.getAttribute("inputmode"), "numeric");
     assert.equal(code.getAttribute("dir"), "ltr");
     assert.equal(code.getAttribute("maxlength"), "4");
-    await dom.type("#name", "Ada");
     await dom.type("#code", "1");
     await dom.type("#code", "12");
     await dom.type("#code", "123");
@@ -251,7 +235,7 @@ test("#102: typing or pasting 4 digits never auto-joins; Join with code submits 
   assert.match(btn, /min-height:\s*44px/);
 });
 
-test("#102: pasting 1234 with a saved name does not auto-join", async () => {
+test("#102: pasting 1234 with a handle does not auto-join", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");
     assert.equal(calls.length, 0);
@@ -261,17 +245,17 @@ test("#102: pasting 1234 with a saved name does not auto-join", async () => {
   });
 });
 
-test("#102: 4 digits with an empty or spaces-only name does not focus Name or show nameRequired", async () => {
-  for (const typedName of ["", "   "]) {
-    await withLobby(null, {}, async (dom, calls) => {
-      if (typedName) await dom.type("#name", typedName);
-      await dom.type("#code", "1234");
-      assert.equal(calls.length, 0);
-      assert.notEqual(dom.active(), "name");
-      assert.equal(dom.host.querySelector("#name-error"), null);
-      assert.equal((dom.host.querySelector("#code") as HTMLInputElement).value, "1234");
-    });
-  }
+test("#102: no-handle play actions open the handle gate once and keep the room code", async () => {
+  const needs: string[] = [];
+  await withLobby(null, { playerHandle: null, onNeedHandle: () => needs.push("need") }, async (dom, calls) => {
+    await dom.type("#code", "1234");
+    await dom.click("Join with code");
+    assert.equal(calls.length, 0);
+    assert.deepEqual(needs, ["need"]);
+    assert.equal((dom.host.querySelector("#code") as HTMLInputElement).value, "1234");
+    await dom.rerender({ resumePlayHandle: "pikachu" });
+    assert.deepEqual(calls, [{ name: "pikachu", code: "1234", intent: "join" }]);
+  });
 });
 
 test("#102: failed join retries need a manual tap or Enter; typing never joins", async () => {
@@ -380,15 +364,12 @@ test("#102: Create room, Enter in Room code, and the invite-link screen behave a
   });
   await withLobby(null, { initialRoomCode: "1234" }, async (dom, calls) => {
     assert.equal(dom.host.querySelector("#code"), null, "invite screen hides the code field");
-    const name = dom.host.querySelector("#name") as HTMLInputElement;
-    assert.notEqual(name.getAttribute("enterkeyhint"), "next");
-    await dom.type("#name", "Ada");
-    await dom.enter("#name");
-    assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }], "Enter in Name still joins");
+    assert.equal(dom.host.querySelector("#name"), null, "invite screen has no display-name field");
+    await dom.click("Join room");
+    assert.deepEqual(calls, [{ name: "Ada", code: "1234", intent: "join" }], "Join room uses @handle");
   });
   await withLobby("Ada", { initialRoomCode: "1234" }, async (dom, calls) => {
     assert.notEqual(dom.active(), "code");
-    assert.notEqual(dom.active(), "name", "no auto-focus on the invite screen");
     assert.equal(calls.length, 0);
   });
 });
@@ -397,11 +378,10 @@ test("#102 AC11: returning players get Room code focus once; first-time players 
   await withLobby("Ada", {}, async (dom) => {
     assert.equal(dom.active(), "code");
   });
-  await withLobby(null, {}, async (dom) => {
+  await withLobby(null, { playerHandle: null }, async (dom) => {
     assert.notEqual(dom.active(), "code");
-    assert.notEqual(dom.active(), "name");
   });
-  await withLobby("   ", {}, async (dom) => {
+  await withLobby("   ", { playerHandle: null }, async (dom) => {
     assert.notEqual(dom.active(), "code");
   });
   // Blocked by the intro or a dialog on open: wait, then focus once unblocked.
@@ -410,13 +390,14 @@ test("#102 AC11: returning players get Room code focus once; first-time players 
     await dom.rerender({ homeFocusBlocked: false });
     assert.equal(dom.active(), "code");
   });
-  // If the player focused Name while blocked, do not steal focus afterwards.
+  // If the player focused How to play while blocked, do not steal focus afterwards.
   await withLobby("Ada", { homeFocusBlocked: true }, async (dom) => {
     await act(async () => {
-      (dom.host.querySelector("#name") as HTMLInputElement).focus();
+      const how = [...dom.host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "How to play");
+      how?.focus();
     });
     await dom.rerender({ homeFocusBlocked: false });
-    assert.equal(dom.active(), "name");
+    assert.notEqual(dom.active(), "code");
   });
   const app = read("client/src/App.tsx");
   const lobbyAt = app.indexOf("<Lobby");

@@ -63,21 +63,26 @@ export default function VsSetup({
       <p className="lobby-lead">{t("vsLead")}</p>
       {error ? <div className="error">{error}</div> : null}
       <form onSubmit={handleSubmit}>
-        <label className="label" htmlFor="vs-name">
-          {t("displayName")}
-        </label>
-        <input
-          id="vs-name"
-          className="field"
-          value={name}
-          maxLength={20}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("yourName")}
-          autoComplete="nickname"
-          required
-          readOnly={lockName}
-          autoFocus={!lockName}
-        />
+        {lockName ? (
+          <input type="hidden" id="vs-name" value={name} readOnly />
+        ) : (
+          <>
+            <label className="label" htmlFor="vs-name">
+              {t("displayName")}
+            </label>
+            <input
+              id="vs-name"
+              className="field"
+              value={name}
+              maxLength={20}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("yourName")}
+              autoComplete="nickname"
+              required
+              autoFocus
+            />
+          </>
+        )}
 
         <span className="label">{t("difficulty")}</span>
         <div className="line-picker" role="radiogroup" aria-label={t("difficulty")}>

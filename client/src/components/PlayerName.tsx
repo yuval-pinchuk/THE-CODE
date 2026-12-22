@@ -1,5 +1,6 @@
 import React from "react";
 import { useI18n, type Translate } from "../i18n/I18nProvider";
+import { bareHandle } from "../social/displayName";
 
 /** The reserved bot name is translated. The stored name stays "Computer". */
 export function isComputerName(name: string, bot = false): boolean {
@@ -7,7 +8,9 @@ export function isComputerName(name: string, bot = false): boolean {
 }
 
 export function shownPlayerName(t: Translate, name: string, bot = false): string {
-  return isComputerName(name, bot) ? t("computer") : name;
+  if (isComputerName(name, bot)) return t("computer");
+  // Bare identity only — never show "@@handle" when a handle was stored with @.
+  return bareHandle(name) || name.trim();
 }
 
 /** Player names stay in their own direction. The reserved bot name is translated. */

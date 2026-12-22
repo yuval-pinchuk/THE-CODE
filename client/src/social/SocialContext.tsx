@@ -135,6 +135,15 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     setAccount(snapshot);
     writeSocialUserId(snapshot.userId);
     if (snapshot.deviceToken) writeDeviceToken(snapshot.deviceToken);
+    // Keep ofiny_name in sync with @handle so rooms/rejoins use one identity.
+    const handle = typeof snapshot.handle === "string" ? snapshot.handle.trim().replace(/^@+/, "") : "";
+    if (handle) {
+      try {
+        safeLocalStorage.setItem(NAME_KEY, handle);
+      } catch {
+        /* storage may throw in restricted WebViews */
+      }
+    }
   }, []);
 
   const authSocket = useCallback(() => {

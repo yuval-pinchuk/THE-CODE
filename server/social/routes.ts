@@ -27,6 +27,13 @@ import {
 } from "./friends.js";
 import { allowFriendRequest, allowHandleSearch } from "./rateLimit.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
+import {
+  getFriendStats,
+  getStatsBundle,
+  recordMatchStats,
+  setStatsPublic,
+  validateComputerMatchBody,
+} from "./stats.js";
 
 export type SocialRouteHooks = {
   /** Disconnect old sockets after recovery / account delete. */
@@ -293,4 +300,60 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
   app.post("/api/friends/:id/remove", requireAuth, friendshipAction("remove"));
   app.post("/api/friends/:id/block", requireAuth, friendshipAction("block"));
   app.post("/api/friends/:id/unblock", requireAuth, friendshipAction("unblock"));
+
+  // —— Issue #111: profile statistics ——
+
+  app.get("/api/stats/me", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    res.json(getStatsBundle(getSocialDb(), me.id));
+  });
+
+  app.get("/api/stats/friends/:friendId", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const friendId = String(req.params.friendId ?? "");
+    const result = getFriendStats(getSocialDb(), me, friendId, resolvePresence);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code, message: result.message });
+      return;
+    }
+    if (result.hidden) {
+      res.json({ profile: result.profile, hidden: true });
+      return;
+    }
+    res.json({
+      profile: result.profile,
+      hidden: false,
+      stats: result.stats,
+    });
+  });
+
+  app.put("/api/account/privacy", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    if (typeof req.body?.statsPublic !== "boolean") {
+      res.status(400).json({ code: "invalid" });
+      return;
+    }
+    res.json(setStatsPublic(getSocialDb(), me.id, req.body.statsPublic));
+  });
+
+  app.post("/api/stats/computer-match", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const parsed = validateComputerMatchBody(req.body);
+    if (!parsed.ok) {
+      res.status(parsed.status).json({ code: parsed.code });
+      return;
+    }
+    const now = Date.now();
+    const result = recordMatchStats(getSocialDb(), parsed.matchId, me.id, {
+      mode: "computer",
+      difficulty: parsed.difficulty,
+      outcome: parsed.outcome,
+      guesses: parsed.guesses,
+      goldGuessMedals: parsed.goldGuessMedals,
+      silverGuessMedals: parsed.silverGuessMedals,
+      startedAt: now,
+      endedAt: now,
+    });
+    res.json({ ok: true, applied: result.applied });
+  });
 }

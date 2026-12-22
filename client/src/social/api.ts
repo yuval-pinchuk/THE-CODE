@@ -184,3 +184,66 @@ export function friendAction(
     method: "POST",
   });
 }
+
+export type ModeStats = {
+  games: number;
+  solved: number;
+  solveRate: number;
+  currentStreak: number;
+  bestStreak: number;
+  avgGuesses: number | null;
+  guessMedals: { gold: number; silver: number };
+  computerWins: { easy: number; medium: number; hard: number };
+};
+
+export type MyStatsResponse = {
+  all: ModeStats;
+  multiplayer: ModeStats;
+  computer: ModeStats;
+  statsPublic: boolean;
+};
+
+export type FriendProfileResponse = {
+  profile: {
+    userId: string;
+    displayName: string | null;
+    handle: string | null;
+    avatar: unknown | null;
+    presence: FriendPresence;
+  };
+  hidden: boolean;
+  stats?: {
+    all: ModeStats;
+    multiplayer: ModeStats;
+    computer: ModeStats;
+  };
+};
+
+export function fetchMyStats(): Promise<MyStatsResponse> {
+  return socialFetch("/api/stats/me");
+}
+
+export function fetchFriendStats(friendId: string): Promise<FriendProfileResponse> {
+  return socialFetch(`/api/stats/friends/${encodeURIComponent(friendId)}`);
+}
+
+export function putStatsPrivacy(statsPublic: boolean): Promise<{ statsPublic: boolean }> {
+  return socialFetch("/api/account/privacy", {
+    method: "PUT",
+    body: JSON.stringify({ statsPublic }),
+  });
+}
+
+export function postComputerMatch(body: {
+  matchId: string;
+  difficulty: "easy" | "medium" | "hard";
+  outcome: "solved" | "unsolved" | "abandoned";
+  guesses: number;
+  goldGuessMedals: number;
+  silverGuessMedals: number;
+}): Promise<{ ok: boolean; applied: boolean }> {
+  return socialFetch("/api/stats/computer-match", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

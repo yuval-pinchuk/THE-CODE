@@ -111,7 +111,9 @@ import FriendsEntry from "./social/FriendsEntry";
 import HandlePill from "./social/HandlePill";
 import FriendsSheet from "./social/FriendsSheet";
 import HandleModal from "./social/HandleModal";
+import ProfileSheet from "./social/ProfileSheet";
 import { sendFriendRequest } from "./social/api";
+import { reportComputerMatchStats } from "./social/computerStats";
 
 const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
@@ -225,6 +227,24 @@ function AppShell() {
     if (!state || !playerId) return;
     commitReward(state, playerId);
   }, [state, playerId, commitReward]);
+
+  // AppShell-level vs-computer stats (never from a modal/tab useEffect).
+  useEffect(() => {
+    if (!state || !playerId || !state.vsComputer) return;
+    const me = state.players.find((p) => p.id === playerId);
+    if (!me) return;
+    if (state.results) {
+      reportComputerMatchStats(
+        state,
+        playerId,
+        me.hasSolved ? "solved" : "unsolved",
+      );
+      return;
+    }
+    if (me.hasSolved) {
+      reportComputerMatchStats(state, playerId, "solved");
+    }
+  }, [state, playerId]);
 
   useEffect(() => {
     if (!social.account?.userId) return;
@@ -890,7 +910,13 @@ function AppShell() {
     }
     setBusy(true);
     setError(null);
-    if (state && playerId) commitReward(state, playerId);
+    if (state && playerId) {
+      commitReward(state, playerId);
+      const me = state.players.find((p) => p.id === playerId);
+      if (state.vsComputer && me && !me.hasSolved && !me.wantsRestart) {
+        reportComputerMatchStats(state, playerId, "unsolved");
+      }
+    }
     const res = await withVsRetry(() => requestRestart());
     setBusy(false);
     if (!res.ok) setError(res);
@@ -903,7 +929,25 @@ function AppShell() {
     leavingRef.current = true;
     setBusy(true);
     setError(null);
-    if (state && playerId) commitReward(state, playerId);
+    if (state && playerId) {
+      commitReward(state, playerId);
+      const me = state.players.find((p) => p.id === playerId);
+      if (
+        state.vsComputer &&
+        me &&
+        !me.hasSolved &&
+        !me.wantsRestart &&
+        !state.results
+      ) {
+        reportComputerMatchStats(state, playerId, "abandoned");
+      } else if (state.vsComputer && me) {
+        reportComputerMatchStats(
+          state,
+          playerId,
+          me.hasSolved ? "solved" : "unsolved",
+        );
+      }
+    }
     const roomCode = state?.code ?? localStorage.getItem(ROOM_KEY);
     await leaveRoom();
     if (roomCode) clearRoomNotes(roomCode);
@@ -1076,6 +1120,7 @@ function AppShell() {
     setAvatarShop(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
+    social.setProfileTarget(null);
     setChatOpen(false);
     openedOnResultsRef.current = showResults;
     setSettingsOpen(true);
@@ -1090,6 +1135,7 @@ function AppShell() {
     setSettingsOpen(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
+    social.setProfileTarget(null);
     setChatOpen(false);
     setAvatarShop(true);
   }
@@ -1105,6 +1151,7 @@ function AppShell() {
     setAvatarShop(false);
     setChatOpen(false);
     social.setHandleOpen(false);
+    social.setProfileTarget(null);
     social.setFriendsOpen(true);
   }
 
@@ -1114,6 +1161,7 @@ function AppShell() {
     setAvatarShop(false);
     setChatOpen(false);
     social.setFriendsOpen(false);
+    social.setProfileTarget(null);
     social.setHandleOpen(true);
     handleChangingRef.current = changing;
   }
@@ -1123,7 +1171,30 @@ function AppShell() {
     setAvatarShop(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
+    social.setProfileTarget(null);
     setChatOpen(true);
+  }
+
+  function openMyProfile() {
+    if (socialUiBlocked) return;
+    if (showResults || settlementPopup) return;
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setHandleOpen(false);
+    social.setFriendsOpen(false);
+    social.setProfileTarget({ kind: "self" });
+  }
+
+  function openFriendProfile(friendUserId: string) {
+    if (socialUiBlocked) return;
+    if (showResults || settlementPopup) return;
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setHandleOpen(false);
+    social.setFriendsOpen(false);
+    social.setProfileTarget({ kind: "friend", friendUserId });
   }
 
   function closeChat() {
@@ -1329,8 +1400,9 @@ function AppShell() {
           {!state && !reconnecting && launchDone ? (
             <HandlePill
               handle={social.account?.handle ?? null}
+              opensProfile={Boolean(social.account?.handle)}
               onClick={() => {
-                if (social.account?.handle) openFriends();
+                if (social.account?.handle) openMyProfile();
                 else openHandleModal(false);
               }}
             />
@@ -1563,14 +1635,67 @@ function AppShell() {
           onConfirm={() => settleConfirm(true)}
         />
       ) : null}
-      {social.friendsOpen && !socialUiBlocked ? (
+      {social.friendsOpen && !socialUiBlocked && !social.profileTarget ? (
         <FriendsSheet
           onClose={() => social.setFriendsOpen(false)}
           onNeedHandle={() => {
             social.setFriendsOpen(false);
             openHandleModal(false);
           }}
+          onOpenMyProfile={() => openMyProfile()}
+          onOpenFriendProfile={(friendUserId) => openFriendProfile(friendUserId)}
         />
+      ) : null}
+      {social.profileTarget &&
+      !socialUiBlocked &&
+      !showResults &&
+      !settlementPopup ? (
+        (() => {
+          const target = social.profileTarget;
+          if (!target) return null;
+          const lobbyCode =
+            state && state.phase === "lobby" && !state.vsComputer ? state.code : null;
+          if (target.kind === "self") {
+            return (
+              <ProfileSheet
+                target={{ kind: "self" }}
+                lobbyRoomCode={lobbyCode}
+                onClose={() => social.setProfileTarget(null)}
+                onEditLook={() => {
+                  social.setProfileTarget(null);
+                  setAvatarShop(true);
+                }}
+                onPlayFirstGame={() => {
+                  social.setProfileTarget(null);
+                  const name = safeLocalStorage.getItem(NAME_KEY) || "Player";
+                  void handleVsComputer(name, "easy", 0);
+                }}
+              />
+            );
+          }
+          const friend =
+            social.friends.find((f) => f.userId === target.friendUserId) ?? null;
+          if (!friend) return null;
+          return (
+            <ProfileSheet
+              target={{ kind: "friend", friend }}
+              lobbyRoomCode={lobbyCode}
+              onClose={() => social.setProfileTarget(null)}
+              onBackToFriends={() => {
+                social.setProfileTarget(null);
+                social.setFriendsOpen(true);
+              }}
+              onMessage={() => {
+                social.setProfileTarget(null);
+                social.setFriendsOpen(true);
+              }}
+              onInvite={() => {
+                social.setProfileTarget(null);
+                social.setFriendsOpen(true);
+              }}
+            />
+          );
+        })()
       ) : null}
       {social.handleOpen && !socialUiBlocked ? (
         <HandleModal

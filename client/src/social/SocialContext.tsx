@@ -49,8 +49,13 @@ type SocialState = {
   pendingAddTarget: { userId: string; name: string } | null;
   friendsOpen: boolean;
   handleOpen: boolean;
+  /** Own profile or a friend's userId for ProfileSheet (#111). */
+  profileTarget: null | { kind: "self" } | { kind: "friend"; friendUserId: string };
   setFriendsOpen: (open: boolean) => void;
   setHandleOpen: (open: boolean) => void;
+  setProfileTarget: (
+    target: null | { kind: "self" } | { kind: "friend"; friendUserId: string },
+  ) => void;
   setToast: (message: string | null) => void;
   setPendingAddTarget: (target: { userId: string; name: string } | null) => void;
   refreshAccount: () => Promise<AccountSnapshot | null>;
@@ -77,6 +82,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [handleOpen, setHandleOpen] = useState(false);
+  const [profileTarget, setProfileTarget] = useState<
+    null | { kind: "self" } | { kind: "friend"; friendUserId: string }
+  >(null);
 
   const applyAccount = useCallback((snapshot: AccountSnapshot) => {
     setAccount(snapshot);
@@ -240,8 +248,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       pendingAddTarget,
       friendsOpen,
       handleOpen,
+      profileTarget,
       setFriendsOpen,
       setHandleOpen,
+      setProfileTarget,
       setToast,
       setPendingAddTarget,
       refreshAccount,
@@ -260,6 +270,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       pendingAddTarget,
       friendsOpen,
       handleOpen,
+      profileTarget,
       refreshAccount,
       refreshFriends,
       applyAccount,

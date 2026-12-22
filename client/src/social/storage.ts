@@ -1,7 +1,9 @@
 import { safeLocalStorage } from "../safeStorage";
+import type { MyStatsResponse } from "./api";
 
 const TOKEN_KEY = "ninelock_device_token";
 const USER_KEY = "ninelock_social_user_id";
+const STATS_CACHE_KEY = "ninelock_stats_cache_v1";
 
 export function readDeviceToken(): string | null {
   return safeLocalStorage.getItem(TOKEN_KEY);
@@ -22,4 +24,22 @@ export function readSocialUserId(): string | null {
 
 export function writeSocialUserId(userId: string): void {
   safeLocalStorage.setItem(USER_KEY, userId);
+}
+
+export function readCachedMyStats(): MyStatsResponse | null {
+  const raw = safeLocalStorage.getItem(STATS_CACHE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as MyStatsResponse;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedMyStats(stats: MyStatsResponse): void {
+  safeLocalStorage.setItem(STATS_CACHE_KEY, JSON.stringify(stats));
+}
+
+export function clearCachedMyStats(): void {
+  safeLocalStorage.removeItem(STATS_CACHE_KEY);
 }

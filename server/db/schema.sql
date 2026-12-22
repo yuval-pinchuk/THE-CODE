@@ -80,3 +80,52 @@ CREATE TABLE IF NOT EXISTS recovery_tokens (
 CREATE TABLE IF NOT EXISTS reserved_handles (
   handle_lower TEXT PRIMARY KEY
 );
+-- Issue #111: profile statistics (guess medals across all modes).
+
+CREATE TABLE IF NOT EXISTS match_stat_events (
+  match_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK (mode IN ('multiplayer', 'computer')),
+  difficulty TEXT CHECK (
+    difficulty IS NULL OR difficulty IN ('easy', 'medium', 'hard')
+  ),
+  outcome TEXT NOT NULL CHECK (
+    outcome IN ('pending', 'solved', 'unsolved', 'abandoned')
+  ),
+  guesses INTEGER CHECK (guesses IS NULL OR guesses >= 0),
+  gold_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (gold_guess_medals >= 0),
+  silver_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (silver_guess_medals >= 0),
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  applied_at INTEGER,
+  PRIMARY KEY (match_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_mse_user
+  ON match_stat_events(user_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS user_stats (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK (mode IN ('multiplayer', 'computer')),
+  games INTEGER NOT NULL DEFAULT 0 CHECK (games >= 0),
+  solved INTEGER NOT NULL DEFAULT 0 CHECK (solved >= 0),
+  guesses_solved INTEGER NOT NULL DEFAULT 0 CHECK (guesses_solved >= 0),
+  current_streak INTEGER NOT NULL DEFAULT 0 CHECK (current_streak >= 0),
+  best_streak INTEGER NOT NULL DEFAULT 0 CHECK (best_streak >= 0),
+  gold_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (gold_guess_medals >= 0),
+  silver_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (silver_guess_medals >= 0),
+  wins_easy INTEGER NOT NULL DEFAULT 0 CHECK (wins_easy >= 0),
+  wins_medium INTEGER NOT NULL DEFAULT 0 CHECK (wins_medium >= 0),
+  wins_hard INTEGER NOT NULL DEFAULT 0 CHECK (wins_hard >= 0),
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, mode),
+  CHECK (solved <= games)
+);
+
+CREATE TABLE IF NOT EXISTS user_privacy (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  stats_public INTEGER NOT NULL DEFAULT 1 CHECK (stats_public IN (0, 1)),
+  all_current_streak INTEGER NOT NULL DEFAULT 0 CHECK (all_current_streak >= 0),
+  all_best_streak INTEGER NOT NULL DEFAULT 0 CHECK (all_best_streak >= 0),
+  updated_at INTEGER NOT NULL
+);

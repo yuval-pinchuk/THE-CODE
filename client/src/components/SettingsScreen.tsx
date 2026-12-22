@@ -23,6 +23,8 @@ import ConfirmDialog from "./ConfirmDialog";
 import {
   createRecoveryCode,
   deleteAccount,
+  fetchMyStats,
+  putStatsPrivacy,
   recoverAccount,
   setHidePresence,
   SocialApiError,
@@ -127,6 +129,7 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
   const [hidePresence, setHidePresenceLocal] = useState(
     () => social?.account?.hidePresence ?? false,
   );
+  const [statsPublic, setStatsPublicLocal] = useState(true);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [restoreCode, setRestoreCode] = useState("");
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -173,6 +176,21 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
   useEffect(() => {
     if (view.kind !== "not-asked") setExplain(false);
   }, [view.kind]);
+
+  useEffect(() => {
+    if (!social?.account?.handle) return;
+    let cancelled = false;
+    void fetchMyStats()
+      .then((res) => {
+        if (!cancelled) setStatsPublicLocal(res.statsPublic);
+      })
+      .catch(() => {
+        /* keep default */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [social?.account?.handle]);
 
   useEffect(() => {
     if (!midGame) {
@@ -423,6 +441,17 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
                     const next = !hidePresence;
                     setHidePresenceLocal(next);
                     void setHidePresence(next).catch(() => setHidePresenceLocal(!next));
+                  }}
+                />
+                <SwitchRow
+                  label={t("profilePrivacyToggle")}
+                  helper={t("profilePrivacyHint")}
+                  checked={statsPublic}
+                  disabled={busy}
+                  onToggle={() => {
+                    const next = !statsPublic;
+                    setStatsPublicLocal(next);
+                    void putStatsPrivacy(next).catch(() => setStatsPublicLocal(!next));
                   }}
                 />
                 <h3 className="settings-section">{t("recoveryTitle")}</h3>

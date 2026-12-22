@@ -348,15 +348,21 @@ async function sendWeb(playerId: string, entry: PushEntry, payload: object): Pro
   }
 }
 
-async function sendFcm(playerId: string, entry: PushEntry, roomCode: string): Promise<void> {
-  if (!entry.fcmToken) return;
-  if (!fcmAccount) return; // Safe no-op when credentials are absent.
-
+/**
+ * Send a pre-built FCM HTTP v1 message body. Used by turn pings and social
+ * DM / room-invite pushes (#110). Returns false on no-op / failure.
+ */
+export async function sendFcmDataMessage(
+  ownerKey: string,
+  token: string,
+  payload: object,
+  onUnregistered?: () => void,
+): Promise<boolean> {
+  if (!fcmAccount) return false;
   const access = await getFcmAccessToken();
-  if (!access) return;
+  if (!access) return false;
 
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcmAccount.project_id)}/messages:send`;
-  const payload = buildFcmTurnMessage(entry.fcmToken, roomCode);
   try {
     const res = await fcmFetch(url, {
       method: "POST",
@@ -366,17 +372,27 @@ async function sendFcm(playerId: string, entry: PushEntry, roomCode: string): Pr
       },
       body: JSON.stringify(payload),
     });
-    if (res.ok) return;
+    if (res.ok) return true;
     const text = await res.text().catch(() => "");
     if (fcmErrorMeansUnregistered(res.status, text)) {
-      entry.fcmToken = null;
-      if (!entry.subscription) entries.delete(playerId);
-      return;
+      onUnregistered?.();
+      return false;
     }
-    console.warn("[push] FCM send failed", res.status, text.slice(0, 200));
+    console.warn("[push] FCM send failed", ownerKey, res.status, text.slice(0, 200));
+    return false;
   } catch (err) {
-    console.warn("[push] FCM send error", err);
+    console.warn("[push] FCM send error", ownerKey, err);
+    return false;
   }
+}
+
+async function sendFcm(playerId: string, entry: PushEntry, roomCode: string): Promise<void> {
+  if (!entry.fcmToken) return;
+  const payload = buildFcmTurnMessage(entry.fcmToken, roomCode);
+  await sendFcmDataMessage(playerId, entry.fcmToken, payload, () => {
+    entry.fcmToken = null;
+    if (!entry.subscription) entries.delete(playerId);
+  });
 }
 
 /**

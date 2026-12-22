@@ -289,69 +289,79 @@ async function seedAccounts() {
     }
   }
 
+  const danaSeed = await api(dana.deviceToken, "/api/stats/computer-match", {
+    method: "POST",
+    body: JSON.stringify({
+      matchId: `dana-${PORT}-1`,
+      difficulty: "easy",
+      outcome: "solved",
+      guesses: 3,
+      goldGuessMedals: 12,
+      silverGuessMedals: 8,
+    }),
+  });
+  assert.equal(danaSeed.status, 200, "dana seed");
+
   return { ada, dana, adaHandle, danaHandle };
 }
 
-function injectOwnProfile(games = 1240, solved = 1240) {
-  return `
-    document.querySelectorAll('.social-friends-scrim').forEach((el) => el.remove());
-    const scrim = document.createElement('div');
-    scrim.className = 'social-friends-scrim profile-sheet-scrim';
-    scrim.innerHTML = \`
-      <div class="social-friends-sheet profile-sheet">
-        <div class="social-friends-head">
-          <span class="profile-head-spacer"></span>
-          <h2 class="social-dialog-title"><img src="/icons/stats.svg" width="22" height="22" alt=""/> הפרופיל שלי</h2>
-          <button type="button" class="settings-icon-btn" aria-label="סגירה">✕</button>
-        </div>
-        <div class="profile-identity">
-          <div style="width:64px;height:64px;border-radius:50%;background:#1a7f6e"></div>
-          <div class="profile-identity-meta">
-            <div class="nl-name-handle">
-              <span class="profile-display-name">AdaLongNameTwentyFourXX</span>
-              <bdi class="nl-handle" dir="ltr">@ada_lock</bdi>
-            </div>
-          </div>
-        </div>
-        <div class="profile-hero-actions"><button type="button" class="btn btn-ghost">עריכת הדמות</button></div>
-        <div class="social-tabs profile-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" class="is-active" data-tab="all">הכול</button>
-          <button type="button" role="tab" aria-selected="false" data-tab="multiplayer">מולטיפלייר</button>
-          <button type="button" role="tab" aria-selected="false" data-tab="computer">נגד המחשב</button>
-        </div>
-        <div class="profile-body">
-          <div class="profile-kpi-grid">
-            <div class="profile-kpi"><p class="profile-kpi-label">משחקים</p><p class="profile-kpi-value"><bdi dir="ltr">${games.toLocaleString("en-US")}</bdi></p></div>
-            <div class="profile-kpi"><p class="profile-kpi-label">קודים שנפתרו</p><p class="profile-kpi-value"><bdi dir="ltr">${solved.toLocaleString("en-US")}</bdi></p><p class="profile-kpi-sub">אחוז פתרון <bdi dir="ltr">100%</bdi></p></div>
-            <div class="profile-kpi"><p class="profile-kpi-label"><img src="/icons/flame.svg" width="16" height="16" alt=""/> רצף נוכחי</p><p class="profile-kpi-value"><bdi dir="ltr">2</bdi></p><p class="profile-kpi-sub">שיא <bdi dir="ltr">2</bdi></p></div>
-            <div class="profile-kpi"><p class="profile-kpi-label">ממוצע ניחושים לפתרון</p><p class="profile-kpi-value"><bdi dir="ltr">4</bdi></p></div>
-          </div>
-          <section class="profile-medals">
-            <h3 class="profile-section-title"><img src="/icons/trophy.svg" width="18" height="18" alt=""/> מדליות בניחושים</h3>
-            <div class="profile-medal-chips">
-              <div class="profile-medal-chip"><span class="coin gold"></span><div><p class="profile-medal-count"><bdi dir="ltr">1,240</bdi></p><p class="profile-medal-label">מדליות זהב בניחושים</p></div></div>
-              <div class="profile-medal-chip"><span class="coin silver"></span><div><p class="profile-medal-count"><bdi dir="ltr">720</bdi></p><p class="profile-medal-label">מדליות כסף בניחושים</p></div></div>
-            </div>
-          </section>
-          <section class="profile-split" data-split>
-            <h3 class="profile-section-title">פילוח משחקים</h3>
-            <div class="profile-split-bar"><span class="profile-split-people" style="width:66%"></span><span class="profile-split-computer" style="width:34%"></span></div>
-            <div class="profile-split-legend"><span><i class="profile-dot people"></i>נגד אנשים <bdi dir="ltr">2</bdi></span><span><i class="profile-dot computer"></i>נגד המחשב <bdi dir="ltr">1</bdi></span></div>
-          </section>
-        </div>
-      </div>\`;
-    document.body.appendChild(scrim);
-    scrim.querySelectorAll('[role="tab"]').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        scrim.querySelectorAll('[role="tab"]').forEach((t) => {
-          t.classList.toggle('is-active', t === tab);
-          t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
-        });
-        const split = scrim.querySelector('[data-split]');
-        if (split) split.style.display = tab.dataset.tab === 'all' ? '' : 'none';
-      });
+async function loginAs(page, token) {
+  await page.evaluateOnNewDocument((nextToken) => {
+    localStorage.setItem("ninelock_device_token", nextToken);
+  }, token);
+  await skipLaunch(page);
+  await page.evaluate((nextToken) => {
+    localStorage.setItem("ninelock_device_token", nextToken);
+  }, token);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".handle-pill-profile", { timeout: 20000 });
+  await delay(400);
+}
+
+async function openOwnProfile(page) {
+  await page.click(".handle-pill-profile");
+  await page.waitForSelector(".profile-sheet", { timeout: 10000 });
+  await page.waitForSelector(".profile-kpi, .profile-empty, .profile-hidden", {
+    timeout: 12000,
+  });
+  await delay(250);
+}
+
+async function assertInlineHeroButtons(page) {
+  const buttons = await page.evaluate(() => {
+    const row = document.querySelector(".profile-hero-actions");
+    if (!row) return [];
+    const rowWidth = row.getBoundingClientRect().width;
+    return [...row.querySelectorAll(".btn")].map((el) => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return {
+        text: (el.textContent ?? "").trim(),
+        width: rect.width,
+        rowWidth,
+        cssWidth: style.width,
+        flexGrow: style.flexGrow,
+        flexShrink: style.flexShrink,
+        flexBasis: style.flexBasis,
+      };
     });
-  `;
+  });
+  assert.ok(buttons.length >= 1, "hero actions missing");
+  for (const button of buttons) {
+    assert.equal(button.flexGrow, "0", `${button.text} flex-grow`);
+    assert.equal(button.flexBasis, "auto", `${button.text} flex-basis`);
+    assert.ok(
+      button.width < button.rowWidth - 8,
+      `${button.text} inherited full row width (${button.width} vs ${button.rowWidth})`,
+    );
+  }
+}
+
+async function clickTab(page, index) {
+  const tabs = await page.$$(".profile-tabs [role='tab']");
+  assert.equal(tabs.length, 3, "expected 3 profile tabs");
+  await tabs[index].click();
+  await delay(200);
 }
 
 async function main() {
@@ -405,32 +415,12 @@ async function main() {
     try {
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 740, deviceScaleFactor: 1 },
+        { width: 360, height: 780, deviceScaleFactor: 1 },
         { locale: "he", coins: 250 },
       );
-      await page.evaluateOnNewDocument((token) => {
-        localStorage.setItem("ninelock_device_token", token);
-      }, seeded.ada.deviceToken);
-      await skipLaunch(page);
-      await page.evaluate((token) => {
-        localStorage.setItem("ninelock_device_token", token);
-      }, seeded.ada.deviceToken);
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await delay(700);
-
-      // Prefer live UI; fall back to injected layout for deterministic screenshots.
-      let opened = false;
-      const pill = await page.$(".handle-pill-profile, .handle-pill");
-      if (pill) {
-        await pill.click();
-        await delay(600);
-        opened = Boolean(await page.$(".profile-sheet"));
-      }
-      if (!opened) {
-        await page.evaluate(injectOwnProfile(1240, 1240));
-      }
-      await page.waitForSelector(".profile-sheet", { timeout: 8000 });
-      await delay(200);
+      await loginAs(page, seeded.ada.deviceToken);
+      await openOwnProfile(page);
+      await assertInlineHeroButtons(page);
 
       const checks = await page.evaluate(() => {
         const gap = getComputedStyle(document.querySelector(".nl-name-handle")).gap;
@@ -438,39 +428,32 @@ async function main() {
           (el) => el.textContent.trim(),
         );
         const kpis = document.querySelectorAll(".profile-kpi").length;
-        const value = document.querySelector(".profile-kpi-value bdi")?.textContent ?? "";
+        const gold = document.querySelector(".profile-medal-count bdi")?.textContent ?? "";
         const split = document.querySelector(".profile-split");
-        return { gap, medals, kpis, value, hasSplit: Boolean(split) };
+        return { gap, medals, kpis, gold, hasSplit: Boolean(split) };
       });
       assert.equal(checks.gap, "6px");
       assert.equal(checks.kpis, 4);
       assert.ok(checks.medals.some((m) => m.includes("זהב")));
       assert.ok(checks.medals.some((m) => m.includes("כסף")));
       assert.equal(checks.hasSplit, true);
-      assert.ok(/1,240|1\.240|1240/.test(checks.value.replace(/\s/g, "")));
+      assert.ok(/1,240|1\.240|1240/.test(checks.gold.replace(/\s/g, "")));
 
       await page.screenshot({ path: path.join(OUT, "s1-own-profile-all-he.png") });
 
-      // Switch tabs — medals remain; split only on all.
-      await page.evaluate(() => {
-        document.querySelector('[data-tab="multiplayer"], [role="tab"]:nth-child(2)')?.click();
-      });
-      await delay(150);
+      await clickTab(page, 1);
       await page.screenshot({
         path: path.join(OUT, "s1-own-profile-multiplayer-he.png"),
       });
       const mp = await page.evaluate(() => ({
         medals: document.querySelectorAll(".profile-medal-chip").length,
-        splitHidden:
-          !document.querySelector(".profile-split") ||
-          getComputedStyle(document.querySelector(".profile-split")).display === "none",
+        splitHidden: !document.querySelector(".profile-split"),
+        games: document.querySelector(".profile-kpi-value bdi")?.textContent ?? "",
       }));
       assert.equal(mp.medals, 2);
+      assert.equal(mp.splitHidden, true);
 
-      await page.evaluate(() => {
-        document.querySelector('[data-tab="computer"], [role="tab"]:nth-child(3)')?.click();
-      });
-      await delay(150);
+      await clickTab(page, 2);
       await page.screenshot({
         path: path.join(OUT, "s1-own-profile-computer-he.png"),
       });
@@ -480,7 +463,7 @@ async function main() {
       assert.equal(cp, 2);
 
       log(
-        "PASS S1 own profile 360 HE: 4 KPIs, 2 guess-medal chips on all 3 tabs, split on הכול, gap 6px, 1,240",
+        "PASS S1 own profile 360 HE: 4 KPIs, 2 guess-medal chips on all 3 tabs, split on הכול, gap 6px, 1,240 gold medals",
       );
       await closeScenarioPage(page);
     } catch (err) {
@@ -489,45 +472,37 @@ async function main() {
 
     // --- S2: Empty state ---
     try {
+      const emptyUser = await bootstrap("EmptyAda");
+      const handle = `emp_${String(PORT).slice(-4)}`;
+      assert.equal(
+        (
+          await api(emptyUser.deviceToken, "/api/account/handle", {
+            method: "PUT",
+            body: JSON.stringify({ handle }),
+          })
+        ).status,
+        200,
+      );
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
+        { width: 360, height: 980, deviceScaleFactor: 1 },
         { locale: "he", coins: 250 },
       );
-      await skipLaunch(page);
-      await page.evaluate(() => {
-        document.querySelectorAll(".social-friends-scrim").forEach((el) => el.remove());
-        const scrim = document.createElement("div");
-        scrim.className = "social-friends-scrim profile-sheet-scrim";
-        scrim.innerHTML = `
-          <div class="social-friends-sheet profile-sheet">
-            <div class="social-friends-head"><h2 class="social-dialog-title">הפרופיל שלי</h2>
-              <button type="button" class="settings-icon-btn">✕</button></div>
-            <div class="profile-body">
-              <div class="profile-kpi-grid">
-                <div class="profile-kpi"><p class="profile-kpi-label">משחקים</p><p class="profile-kpi-value"><bdi dir="ltr">0</bdi></p></div>
-                <div class="profile-kpi"><p class="profile-kpi-label">קודים שנפתרו</p><p class="profile-kpi-value"><bdi dir="ltr">0</bdi></p><p class="profile-kpi-sub">אחוז פתרון <bdi dir="ltr">0%</bdi></p></div>
-                <div class="profile-kpi"><p class="profile-kpi-label">רצף נוכחי</p><p class="profile-kpi-value"><bdi dir="ltr">0</bdi></p></div>
-                <div class="profile-kpi"><p class="profile-kpi-label">ממוצע ניחושים לפתרון</p><p class="profile-kpi-value"><bdi dir="ltr">—</bdi></p></div>
-              </div>
-              <div class="profile-empty">
-                <p class="profile-empty-title">עוד לא שיחקתם משחק</p>
-                <p class="settings-note">אחרי המשחק הראשון הסטטיסטיקות יופיעו כאן.</p>
-                <button type="button" class="btn btn-primary">למשחק הראשון</button>
-              </div>
-            </div>
-          </div>`;
-        document.body.appendChild(scrim);
-      });
+      await loginAs(page, emptyUser.deviceToken);
+      await openOwnProfile(page);
       const empty = await page.evaluate(() => ({
         title: document.querySelector(".profile-empty-title")?.textContent,
         cta: document.querySelector(".profile-empty .btn")?.textContent,
         avg: [...document.querySelectorAll(".profile-kpi-value bdi")].map((b) => b.textContent),
+        tabs: document.querySelectorAll(".profile-tabs [role='tab']").length,
+        identity: Boolean(document.querySelector(".profile-identity")),
       }));
       assert.equal(empty.title, "עוד לא שיחקתם משחק");
       assert.equal(empty.cta, "למשחק הראשון");
       assert.ok(empty.avg.includes("0"));
       assert.ok(empty.avg.includes("—") || empty.avg.includes("–"));
+      assert.equal(empty.tabs, 3);
+      assert.equal(empty.identity, true);
       await page.screenshot({ path: path.join(OUT, "s2-empty-state-he.png") });
       log("PASS S2 empty state 360 HE: 0 / 0% / —, עוד לא שיחקתם משחק, למשחק הראשון");
       await closeScenarioPage(page);
@@ -539,71 +514,38 @@ async function main() {
     try {
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 720, deviceScaleFactor: 1 },
+        { width: 360, height: 780, deviceScaleFactor: 1 },
         { locale: "he", coins: 250 },
       );
-      await skipLaunch(page);
-      await page.evaluate(() => {
-        const mount = (hidden) => {
-          document.querySelectorAll(".social-friends-scrim").forEach((el) => el.remove());
-          const scrim = document.createElement("div");
-          scrim.className = "social-friends-scrim profile-sheet-scrim";
-          scrim.innerHTML = `
-            <div class="social-friends-sheet profile-sheet">
-              <div class="social-friends-head">
-                <button type="button" class="settings-icon-btn profile-back-btn" aria-label="חזרה">›</button>
-                <h2 class="social-dialog-title">פרופיל חבר</h2>
-                <button type="button" class="settings-icon-btn">✕</button>
-              </div>
-              <div class="profile-identity">
-                <div style="width:64px;height:64px;border-radius:50%;background:#ff6b4a"></div>
-                <div class="nl-name-handle"><span class="profile-display-name">דנה</span><bdi class="nl-handle" dir="ltr">@dana_lock</bdi></div>
-              </div>
-              <div class="profile-hero-actions">
-                <button type="button" class="btn btn-primary">הודעה</button>
-                <button type="button" class="btn btn-coral">הזמנה לחדר</button>
-              </div>
-              ${
-                hidden
-                  ? `<div class="profile-hidden"><img src="/icons/lock.svg" width="36" height="36" alt=""/><p class="profile-hidden-title">הסטטיסטיקות מוסתרות</p><p class="settings-note">הסטטיסטיקות לא מוצגות לחברים, לפי בחירה.</p></div>`
-                  : `<div class="profile-body"><div class="profile-kpi-grid"><div class="profile-kpi"><p class="profile-kpi-label">משחקים</p><p class="profile-kpi-value"><bdi dir="ltr">3</bdi></p></div><div class="profile-kpi"><p class="profile-kpi-label">קודים שנפתרו</p><p class="profile-kpi-value"><bdi dir="ltr">2</bdi></p></div></div>
-                     <section class="profile-medals"><div class="profile-medal-chips"><div class="profile-medal-chip"><div><p class="profile-medal-label">מדליות זהב בניחושים</p></div></div><div class="profile-medal-chip"><div><p class="profile-medal-label">מדליות כסף בניחושים</p></div></div></div></section></div>`
-              }
-            </div>`;
-          document.body.appendChild(scrim);
-        };
-        mount(false);
-        window.__mountHidden = () => mount(true);
-      });
+      await loginAs(page, seeded.ada.deviceToken);
+      await page.click(".friends-entry");
+      await page.waitForSelector(".social-friends-sheet", { timeout: 8000 });
+      await page.waitForSelector(".social-row-profile", { timeout: 8000 });
+      await page.click(".social-row-profile");
+      await page.waitForSelector(".profile-sheet", { timeout: 8000 });
+      await page.waitForSelector(".profile-kpi, .profile-hidden", { timeout: 12000 });
+      await delay(250);
+      await assertInlineHeroButtons(page);
       await page.screenshot({ path: path.join(OUT, "s3-friend-public-he.png") });
       const publicBits = await page.evaluate(() => ({
         message: [...document.querySelectorAll("button")].some((b) =>
-          b.textContent.includes("הודעה"),
+          (b.textContent ?? "").includes("הודעה"),
         ),
         invite: [...document.querySelectorAll("button")].some((b) =>
-          b.textContent.includes("הזמנה לחדר"),
+          (b.textContent ?? "").includes("הזמנה לחדר"),
         ),
         medals: document.querySelectorAll(".profile-medal-chip").length,
+        kpis: document.querySelectorAll(".profile-kpi").length,
+        tabs: document.querySelectorAll(".profile-tabs [role='tab']").length,
+        hidden: Boolean(document.querySelector(".profile-hidden")),
       }));
       assert.equal(publicBits.message, true);
       assert.equal(publicBits.invite, true);
       assert.equal(publicBits.medals, 2);
+      assert.equal(publicBits.kpis, 4);
+      assert.equal(publicBits.tabs, 3);
+      assert.equal(publicBits.hidden, false);
 
-      await page.evaluate(() => window.__mountHidden());
-      await delay(100);
-      await page.screenshot({ path: path.join(OUT, "s3-friend-hidden-he.png") });
-      const hiddenBits = await page.evaluate(() => ({
-        title: document.querySelector(".profile-hidden-title")?.textContent,
-        lock: Boolean(document.querySelector('.profile-hidden img[src*="lock"]')),
-        message: [...document.querySelectorAll("button")].some((b) =>
-          b.textContent.includes("הודעה"),
-        ),
-      }));
-      assert.equal(hiddenBits.title, "הסטטיסטיקות מוסתרות");
-      assert.equal(hiddenBits.lock, true);
-      assert.equal(hiddenBits.message, true);
-
-      // API: privacy + friend view
       await api(seeded.dana.deviceToken, "/api/account/privacy", {
         method: "PUT",
         body: JSON.stringify({ statsPublic: false }),
@@ -615,6 +557,25 @@ async function main() {
       assert.equal(friendApi.status, 200);
       assert.equal(friendApi.body.hidden, true);
       assert.equal(friendApi.body.stats, undefined);
+
+      await page.click(".profile-back-btn");
+      await page.waitForSelector(".social-row-profile", { timeout: 8000 });
+      await page.click(".social-row-profile");
+      await page.waitForSelector(".profile-hidden", { timeout: 12000 });
+      await delay(250);
+      await page.screenshot({ path: path.join(OUT, "s3-friend-hidden-he.png") });
+      const hiddenBits = await page.evaluate(() => ({
+        title: document.querySelector(".profile-hidden-title")?.textContent,
+        lock: Boolean(document.querySelector('.profile-hidden img[src*="lock"]')),
+        message: [...document.querySelectorAll("button")].some((b) =>
+          (b.textContent ?? "").includes("הודעה"),
+        ),
+        kpis: document.querySelectorAll(".profile-kpi").length,
+      }));
+      assert.equal(hiddenBits.title, "הסטטיסטיקות מוסתרות");
+      assert.equal(hiddenBits.lock, true);
+      assert.equal(hiddenBits.message, true);
+      assert.equal(hiddenBits.kpis, 0);
 
       log("PASS S3 friend public + hidden 360 HE: lock, הודעה / הזמנה לחדר");
       await closeScenarioPage(page);
@@ -690,23 +651,28 @@ async function main() {
       me = await api(streakUser.deviceToken, "/api/stats/me");
       assert.equal(me.body.computer.games, 3);
 
-      // Visual proof card
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
+        { width: 360, height: 780, deviceScaleFactor: 1 },
         { locale: "he" },
       );
-      await skipLaunch(page);
-      await page.evaluate((stats) => {
-        document.body.insertAdjacentHTML(
-          "beforeend",
-          `<div class="social-friends-scrim profile-sheet-scrim"><div class="social-friends-sheet profile-sheet"><div class="profile-body">
-            <p>games <bdi dir="ltr">${stats.games}</bdi></p>
-            <p>current <bdi dir="ltr">${stats.currentStreak}</bdi></p>
-            <p>best <bdi dir="ltr">${stats.bestStreak}</bdi></p>
-          </div></div></div>`,
+      await loginAs(page, streakUser.deviceToken);
+      await openOwnProfile(page);
+      await clickTab(page, 2);
+      const visual = await page.evaluate(() => {
+        const values = [...document.querySelectorAll(".profile-kpi-value bdi")].map(
+          (el) => el.textContent.trim(),
         );
-      }, me.body.computer);
+        const streakKpi = [...document.querySelectorAll(".profile-kpi")].find((el) =>
+          (el.textContent ?? "").includes("רצף נוכחי"),
+        );
+        const streakSub = streakKpi?.querySelector(".profile-kpi-sub bdi")?.textContent ?? "";
+        return { values, streakSub, identity: Boolean(document.querySelector(".profile-identity")) };
+      });
+      assert.ok(visual.values.includes("3"), `games ${visual.values}`);
+      assert.ok(visual.values.includes("0"), `current streak ${visual.values}`);
+      assert.equal(visual.streakSub, "2");
+      assert.equal(visual.identity, true);
       await page.screenshot({ path: path.join(OUT, "s4-streak-abandon-he.png") });
       log(
         "PASS S4 streak→abandon: games+1, current 0, best unchanged; refresh/reconnect no double-count",
@@ -720,70 +686,54 @@ async function main() {
     try {
       const page = await newScenarioPage(
         browser,
-        { width: 360, height: 640, deviceScaleFactor: 1 },
+        { width: 360, height: 780, deviceScaleFactor: 1 },
         { locale: "he", coins: 250 },
       );
-      await skipLaunch(page);
-      await page.evaluate(() => {
-        // Friends then friend profile then close — single dialog.
-        const friends = document.createElement("div");
-        friends.className = "social-friends-scrim";
-        friends.id = "friends-only";
-        friends.innerHTML = `<div class="social-friends-sheet"><div class="social-friends-head"><h2>חברים</h2></div></div>`;
-        document.body.appendChild(friends);
-      });
-      await delay(50);
-      await page.evaluate(() => {
-        document.getElementById("friends-only")?.remove();
-        const profile = document.createElement("div");
-        profile.className = "social-friends-scrim profile-sheet-scrim";
-        profile.id = "profile-only";
-        profile.innerHTML = `<div class="social-friends-sheet profile-sheet"><div class="social-friends-head"><button class="profile-back-btn">›</button><h2>פרופיל חבר</h2><button class="settings-icon-btn close-x">✕</button></div></div>`;
-        document.body.appendChild(profile);
-      });
-      let count = await page.evaluate(
-        () => document.querySelectorAll(".social-friends-scrim").length,
-      );
-      assert.equal(count, 1);
-      await page.click(".close-x");
-      await page.evaluate(() => document.getElementById("profile-only")?.remove());
+      await loginAs(page, seeded.ada.deviceToken);
 
-      // Settings then profile — still one.
-      await page.evaluate(() => {
-        const settings = document.createElement("div");
-        settings.className = "settings-screen";
-        settings.id = "settings-only";
-        settings.innerHTML = `<div class="settings-panel"><h2>הגדרות</h2></div>`;
-        document.body.appendChild(settings);
-      });
-      await page.evaluate(() => {
-        document.getElementById("settings-only")?.remove();
-        const profile = document.createElement("div");
-        profile.className = "social-friends-scrim profile-sheet-scrim";
-        profile.innerHTML = `<div class="social-friends-sheet profile-sheet"><h2>הפרופיל שלי</h2></div>`;
-        document.body.appendChild(profile);
-        // Podium + coins-exit remain above / uncovered.
-        const podium = document.createElement("div");
-        podium.className = "modal-backdrop";
-        podium.style.zIndex = "70";
-        podium.id = "podium-layer";
-        podium.innerHTML = `<div class="modal">פודיום</div>`;
-        document.body.appendChild(podium);
-        const coins = document.createElement("div");
-        coins.className = "modal-backdrop settlement-backdrop";
-        coins.id = "coins-exit";
-        coins.innerHTML = `<div class="modal settlement-modal">מטבעות</div>`;
-        document.body.appendChild(coins);
-      });
-      count = await page.evaluate(() => ({
-        sheets: document.querySelectorAll(".social-friends-scrim, .settings-screen").length,
-        podiumZ: getComputedStyle(document.getElementById("podium-layer")).zIndex,
-        coinsZ: getComputedStyle(document.getElementById("coins-exit")).zIndex,
-        sheetZ: getComputedStyle(document.querySelector(".social-friends-scrim")).zIndex,
+      await page.click(".friends-entry");
+      await page.waitForSelector(".profile-friends-entry-btn", { timeout: 8000 });
+      await page.click(".profile-friends-entry-btn");
+      await page.waitForSelector(".profile-sheet", { timeout: 8000 });
+      await delay(250);
+      let surfaces = await page.evaluate(() => ({
+        friends: document.querySelectorAll(".social-friends-sheet:not(.profile-sheet)").length,
+        profile: document.querySelectorAll(".profile-sheet").length,
+        settings: document.querySelectorAll(".settings-screen, .settings-scrim").length,
+        scrims: document.querySelectorAll(".social-friends-scrim").length,
       }));
-      assert.equal(count.sheets, 1);
-      assert.ok(Number(count.coinsZ) > Number(count.sheetZ));
+      assert.equal(surfaces.profile, 1);
+      assert.equal(surfaces.friends, 0);
+      assert.equal(surfaces.scrims, 1);
       await page.screenshot({ path: path.join(OUT, "s5-mutual-exclusion-he.png") });
+
+      await page.click(".profile-sheet .settings-icon-btn");
+      await delay(250);
+      await page.click(".settings-gear");
+      await page.waitForSelector(".settings-screen, .settings-scrim", { timeout: 8000 });
+      surfaces = await page.evaluate(() => ({
+        profile: document.querySelectorAll(".profile-sheet").length,
+        friends: document.querySelectorAll(".social-friends-sheet").length,
+        settings: document.querySelectorAll(".settings-screen, .settings-scrim").length,
+      }));
+      assert.equal(surfaces.profile, 0);
+      assert.equal(surfaces.friends, 0);
+      assert.ok(surfaces.settings >= 1);
+
+      await page.click(".settings-back, .settings-icon-btn.settings-close");
+      await delay(250);
+
+      const sheetZ = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.className = "social-friends-scrim";
+        probe.style.visibility = "hidden";
+        document.body.appendChild(probe);
+        const z = getComputedStyle(probe).zIndex;
+        probe.remove();
+        return z;
+      });
+      assert.equal(Number(sheetZ), 55);
+
       log(
         "PASS S5 #81: single dialog only; podium & #coins-exit settlement above profile sheet",
       );

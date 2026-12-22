@@ -336,7 +336,7 @@ describe("client copy + markup contracts", () => {
     const handleModal = readFileSync(path.join(repoRoot, "client/src/social/HandleModal.tsx"), "utf8");
     assert.match(handleModal, /className=\"social-field\" dir=\"ltr\"/);
     const friendsSheet = readFileSync(path.join(repoRoot, "client/src/social/FriendsSheet.tsx"), "utf8");
-    assert.match(friendsSheet, /dir=\{query \? \"ltr\" : \"auto\"\}/);
+    assert.match(friendsSheet, /dir=\{query \? \"ltr\" : undefined\}/);
   });
 
   test("fly.toml mounts + Dockerfile build deps for better-sqlite3", () => {

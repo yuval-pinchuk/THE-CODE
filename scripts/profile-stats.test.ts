@@ -314,6 +314,8 @@ describe("issue #111 copy + client markup", () => {
     assert.match(app, /showResults \|\| settlementPopup/);
     assert.match(css, /\.nl-name-handle[\s\S]*gap:\s*6px/);
     assert.match(css, /\.social-handle-input[\s\S]*text-align:\s*left/);
+    assert.match(css, /\.profile-hero-actions \.btn[\s\S]*width:\s*auto/);
+    assert.match(css, /\.profile-hero-actions \.btn[\s\S]*flex:\s*0 0 auto/);
     assert.match(css, /handle-pill-profile/);
     assert.ok(handleModal.includes("social-handle-input"));
   });

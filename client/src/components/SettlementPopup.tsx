@@ -132,7 +132,7 @@ export default function SettlementPopup({
   }
 
   return (
-    <div className="modal-backdrop settlement-backdrop" role="presentation" onClick={onDismiss}>
+    <div id="coins-exit" className="modal-backdrop settlement-backdrop" role="presentation" onClick={onDismiss}>
       <div
         className="modal settlement-modal"
         role="dialog"

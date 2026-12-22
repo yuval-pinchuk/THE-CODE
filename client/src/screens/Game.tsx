@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useAvatarShopOpen } from "../avatarShopGate";
+import { useChatSheetOpen } from "../chatGate";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
 import { pulseVibration } from "../vibration";
@@ -191,6 +192,7 @@ export default function Game({
   const confirmOpen = useConfirmOpen();
   const settingsSheet = useSettingsSheetOpen();
   const avatarShop = useAvatarShopOpen();
+  const chatSheet = useChatSheetOpen();
   const guessVisible =
     Boolean(guessPopup) &&
     !solveOpen &&
@@ -198,7 +200,8 @@ export default function Game({
     !showCelebration &&
     !confirmOpen &&
     !settingsSheet &&
-    !avatarShop;
+    !avatarShop &&
+    !chatSheet;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
   const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
   const guessDialogRef = useDialogA11y(guessVisible, () => {
@@ -341,11 +344,11 @@ export default function Game({
   );
 
   useEffect(() => {
-    if (!wrongSolveFlash || settingsSheet) return;
+    if (!wrongSolveFlash || settingsSheet || chatSheet) return;
     pulseVibration([40, 40, 80]);
     const t = window.setTimeout(() => setWrongSolveFlash(false), 1400);
     return () => window.clearTimeout(t);
-  }, [wrongSolveFlash, settingsSheet]);
+  }, [wrongSolveFlash, settingsSheet, chatSheet]);
 
   useEffect(() => {
     if (!myTurn) setSolveOpen(false);
@@ -757,7 +760,7 @@ export default function Game({
         </div>
       ) : null}
 
-      {wrongSolveFlash && !settingsSheet ? (
+      {wrongSolveFlash && !settingsSheet && !chatSheet ? (
         <div
           ref={wrongSolveRef}
           className="modal-backdrop wrong-solve-backdrop"
@@ -911,7 +914,7 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey && !state.results && !settingsSheet && !avatarShop ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results && !settingsSheet && !avatarShop && !chatSheet ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}

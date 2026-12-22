@@ -16,6 +16,7 @@ export const BackPriority = {
   wrongSolve: 30,
   celebration: 40,
   avatarShop: 42,
+  chat: 44,
   settings: 45,
   confirm: 50,
   intro: 60,

@@ -1,5 +1,21 @@
 import type { AvatarConfig } from "./avatar.js";
 
+export type {
+  ChatErrorCode,
+  ChatErrorPayload,
+  ChatHistoryPayload,
+  ChatMessage,
+  ChatSendPayload,
+  QuickChatId,
+} from "./chat.js";
+export {
+  CHAT_HISTORY_LIMIT,
+  CHAT_MAX_LENGTH,
+  QUICK_CHAT_IDS,
+  isQuickChatId,
+  sanitizeChatText,
+} from "./chat.js";
+
 export type Phase = "lobby" | "setup" | "playing" | "finished";
 
 export type Axis = "row" | "col";

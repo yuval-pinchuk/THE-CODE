@@ -23,7 +23,9 @@ import type {
 import ConnectionStatus from "./components/ConnectionStatus";
 import SettingsGear from "./components/SettingsGear";
 import SettingsScreen from "./components/SettingsScreen";
+import RoomChatSheet, { ChatEntryButton } from "./components/RoomChat";
 import TurnClock from "./components/TurnClock";
+import { useRoomChat } from "./useRoomChat";
 import { syncAlerts } from "./pushAlerts";
 import {
   HOW_TO_PROMPT_DELAY_MS,
@@ -182,6 +184,8 @@ function AppShell() {
   const [learnPrompt, setLearnPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [avatarShop, setAvatarShop] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatEntryRef = useRef<HTMLButtonElement | null>(null);
   const sentAvatarKey = useRef("");
   const openedOnResultsRef = useRef(false);
   const rejoinInFlight = useRef(false);
@@ -1055,10 +1059,24 @@ function AppShell() {
     if (!guide && gearMode === null) setSettingsOpen(false);
   }, [guide, gearMode]);
 
+  // Podium/results or retroactive coin popup must never sit under the chat sheet.
+  useEffect(() => {
+    if (showResults) setChatOpen(false);
+  }, [showResults]);
+
+  useEffect(() => {
+    if (settlementPopup) setChatOpen(false);
+  }, [settlementPopup]);
+
+  useEffect(() => {
+    if (!state) setChatOpen(false);
+  }, [state]);
+
   function openSettings() {
     setAvatarShop(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
+    setChatOpen(false);
     openedOnResultsRef.current = showResults;
     setSettingsOpen(true);
   }
@@ -1072,6 +1090,7 @@ function AppShell() {
     setSettingsOpen(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
+    setChatOpen(false);
     setAvatarShop(true);
   }
 
@@ -1084,6 +1103,7 @@ function AppShell() {
     if (socialUiBlocked) return;
     setSettingsOpen(false);
     setAvatarShop(false);
+    setChatOpen(false);
     social.setHandleOpen(false);
     social.setFriendsOpen(true);
   }
@@ -1092,9 +1112,24 @@ function AppShell() {
     if (socialUiBlocked) return;
     setSettingsOpen(false);
     setAvatarShop(false);
+    setChatOpen(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(true);
     handleChangingRef.current = changing;
+  }
+
+  function openChat() {
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    social.setFriendsOpen(false);
+    social.setHandleOpen(false);
+    setChatOpen(true);
+  }
+
+  function closeChat() {
+    setChatOpen(false);
+    // Return focus to the header entry after the sheet unmounts.
+    queueMicrotask(() => chatEntryRef.current?.focus());
   }
 
   const handleBackButton = useCallback(() => {
@@ -1186,9 +1221,20 @@ function AppShell() {
   const showAvatarEntry = Boolean(
     launchDone && !guide && !reconnecting && (Boolean(state) || gearMode != null),
   );
+  // Multiplayer rooms only — never Home, Vs Computer, Guide, Reconnecting, or Launch.
+  const showChatEntry = Boolean(
+    launchDone && !guide && !reconnecting && state && !state.vsComputer,
+  );
   const showHeaderTools = Boolean(gearMode || showAvatarEntry);
   const shopName =
     state?.players.find((player) => player.id === playerId)?.name || localStorage.getItem(NAME_KEY) || "";
+
+  const chat = useRoomChat({
+    roomCode: showChatEntry && state ? state.code : null,
+    playerId,
+    enabled: showChatEntry,
+    sheetOpen: chatOpen,
+  });
 
   useEffect(() => {
     if (!state || !playerId) return;
@@ -1254,15 +1300,23 @@ function AppShell() {
               ) : (
                 <span />
               )}
-              {gearMode ? (
+              {gearMode || showChatEntry ? (
                 <div className="header-tools-end">
-                  {!socialUiBlocked ? (
+                  {gearMode && !socialUiBlocked ? (
                     <FriendsEntry
                       pendingIncoming={social.account?.pendingIncoming ?? 0}
                       onClick={openFriends}
                     />
                   ) : null}
-                  <SettingsGear onClick={openSettings} />
+                  {showChatEntry ? (
+                    <ChatEntryButton
+                      entryRef={chatEntryRef}
+                      muted={chat.session.muted}
+                      unread={chat.session.unread}
+                      onOpen={openChat}
+                    />
+                  ) : null}
+                  {gearMode ? <SettingsGear onClick={openSettings} /> : null}
                 </div>
               ) : (
                 <span />
@@ -1463,6 +1517,26 @@ function AppShell() {
         <AvatarShop
           playerName={shopName}
           onClose={() => setAvatarShop(false)}
+        />
+      ) : null}
+      {chatOpen && showChatEntry && state && playerId ? (
+        <RoomChatSheet
+          roomCode={state.code}
+          playerId={playerId}
+          myTurn={state.phase === "playing" && isPlayerTurn(state, playerId)}
+          muted={chat.session.muted}
+          draft={chat.session.draft}
+          messages={chat.session.messages}
+          locals={chat.session.locals}
+          online={chat.online}
+          rateLimited={chat.rateLimited}
+          selfAvatar={avatar}
+          onMuteChange={chat.setMuted}
+          onDraftChange={chat.setDraft}
+          onSendText={chat.sendText}
+          onSendQuick={chat.sendQuick}
+          onRetry={chat.retryLocal}
+          onClose={closeChat}
         />
       ) : null}
       {gearMode &&

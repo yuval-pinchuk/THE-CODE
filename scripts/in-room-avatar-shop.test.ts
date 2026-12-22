@@ -73,7 +73,8 @@ describe("issue #107 in-room Avatar & Shop", { concurrency: false }, () => {
     );
     // Waiting-for-restart has no gear, but still gets header tools for the entry.
     assert.match(appSource, /showHeaderTools = Boolean\(gearMode \|\| showAvatarEntry\)/);
-    assert.match(appSource, /gearMode \? <SettingsGear onClick=\{openSettings\} \/> : <span \/>/);
+    assert.match(appSource, /SettingsGear onClick=\{openSettings\}/);
+    assert.match(appSource, /FriendsEntry/);
     // Hidden surfaces: guide, reconnecting, and pre-launch keep gearMode/entry off.
     assert.equal(
       settingsMode({
@@ -135,7 +136,8 @@ describe("issue #107 in-room Avatar & Shop", { concurrency: false }, () => {
 
   test("Settings and Avatar & Shop mutually exclude; popups defer while the shop is open", () => {
     assert.match(appSource, /function openSettings\(\) \{\s*setAvatarShop\(false\);/);
-    assert.match(appSource, /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);\s*setAvatarShop\(true\);/);
+    assert.match(appSource, /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);/);
+    assert.match(appSource, /social\.setFriendsOpen\(false\)/);
     assert.match(appSource, /settlementPopup && playerId && !avatarShop/);
     assert.match(appSource, /confirmRequest && !avatarShop/);
     assert.match(gameSource, /useAvatarShopOpen/);

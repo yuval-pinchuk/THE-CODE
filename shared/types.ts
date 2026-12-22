@@ -36,6 +36,10 @@ export interface PublicPlayer {
   avatar?: AvatarConfig;
   /** Stopped blocking results after the reconnect countdown. Omitted by older servers. */
   resultsForfeited?: boolean;
+  /** Social account id for 1-tap add friend. Omitted when guest has no social link. */
+  socialUserId?: string | null;
+  /** Unique @handle when claimed. Omitted when unset. */
+  handle?: string | null;
 }
 
 export interface AssignmentEdge {

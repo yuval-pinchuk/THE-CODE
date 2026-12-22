@@ -11,6 +11,7 @@ import RewardLine from "../components/RewardLine";
 import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import AddFriendButton from "../social/AddFriendButton";
 import {
   podiumSteps,
   rankAriaLabel,
@@ -507,6 +508,13 @@ function RankRow({
             {solved ? t("solved") : t("notSolved")}
           </span>
         </span>
+        {!player?.isBot && entry.playerId !== viewerId ? (
+          <AddFriendButton
+            targetSocialUserId={player?.socialUserId}
+            targetHandle={player?.handle}
+            targetName={raw}
+          />
+        ) : null}
       </div>
       <p className="results-stats">
         <StatPhrase text={guess} />

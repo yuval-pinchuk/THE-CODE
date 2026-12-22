@@ -86,7 +86,8 @@ describe("settings switch on/off appearance (C-01)", () => {
     // Every settings switch is the same SwitchRow element.
     const switches = tsx.match(/className="settings-switch"/g) ?? [];
     assert.equal(switches.length, 1);
-    assert.equal((tsx.match(/<SwitchRow\b/g) ?? []).length, 2);
+    // Notify + Vibration + Hide presence (#109).
+    assert.equal((tsx.match(/<SwitchRow\b/g) ?? []).length, 3);
   });
 
   test("positioning uses logical properties only, so Hebrew RTL mirrors it", () => {

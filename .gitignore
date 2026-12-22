@@ -1,5 +1,11 @@
 node_modules/
 dist/
+data/
+*.sqlite
+*.sqlite-*
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 scripts/.storage-guard-entry.mjs
 scripts/.guide-back-entry.mjs
 scripts/.vs-computer-storage-entry.mjs

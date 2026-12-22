@@ -672,7 +672,7 @@ describe("room avatar sync", { concurrency: false }, () => {
     assert.equal(human?.avatar?.hat, "hat_beanie");
   });
 
-  test("avatar:update applies only in the lobby and a leaver keeps the last avatar", () => {
+  test("avatar:update applies in lobby, setup, playing, and results without mutating frozen podium snapshots", () => {
     const ada = joinRoom("5151", "Ada", "sock-ada", undefined, undefined, "create", undefined, undefined, { body: "body_plum", face: "face_calm" });
     const bea = joinRoom("5151", "Bea", "sock-bea", undefined, undefined, "join", undefined, undefined, { body: "body_navy", face: "face_cool", hat: "hat_fedora" });
     const cam = joinRoom("5151", "Cam", "sock-cam", undefined, undefined, "join");
@@ -686,9 +686,15 @@ describe("room avatar sync", { concurrency: false }, () => {
 
     const started = startGame("5151", ada.playerId);
     assert.equal(started.ok, true);
-    const duringPlay = updateAvatar("5151", ada.playerId, { body: "body_sage" });
-    assert.equal(duringPlay.applied, false);
-    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.body, "body_orange");
+    assert.equal(getRoom("5151")?.phase, "setup");
+    const duringSetup = updateAvatar("5151", ada.playerId, { body: "body_sage", face: "face_starry", side: "side_headphones" });
+    assert.equal(duringSetup.applied, true);
+    assert.equal(duringSetup.states?.get(bea.playerId)?.players.find((player) => player.id === ada.playerId)?.avatar?.body, "body_sage");
+    // sanitizeAvatar still rejects unknown cosmetic ids.
+    const rejected = updateAvatar("5151", ada.playerId, { body: "body_nope", hat: "hat_wizard" });
+    assert.equal(rejected.applied, true);
+    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.body, "body_teal");
+    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.hat, "hat_wizard");
 
     const room = getRoom("5151");
     assert.ok(room);
@@ -701,15 +707,31 @@ describe("room avatar sync", { concurrency: false }, () => {
       const locked = setCode("5151", player.id, gridsById.get(player.id));
       assert.equal(locked.ok, true);
     }
+    assert.equal(getRoom("5151")?.phase, "playing");
+    const duringPlay = updateAvatar("5151", ada.playerId, { body: "body_coral", face: "face_happy", hat: null, side: null });
+    assert.equal(duringPlay.applied, true);
+    assert.equal(duringPlay.states?.get(bea.playerId)?.players.find((player) => player.id === ada.playerId)?.avatar?.body, "body_coral");
+
     assert.equal(leaveRoom("5151", bea.playerId).ok, true);
     playOut("5151");
-    const finished = toPublicState(getRoom("5151")!, ada.playerId);
-    const entries = finished.results?.entries ?? [];
-    const beaEntry = entries.find((entry) => entry.playerId === bea.playerId);
-    assert.ok(beaEntry, JSON.stringify(entries.map((entry) => entry.playerId)));
+    const finishedRoom = getRoom("5151");
+    assert.ok(finishedRoom);
+    const finished = toPublicState(finishedRoom, ada.playerId);
+    assert.ok(finished.results);
+    const frozenBody = finished.results.entries.find((entry) => entry.playerId === ada.playerId)?.avatar?.body;
+    assert.equal(frozenBody, "body_coral");
+    const beaEntry = finished.results.entries.find((entry) => entry.playerId === bea.playerId);
+    assert.ok(beaEntry, JSON.stringify(finished.results.entries.map((entry) => entry.playerId)));
     assert.equal(beaEntry.avatar?.body, "body_navy");
     assert.equal(beaEntry.avatar?.hat, "hat_fedora");
     assert.equal(beaEntry.avatar?.face, "face_cool");
+
+    const duringResults = updateAvatar("5151", ada.playerId, { body: "body_graphite", face: "face_cool" });
+    assert.equal(duringResults.applied, true);
+    assert.equal(getRoom("5151")?.players.find((player) => player.id === ada.playerId)?.avatar.body, "body_graphite");
+    const afterEdit = toPublicState(getRoom("5151")!, ada.playerId);
+    assert.equal(afterEdit.players.find((player) => player.id === ada.playerId)?.avatar?.body, "body_graphite");
+    assert.equal(afterEdit.results?.entries.find((entry) => entry.playerId === ada.playerId)?.avatar?.body, frozenBody);
   });
 });
 

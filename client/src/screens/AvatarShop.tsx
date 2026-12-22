@@ -10,11 +10,13 @@ import {
   type ShopItem,
   type ShopSlot,
 } from "../../../shared/avatar";
+import { registerAvatarShop } from "../avatarShopGate";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useAvatar } from "../avatar/AvatarContext";
 import { formatPrice, ownsItem } from "../avatar/economy";
 import Avatar from "../components/Avatar";
 import { useI18n } from "../i18n/I18nProvider";
+import { useDialogA11y } from "../useDialogA11y";
 import type { MessageKey } from "../copy";
 
 type TabId = "color" | "face" | "hats" | "glasses" | "finish" | "side";
@@ -128,7 +130,10 @@ export default function AvatarShop({ playerName, onClose }: { playerName: string
     onCloseRef.current();
   }
 
+  const dialogRef = useDialogA11y(true, requestClose);
   useBackHandler(requestClose, true, BackPriority.avatarShop);
+
+  useEffect(() => registerAvatarShop(), []);
 
   useEffect(() => {
     const key = "ofiny-avatar-shop";
@@ -156,12 +161,18 @@ export default function AvatarShop({ playerName, onClose }: { playerName: string
   const activeSlot = SLOT_FOR_TAB[tab];
 
   return (
-    <div className="avatar-shop">
+    <div
+      ref={dialogRef}
+      className="avatar-shop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("avatarEditorTitle")}
+    >
       <div className="avatar-shop-bar">
         <button type="button" className="settings-icon-btn" onClick={requestClose} aria-label={t("avatarBack")}>
           <BackIcon />
         </button>
-        <h2>{t("avatarEditorTitle")}</h2>
+        <h2 data-dialog-initial-focus="" tabIndex={-1}>{t("avatarEditorTitle")}</h2>
         <div className="avatar-coin-pill" aria-label={t("avatarBalanceAria", { n: economy.coins })}>
           <CoinGlyph />
           <bdi dir="ltr">{formatPrice(economy.coins)}</bdi>

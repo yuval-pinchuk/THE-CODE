@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
+import { useAvatarShopOpen } from "../avatarShopGate";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
 import { pulseVibration } from "../vibration";
@@ -189,13 +190,15 @@ export default function Game({
   const turnPlayer = state.players.find((p) => p.id === state.turnPlayerId);
   const confirmOpen = useConfirmOpen();
   const settingsSheet = useSettingsSheetOpen();
+  const avatarShop = useAvatarShopOpen();
   const guessVisible =
     Boolean(guessPopup) &&
     !solveOpen &&
     !wrongSolveFlash &&
     !showCelebration &&
     !confirmOpen &&
-    !settingsSheet;
+    !settingsSheet &&
+    !avatarShop;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
   const wrongSolveRef = useDialogA11y(wrongSolveFlash, () => setWrongSolveFlash(false));
   const guessDialogRef = useDialogA11y(guessVisible, () => {
@@ -908,7 +911,7 @@ export default function Game({
         />
       ) : null}
 
-      {showCelebration && state.celebration && celebrationKey && !state.results && !settingsSheet ? (
+      {showCelebration && state.celebration && celebrationKey && !state.results && !settingsSheet && !avatarShop ? (
         <SolveCelebration
           celebration={state.celebration}
           viewerId={playerId}

@@ -1039,6 +1039,7 @@ function AppShell() {
   }, [guide, gearMode]);
 
   function openSettings() {
+    setAvatarShop(false);
     openedOnResultsRef.current = showResults;
     setSettingsOpen(true);
   }
@@ -1046,6 +1047,11 @@ function AppShell() {
   function closeSettings() {
     openedOnResultsRef.current = false;
     setSettingsOpen(false);
+  }
+
+  function openAvatarShop() {
+    setSettingsOpen(false);
+    setAvatarShop(true);
   }
 
   const handleBackButton = useCallback(() => {
@@ -1132,16 +1138,17 @@ function AppShell() {
   useBackButton(handleBackButton);
 
   const inGame = Boolean(state && (phase === "setup" || phase === "playing"));
-  const showHomeAvatar = Boolean(launchDone && gearMode === "screen" && !state);
+  // Home keeps the existing entry; in-room entry appears in every room phase (#107),
+  // including waiting-for-restart where the Settings gear is hidden.
+  const showAvatarEntry = Boolean(
+    launchDone && !guide && !reconnecting && (Boolean(state) || gearMode != null),
+  );
+  const showHeaderTools = Boolean(gearMode || showAvatarEntry);
   const shopName =
     state?.players.find((player) => player.id === playerId)?.name || localStorage.getItem(NAME_KEY) || "";
 
   useEffect(() => {
-    if (state && state.phase !== "lobby") setAvatarShop(false);
-  }, [state]);
-
-  useEffect(() => {
-    if (!state || state.phase !== "lobby" || !playerId) return;
+    if (!state || !playerId) return;
     const me = state.players.find((player) => player.id === playerId);
     if (!me || me.isBot) return;
     const json = JSON.stringify(avatar);
@@ -1184,17 +1191,14 @@ function AppShell() {
       <div className={`app-shell${showResults ? " results-open" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
-          {gearMode ? (
+          {showHeaderTools ? (
             <div className="header-tools">
-              {showHomeAvatar ? (
+              {showAvatarEntry ? (
                 <button
                   type="button"
                   className="avatar-home-entry"
                   aria-label={t("avatarHomeEntryAria", { n: economy.coins })}
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    setAvatarShop(true);
-                  }}
+                  onClick={openAvatarShop}
                 >
                   <Avatar avatar={avatar} name={shopName} size={44} decorative />
                   <span className="avatar-coin-pill">
@@ -1207,7 +1211,7 @@ function AppShell() {
               ) : (
                 <span />
               )}
-              <SettingsGear onClick={openSettings} />
+              {gearMode ? <SettingsGear onClick={openSettings} /> : <span />}
             </div>
           ) : null}
           <h1 className="brand">
@@ -1297,12 +1301,7 @@ function AppShell() {
           onSetTurnLimit={handleSetTurnLimit}
           onHowToPlay={openGuide}
           onEditAvatar={
-            state && phase === "lobby"
-              ? () => {
-                  setSettingsOpen(false);
-                  setAvatarShop(true);
-                }
-              : undefined
+            state && phase === "lobby" ? openAvatarShop : undefined
           }
           homeFocusBlocked={
             !launchDone ||
@@ -1384,7 +1383,8 @@ function AppShell() {
       </div>
     </>
       ) : null}
-      {settlementPopup && playerId ? (
+      {/* Settlement / confirm wait under Avatar & Shop (#107 AC13); they appear when it closes. */}
+      {settlementPopup && playerId && !avatarShop ? (
         <SettlementPopup
           playerId={playerId}
           settlements={settlementPopup}
@@ -1416,7 +1416,7 @@ function AppShell() {
           onHowToPlay={openGuide}
         />
       ) : null}
-      {confirmRequest ? (
+      {confirmRequest && !avatarShop ? (
         <ConfirmDialog
           message={confirmRequest.message}
           confirmLabel={confirmRequest.confirmLabel}

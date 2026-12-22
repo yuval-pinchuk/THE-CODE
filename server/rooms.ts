@@ -205,6 +205,8 @@ export interface Room {
   resultsWaitTimer: ReturnType<typeof setTimeout> | null;
   /** Last avatar sent by each player id, kept after they leave. */
   knownAvatars: Map<string, AvatarConfig>;
+  /** In-memory room chat (multiplayer only). Cleared when the room is deleted. */
+  chat?: import("./chat.js").RoomChatState;
 }
 
 const rooms = new Map<string, Room>();

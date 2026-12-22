@@ -328,6 +328,47 @@ async function setInput(selector, value) {
   if (ok !== true) throw new Error(`Could not set ${selector}`);
 }
 
+async function waitForSelector(selector, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    try {
+      const found = await evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+      if (found === true) return;
+      last = "missing";
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+      try { await connectCdp(); } catch { /* keep waiting */ }
+    }
+    await delay(400);
+  }
+  throw new Error(`Timed out waiting for ${selector}. Last: ${last.slice(0, 600)}`);
+}
+
+async function waitUntilSelectorEnabled(selector, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ready = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      return Boolean(el && !el.disabled);
+    })()`);
+    if (ready === true) return;
+    await delay(200);
+  }
+  throw new Error(`${selector} stayed disabled`);
+}
+
+async function clickSelector(selector) {
+  const clicked = await evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el || el.disabled) return false;
+    el.click();
+    return true;
+  })()`);
+  if (clicked !== true) throw new Error(`Could not click ${selector}`);
+  note(`clicked ${selector}`);
+}
+
 async function launch() {
   await adb(["shell", "am", "force-stop", PKG], { allowFail: true });
   await adb(["shell", "am", "start", "-W", "-n", `${PKG}/.MainActivity`]);
@@ -652,9 +693,12 @@ async function run() {
   await shot("01-launch");
   await assertNoCrash();
 
-  await setInput("#name", "Smoke");
   await setInput("#code", ROOM);
   await clickButton("Create room");
+  await waitForSelector(".social-handle-input");
+  await setInput(".social-handle-input", "smoke");
+  await waitUntilSelectorEnabled(".social-handle-modal .social-actions .btn-primary", 15000);
+  await clickSelector(".social-handle-modal .social-actions .btn-primary");
   await waitForText(`Room ${ROOM}`);
   await shot("02-lobby");
 
@@ -686,7 +730,6 @@ async function run() {
 
   await clickButton("VS Computer");
   await waitForText("Pick a difficulty");
-  await setInput("#vs-name", "Smoke");
   await clickButton("Start");
   await waitForText("Create your code");
   await clickButton("Generate random code");

@@ -91,11 +91,11 @@ function economy(patch: Partial<EconomyState> = {}): EconomyState {
 }
 
 describe("avatar catalog and sanitizer", () => {
-  test("8 bodies, 6 faces, 15 shop items, locked Lock-Bot copy and prices", () => {
+  test("8 bodies, 6 faces, 18 shop items, locked Lock-Bot copy and prices", () => {
     assert.equal(BG_IDS.length, 2);
     assert.equal(BODY_IDS.length, 8);
     assert.equal(FACE_IDS.length, 6);
-    assert.equal(SHOP_ITEMS.length, 15);
+    assert.equal(SHOP_ITEMS.length, 18);
     assert.deepEqual(BODY_NAMES.body_orange, { en: "Orange", he: "כתום" });
     assert.deepEqual(FACE_NAMES.face_happy, { en: "Happy", he: "שמח" });
     const byId = Object.fromEntries(SHOP_ITEMS.map((item) => [item.id, item]));
@@ -738,7 +738,7 @@ describe("room avatar sync", { concurrency: false }, () => {
 describe("webp budget", () => {
   test("every layer is within 15 KB and a full composite is within 80 KB", () => {
     const files = walkWebp(assetRoot);
-    assert.equal(files.length, 32);
+    assert.equal(files.length, 35);
     let min = Infinity;
     let max = 0;
     const byName = new Map<string, number>();

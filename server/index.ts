@@ -48,6 +48,7 @@ import {
   broadcastStates,
   setReconnectGraceForTests,
   setPlayerSocialIdentity,
+  setRoomAchievementEmitter,
 } from "./rooms.js";
 import { getSocialDb } from "./db/index.js";
 import { findUserById, findUserByToken } from "./social/account.js";
@@ -79,7 +80,11 @@ import {
   saveFcmToken,
   saveSubscription,
 } from "./push.js";
-import { ackPendingSettlements, listPendingSettlements } from "./settlements.js";
+import {
+  ackPendingSettlements,
+  listPendingSettlements,
+  storePendingSettlement,
+} from "./settlements.js";
 import { chatHistoryForRoom, sendChatMessage } from "./chat.js";
 import type { ChatSendPayload } from "../shared/chat.js";
 
@@ -932,9 +937,32 @@ app.use(express.json({ limit: "32kb" }));
 
 // Social identity + friends (issue #109). Init DB on boot.
 getSocialDb();
+
+function emitAchievementUnlocked(
+  userId: string,
+  result: {
+    newlyUnlocked: { id: string; rewardItemId: string | null }[];
+    unlockedCount: number;
+  },
+): void {
+  if (result.newlyUnlocked.length === 0) return;
+  emitToSocialUser(userId, "achievement:unlocked", {
+    achievements: result.newlyUnlocked.map((a) => ({
+      id: a.id,
+      rewardItemId: a.rewardItemId,
+    })),
+    unlockedCount: result.unlockedCount,
+  });
+}
+
+setRoomAchievementEmitter((userId, result) => {
+  emitAchievementUnlocked(userId, result);
+});
+
 mountSocialRoutes(app, {
   disconnectUser: disconnectSocialUser,
   emitToUser: emitToSocialUser,
+  onAchievementsEvaluated: emitAchievementUnlocked,
 });
 
 // Hourly DM / invite retention cleanup (issue #110).
@@ -975,6 +1003,39 @@ app.post("/api/settlements/:playerId/ack", (req, res) => {
   const removed = ackPendingSettlements(playerId, roundIds);
   res.json({ ok: true, removed });
 });
+
+/** Pre-PR / local harness only — never enable in production. */
+if (process.env.ALLOW_PREPR_SEED === "1") {
+  app.post("/api/prepr/seed-settlement", (req, res) => {
+    const playerId = typeof req.body?.playerId === "string" ? req.body.playerId.trim() : "";
+    const roundId = typeof req.body?.roundId === "string" ? req.body.roundId.trim() : "";
+    const coins = typeof req.body?.coins === "number" ? Math.floor(req.body.coins) : 0;
+    if (!playerId || !roundId || coins <= 0) {
+      res.status(400).json({ ok: false, error: "invalid" });
+      return;
+    }
+    const stored = storePendingSettlement(
+      playerId,
+      {
+        roundId,
+        winnerId: playerId,
+        entries: [
+          {
+            playerId,
+            solveOrder: 1,
+            guessCount: 4,
+            wrongSolves: 0,
+            targetId: null,
+            targetName: null,
+            playerName: "Ada",
+          },
+        ],
+      },
+      coins,
+    );
+    res.json({ ok: true, stored });
+  });
+}
 
 // Public legal pages. No login. Content is the markdown in docs/legal/.
 app.get("/privacy", (_req, res) => {

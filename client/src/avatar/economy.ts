@@ -331,22 +331,52 @@ export function applyReward(economy: EconomyState, input: RewardInput, today: st
 
 export function ownsItem(economy: EconomyState, itemId: string): boolean {
   const item = shopItem(itemId);
-  if (item?.price === 0) return true;
+  if (!item) return false;
+  // Exclusive items are never free starters — ownership comes from achievements.
+  if (item.exclusive) return economy.ownedItemIds.includes(itemId);
+  if (item.price === 0) return true;
   return economy.ownedItemIds.includes(itemId);
+}
+
+/** Grant exclusive unlocks into local owned list without charging coins. */
+export function grantExclusiveItems(
+  economy: EconomyState,
+  itemIds: string[],
+): EconomyState {
+  let next = economy.ownedItemIds;
+  let changed = false;
+  for (const id of itemIds) {
+    const item = shopItem(id);
+    if (!item?.exclusive) continue;
+    if (next.includes(id)) continue;
+    if (!changed) {
+      next = [...next];
+      changed = true;
+    }
+    next.push(id);
+  }
+  return changed ? { ...economy, ownedItemIds: next } : economy;
 }
 
 export interface PurchaseResult {
   ok: boolean;
   economy: EconomyState;
   avatar: AvatarConfig;
+  code?: "exclusive_not_for_sale" | "unknown_item" | "not_enough";
 }
 
-/** Charge at most once. A second call equips without spending again. */
+/** Charge at most once. A second call equips without spending again. Exclusive items cannot be bought. */
 export function purchase(economy: EconomyState, avatar: AvatarConfig, itemId: string): PurchaseResult {
   const item = shopItem(itemId);
-  if (!item) return { ok: false, economy, avatar };
+  if (!item) return { ok: false, economy, avatar, code: "unknown_item" };
+  if (item.exclusive) {
+    // Never deduct coins for achievement exclusives (AC18).
+    return { ok: false, economy, avatar, code: "exclusive_not_for_sale" };
+  }
   const already = economy.ownedItemIds.includes(itemId) || item.price === 0;
-  if (!already && economy.coins < item.price) return { ok: false, economy, avatar };
+  if (!already && economy.coins < item.price) {
+    return { ok: false, economy, avatar, code: "not_enough" };
+  }
   const nextEconomy = already
     ? economy
     : {

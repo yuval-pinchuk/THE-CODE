@@ -8,6 +8,7 @@ import {
   applyReward,
   applySettlementCoins,
   describeReward,
+  grantExclusiveItems,
   localDateString,
   purchase,
   toRewardInput,
@@ -15,6 +16,7 @@ import {
   type RewardView,
 } from "./economy";
 import { loadAvatar, loadEconomy, saveAvatar, saveEconomy } from "./storage";
+import { equipSlot, shopItem, type ShopSlot } from "../../../shared/avatar";
 
 type AvatarApi = {
   avatar: AvatarConfig;
@@ -22,6 +24,10 @@ type AvatarApi = {
   storageError: boolean;
   setAvatar: (next: AvatarConfig) => void;
   buyAndEquip: (itemId: string) => boolean;
+  /** Grant exclusive unlocks into ownedItemIds (no coins). */
+  grantExclusives: (itemIds: string[]) => void;
+  /** Equip an owned exclusive (or any owned shop item) and persist. */
+  equipItem: (itemId: string) => boolean;
   previewReward: (state: PublicRoomState, playerId: string, now?: Date) => RewardView;
   commitReward: (state: PublicRoomState, playerId: string, now?: Date) => void;
   commitSettlement: (roundId: string, coins: number) => boolean;
@@ -63,6 +69,31 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return true;
   }, [noteFailure]);
 
+  const grantExclusives = useCallback((itemIds: string[]) => {
+    setEconomy((prev) => {
+      const next = grantExclusiveItems(prev, itemIds);
+      if (next === prev) return prev;
+      economyRef.current = next;
+      noteFailure(saveEconomy(next));
+      return next;
+    });
+  }, [noteFailure]);
+
+  const equipItem = useCallback((itemId: string) => {
+    const item = shopItem(itemId);
+    if (!item) return false;
+    const owned =
+      item.exclusive
+        ? economyRef.current.ownedItemIds.includes(itemId)
+        : item.price === 0 || economyRef.current.ownedItemIds.includes(itemId);
+    if (!owned) return false;
+    const next = equipSlot(avatarRef.current, item.slot as ShopSlot, item.id);
+    avatarRef.current = next;
+    setAvatarState(next);
+    noteFailure(saveAvatar(next));
+    return true;
+  }, [noteFailure]);
+
   const previewReward = useCallback((state: PublicRoomState, playerId: string, now = new Date()) => {
     return describeReward(toRewardInput(state, playerId), economy, localDateString(now));
   }, [economy]);
@@ -98,11 +129,24 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       storageError,
       setAvatar,
       buyAndEquip,
+      grantExclusives,
+      equipItem,
       previewReward,
       commitReward,
       commitSettlement,
     }),
-    [avatar, economy, storageError, setAvatar, buyAndEquip, previewReward, commitReward, commitSettlement],
+    [
+      avatar,
+      economy,
+      storageError,
+      setAvatar,
+      buyAndEquip,
+      grantExclusives,
+      equipItem,
+      previewReward,
+      commitReward,
+      commitSettlement,
+    ],
   );
 
   return <AvatarContext.Provider value={api}>{children}</AvatarContext.Provider>;

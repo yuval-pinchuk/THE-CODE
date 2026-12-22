@@ -1,0 +1,9 @@
+Chrome: /usr/local/bin/google-chrome
+DB: /tmp/nine-lock-prepr-112-30309.sqlite
+Server ready.
+PASS S1 achievements tab 360 HE: toggle, badge 4/10 dir=ltr, summary, 10 cards/bars, 3 Lock-Bot previews
+PASS S2 shop exclusives 360 HE: בלעדי להישג tiles, locked laurel hint 0/1 + להישגים, glasses/finish exclusives, monocle unlocked
+S3 live hard-AI solver failed: guess digit 1
+PASS S3 banner order: end screen without banner; home banner (לבישה עכשיו) liveWin=false
+PASS S4 retro order: coin settlement popup first, achievement banner after, once after reload
+PASS S5 guest 360 HE: no handle, achievements saved after choosing a handle

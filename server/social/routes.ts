@@ -53,6 +53,14 @@ import {
   setStatsPublic,
   validateComputerMatchBody,
 } from "./stats.js";
+import {
+  evaluateAchievements,
+  getAchievementsMe,
+  markAchievementsSeen,
+  rejectExclusivePurchase,
+  userHasHandle,
+} from "./achievements.js";
+import { shopItem } from "../../shared/avatar.js";
 import { maybePushDm, maybePushRoomInvite, saveSocialFcmToken } from "./socialPush.js";
 
 export type SocialRouteHooks = {
@@ -60,7 +68,30 @@ export type SocialRouteHooks = {
   disconnectUser?: (userId: string, socketIds: string[]) => void;
   /** Push realtime friend events to a social user. */
   emitToUser?: (userId: string, event: string, payload: unknown) => void;
+  /** Called after evaluateAchievements inserts new rows (live unlocks). */
+  onAchievementsEvaluated?: (
+    userId: string,
+    result: {
+      newlyUnlocked: { id: string; rewardItemId: string | null }[];
+      unlockedCount: number;
+    },
+  ) => void;
 };
+
+function maybeEvaluateAndEmit(
+  hooks: SocialRouteHooks,
+  userId: string,
+  silent = false,
+): void {
+  try {
+    const result = evaluateAchievements(getSocialDb(), userId, { silent });
+    if (!silent && result.newlyUnlocked.length > 0) {
+      hooks.onAchievementsEvaluated?.(userId, result);
+    }
+  } catch {
+    /* achievements must never break social routes */
+  }
+}
 
 type AuthedRequest = Request & { socialUser?: UserRow };
 
@@ -258,6 +289,8 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
         });
         emitBadge(hooks, me.id);
         emitBadge(hooks, result.targetUserId);
+        maybeEvaluateAndEmit(hooks, me.id);
+        maybeEvaluateAndEmit(hooks, result.targetUserId);
       } else {
         hooks.emitToUser?.(result.targetUserId, "friend:request", {
           from: { userId: me.id, handle: me.handle, displayName: me.display_name },
@@ -290,6 +323,8 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
         });
         emitBadge(hooks, me.id);
         emitBadge(hooks, result.otherUserId);
+        maybeEvaluateAndEmit(hooks, me.id);
+        maybeEvaluateAndEmit(hooks, result.otherUserId);
         res.json({ ok: true, status: "accepted" });
         return;
       }
@@ -425,6 +460,9 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
       startedAt: now,
       endedAt: now,
     });
+    if (result.applied) {
+      maybeEvaluateAndEmit(hooks, me.id);
+    }
     res.json({ ok: true, applied: result.applied });
   });
 
@@ -630,5 +668,54 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
       emitBadge(hooks, result.otherUserId);
     }
     res.status(201).json({ ok: true, reportId: result.reportId });
+  });
+
+  // —— Issue #112: achievements & exclusive unlockables ——
+
+  app.get("/api/achievements/me", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    if (!userHasHandle(getSocialDb(), me.id) || !me.handle) {
+      res.status(403).json({ needsHandle: true });
+      return;
+    }
+    res.json(getAchievementsMe(getSocialDb(), me.id));
+  });
+
+  app.post("/api/achievements/mark-seen", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    if (!me.handle) {
+      res.status(403).json({ needsHandle: true });
+      return;
+    }
+    const ids = Array.isArray(req.body?.ids)
+      ? (req.body.ids as unknown[]).filter((id): id is string => typeof id === "string")
+      : [];
+    res.json(markAchievementsSeen(getSocialDb(), me.id, ids));
+  });
+
+  /**
+   * Coin purchase gate for exclusive items. Economy is device-local (#103),
+   * but exclusive IDs must never be sold for coins (AC18).
+   */
+  app.post("/api/shop/purchase", requireAuth, (req: AuthedRequest, res) => {
+    const itemId = typeof req.body?.itemId === "string" ? req.body.itemId : "";
+    const rejected = rejectExclusivePurchase(itemId);
+    if (!rejected.ok) {
+      res.status(400).json({
+        ok: false,
+        code: rejected.code,
+        message:
+          rejected.code === "exclusive_not_for_sale"
+            ? "This item can't be bought with coins."
+            : "Unknown item",
+      });
+      return;
+    }
+    if (!shopItem(itemId)) {
+      res.status(400).json({ ok: false, code: "unknown_item" });
+      return;
+    }
+    // Local economy owns the actual debit; server only gates exclusives.
+    res.json({ ok: true, purchasable: true });
   });
 }

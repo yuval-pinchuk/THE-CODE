@@ -395,3 +395,39 @@ export function postComputerMatch(body: {
     body: JSON.stringify(body),
   });
 }
+
+export type AchievementRow = {
+  id: string;
+  tier: 1 | 2 | 3;
+  progress: number;
+  target: number;
+  unlocked: boolean;
+  unlockedAt: number | null;
+  seen: boolean;
+  rewardItemId: string | null;
+};
+
+export type AchievementsMeResponse = {
+  unlockedCount: number;
+  total: number;
+  achievements: AchievementRow[];
+  exclusiveItems: { id: string; unlocked: boolean }[];
+};
+
+export function fetchMyAchievements(): Promise<AchievementsMeResponse> {
+  return socialFetch("/api/achievements/me");
+}
+
+export function markAchievementsSeen(ids: string[]): Promise<{ ok: boolean }> {
+  return socialFetch("/api/achievements/mark-seen", {
+    method: "POST",
+    body: JSON.stringify({ ids }),
+  });
+}
+
+export function postShopPurchase(itemId: string): Promise<{ ok: boolean; purchasable?: boolean }> {
+  return socialFetch("/api/shop/purchase", {
+    method: "POST",
+    body: JSON.stringify({ itemId }),
+  });
+}

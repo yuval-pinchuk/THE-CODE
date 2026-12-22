@@ -112,7 +112,8 @@ import HandlePill from "./social/HandlePill";
 import FriendsSheet from "./social/FriendsSheet";
 import HandleModal from "./social/HandleModal";
 import ProfileSheet from "./social/ProfileSheet";
-import { sendFriendRequest } from "./social/api";
+import AchievementBanner from "./social/AchievementBanner";
+import { fetchMyAchievements, sendFriendRequest } from "./social/api";
 import { reportComputerMatchStats } from "./social/computerStats";
 import DmSheet from "./social/DmSheet";
 import HomeInviteBanner from "./social/HomeInviteBanner";
@@ -158,8 +159,12 @@ function hasSavedSession(): boolean {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const { avatar, economy, commitReward, commitSettlement } = useAvatar();
+  const { avatar, economy, commitReward, commitSettlement, grantExclusives } = useAvatar();
   const social = useSocial();
+  const confirmOpen = useConfirmOpen();
+  const avatarShopGateOpen = useAvatarShopOpen();
+  const socialSurfaceOpen = useSocialSurfaceOpen();
+  const chatSheetIsOpen = useChatSheetOpen();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const [settlementPopup, setSettlementPopup] = useState<PendingSettlementDto[] | null>(null);
@@ -261,6 +266,50 @@ function AppShell() {
     }
   }, [social.account?.userId, state?.code]);
 
+  // Sync exclusive unlocks into local owned items (#112).
+  useEffect(() => {
+    const onExclusives = (event: Event) => {
+      const detail = (event as CustomEvent<string[]>).detail;
+      if (Array.isArray(detail) && detail.length) grantExclusives(detail);
+    };
+    window.addEventListener("ninelock:exclusives", onExclusives);
+    return () => window.removeEventListener("ninelock:exclusives", onExclusives);
+  }, [grantExclusives]);
+
+  // Load unseen achievements when returning home (after silent backfill on GET).
+  useEffect(() => {
+    if (!social.account?.handle) return;
+    if (!launchDone || guide || reconnecting) return;
+    const onHome = !state || state.phase === "lobby";
+    if (!onHome) return;
+    let cancelled = false;
+    void fetchMyAchievements()
+      .then((data) => {
+        if (cancelled) return;
+        const exclusives = data.exclusiveItems.filter((e) => e.unlocked).map((e) => e.id);
+        if (exclusives.length) grantExclusives(exclusives);
+        const unseen = data.achievements
+          .filter((a) => a.unlocked && !a.seen)
+          .map((a) => ({ id: a.id, rewardItemId: a.rewardItemId }));
+        if (unseen.length) social.queueAchievements(unseen);
+      })
+      .catch(() => {
+        /* offline cache handled in panel */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    social.account?.handle,
+    social.account?.userId,
+    launchDone,
+    guide,
+    reconnecting,
+    state?.phase,
+    grantExclusives,
+    social.queueAchievements,
+  ]);
+
   // Pending coin settlements: Home or post-game only — never interrupt active play.
   useEffect(() => {
     if (!playerId || !launchDone || guide || reconnecting || learnPrompt) return;
@@ -279,13 +328,15 @@ function AppShell() {
     let cancelled = false;
     void fetchPendingSettlements(playerId).then((items) => {
       if (cancelled || items.length === 0) return;
+      const claimable = items.filter((item) => item.coins > 0);
+      const zero = items.filter((item) => item.coins <= 0).map((item) => item.roundId);
+      if (zero.length > 0) void ackPendingSettlements(playerId, zero);
+      // Credit + show popup only if this effect is still active (avoids Strict Mode
+      // double-invoke: credit then cancel before setSettlementPopup, then ack-away).
+      if (cancelled || claimable.length === 0) return;
       const newlyCredited: PendingSettlementDto[] = [];
       const alreadyDone: string[] = [];
-      for (const item of items) {
-        if (item.coins <= 0) {
-          alreadyDone.push(item.roundId);
-          continue;
-        }
+      for (const item of claimable) {
         if (commitSettlement(item.roundId, item.coins)) newlyCredited.push(item);
         else alreadyDone.push(item.roundId);
       }
@@ -1158,11 +1209,6 @@ function AppShell() {
       !state.results &&
       !showWaiting,
   );
-  const socialSurfaceOpen = useSocialSurfaceOpen();
-  const chatSheetIsOpen = useChatSheetOpen();
-  const confirmIsOpen = useConfirmOpen();
-  const avatarShopIsOpen = useAvatarShopOpen();
-
   function openFriends() {
     if (socialUiBlocked) return;
     setSettingsOpen(false);
@@ -1205,7 +1251,7 @@ function AppShell() {
     setChatOpen(true);
   }
 
-  function openMyProfile() {
+  function openMyProfile(view: "stats" | "achievements" = "stats") {
     if (socialUiBlocked) return;
     if (showResults || settlementPopup) return;
     setSettingsOpen(false);
@@ -1213,7 +1259,7 @@ function AppShell() {
     setChatOpen(false);
     social.setHandleOpen(false);
     social.setFriendsOpen(false);
-    social.setProfileTarget({ kind: "self" });
+    social.setProfileTarget({ kind: "self", view });
   }
 
   function openFriendProfile(friendUserId: string) {
@@ -1456,8 +1502,8 @@ function AppShell() {
             chatOpen ||
             socialSurfaceOpen ||
             chatSheetIsOpen ||
-            confirmIsOpen ||
-            avatarShopIsOpen ||
+            confirmOpen ||
+            avatarShopGateOpen ||
             Boolean(confirmRequest) ||
             Boolean(social.dmFriendId) ||
             Boolean(social.profileTarget)
@@ -1648,6 +1694,7 @@ function AppShell() {
         <AvatarShop
           playerName={shopName}
           onClose={() => setAvatarShop(false)}
+          onOpenAchievements={() => openMyProfile("achievements")}
         />
       ) : null}
       {chatOpen && showChatEntry && state && playerId ? (
@@ -1718,12 +1765,16 @@ function AppShell() {
           if (target.kind === "self") {
             return (
               <ProfileSheet
-                target={{ kind: "self" }}
+                target={{ kind: "self", view: target.view }}
                 lobbyRoomCode={lobbyCode}
                 onClose={() => social.setProfileTarget(null)}
                 onEditLook={() => {
                   social.setProfileTarget(null);
                   setAvatarShop(true);
+                }}
+                onChooseHandle={() => {
+                  social.setProfileTarget(null);
+                  social.setHandleOpen(true);
                 }}
                 onPlayFirstGame={() => {
                   social.setProfileTarget(null);
@@ -1807,6 +1858,32 @@ function AppShell() {
           {social.toast}
         </div>
       ) : null}
+      {(() => {
+        // #112: banner never over podium/coins/shop/sheet/dialog (#81).
+        const onHome = !state || state.phase === "lobby";
+        const blocked =
+          !onHome ||
+          showResults ||
+          Boolean(settlementPopup) ||
+          avatarShop ||
+          avatarShopGateOpen ||
+          settingsOpen ||
+          confirmOpen ||
+          socialSurfaceOpen ||
+          social.friendsOpen ||
+          Boolean(social.profileTarget) ||
+          social.handleOpen ||
+          chatOpen ||
+          socialUiBlocked ||
+          guide ||
+          !launchDone;
+        return (
+          <AchievementBanner
+            visible={!blocked && social.pendingAchievements.length > 0}
+            onView={() => openMyProfile("achievements")}
+          />
+        );
+      })()}
     </>
   );
 }

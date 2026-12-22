@@ -214,3 +214,22 @@ CREATE TABLE IF NOT EXISTS abuse_reports (
 
 CREATE INDEX IF NOT EXISTS ix_abuse_reports_reported
   ON abuse_reports(reported_id, created_at);
+
+-- Issue #112: Achievements & exclusive Lock-Bot unlockables (Phase 4B).
+-- Progress is computed on read from #111/#109 tables; this stores unlocks only.
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  achievement_id  TEXT NOT NULL CHECK (achievement_id IN (
+                    'first_solve','first_mp_win','social_5','hard_ai_win',
+                    'streak_5','quick_solve','mp_10_games','gold_10',
+                    'solve_50','solve_100')),
+  unlocked_at     INTEGER NOT NULL,
+  seen_at         INTEGER,
+  reward_item_id  TEXT CHECK (reward_item_id IS NULL OR reward_item_id IN (
+                    'glasses_monocle_gold','hat_laurel','finish_obsidian_gold')),
+  PRIMARY KEY (user_id, achievement_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_ua_unseen
+  ON user_achievements(user_id) WHERE seen_at IS NULL;

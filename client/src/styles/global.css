@@ -4047,6 +4047,429 @@ html[dir="rtl"] .chat-send svg {
   flex: 0 0 auto;
 }
 
+/* —— Issue #112: Achievements & exclusive unlockables —— */
+:root {
+  --profile-view-toggle-bg: rgba(11, 61, 74, 0.08);
+  --profile-view-toggle-pad: 4px;
+  --profile-view-tab-min-height: 44px;
+  --profile-view-tab-active-bg: #ffffff;
+  --profile-view-tab-active-fg: #146357;
+  --profile-view-tab-font: 15px;
+  --ach-count-badge-bg: #0b3d4a;
+  --ach-count-badge-fg: #ffffff;
+  --ach-count-badge-font: 12px;
+  --ach-summary-font: 14px;
+  --ach-summary-fg: #3a5862;
+  --ach-tier-label-font: 13px;
+  --ach-tier-label-fg: #3a5862;
+  --ach-card-bg: #ffffff;
+  --ach-card-border: 1.5px solid #e3dccf;
+  --ach-card-radius: 16px;
+  --ach-card-pad: 8px 10px;
+  --ach-card-gap: 8px;
+  --ach-card-min-height: 64px;
+  --ach-card-unlocked-bg: #fff9e6;
+  --ach-card-unlocked-border: 1.5px solid #efd98a;
+  --ach-icon-size: 40px;
+  --ach-icon-unlocked-bg: #f5c518;
+  --ach-icon-locked-bg: #ece7dd;
+  --ach-title-font: 16px;
+  --ach-title-fg: #0b3d4a;
+  --ach-desc-font: 13px;
+  --ach-desc-fg: #3a5862;
+  --ach-reward-preview-size: 44px;
+  --ach-progress-height: 8px;
+  --ach-progress-radius: 999px;
+  --ach-progress-track: #ece7dd;
+  --ach-progress-fill: #1a7f6e;
+  --ach-progress-fill-done: #d9a60b;
+  --ach-progress-text-font: 13px;
+  --exclusive-badge-bg: linear-gradient(135deg, #6d3fa8, #4b2a7a);
+  --exclusive-badge-fg: #ffe27a;
+  --exclusive-badge-border: 1px solid #d9a60b;
+  --exclusive-badge-font: 11.5px;
+  --exclusive-badge-radius: 999px;
+  --exclusive-tile-locked-bg: #f6f1fb;
+  --exclusive-tile-locked-border: 2px dashed #b9a3d6;
+  --exclusive-tile-unlocked-border: 2px solid #d9a60b;
+  --exclusive-lock-icon: #4b2a7a;
+  --exclusive-hint-bg: #f6f1fb;
+  --exclusive-hint-border: 1.5px solid #d8c9ec;
+  --exclusive-hint-radius: 14px;
+  --exclusive-hint-font: 14px;
+  --ach-banner-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  --ach-banner-inset-x: 12px;
+  --ach-banner-bg: #0b3d4a;
+  --ach-banner-fg: #fff8ef;
+  --ach-banner-accent: #f5c518;
+  --ach-banner-radius: 18px;
+  --ach-banner-pad: 8px 10px;
+  --ach-banner-shadow: 0 8px 24px rgba(11, 61, 74, 0.28);
+  --ach-banner-z: 30;
+  --ach-banner-preview-size: 44px;
+  --ach-banner-action-min-height: 44px;
+  --ach-banner-action-bg: #f5c518;
+  --ach-banner-action-fg: #0b3d4a;
+  --ach-banner-enter-ms: 240ms;
+  --ach-banner-visible-ms: 6000ms;
+}
+
+.nl-num,
+.nl-badge,
+.nl-handle {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.nl-name-handle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ach-inline-btn {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap;
+}
+
+.profile-view-toggle {
+  display: flex;
+  gap: 4px;
+  margin: 0 1rem 0.75rem;
+  padding: var(--profile-view-toggle-pad);
+  border-radius: 14px;
+  background: var(--profile-view-toggle-bg);
+}
+
+.profile-view-tab {
+  flex: 1 1 0;
+  min-height: var(--profile-view-tab-min-height);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--navy);
+  font-size: var(--profile-view-tab-font);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.profile-view-tab.is-active {
+  background: var(--profile-view-tab-active-bg);
+  color: var(--profile-view-tab-active-fg);
+  box-shadow: 0 1px 4px rgba(11, 61, 74, 0.12);
+}
+
+.ach-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ach-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ach-summary {
+  margin: 0;
+  font-size: var(--ach-summary-font);
+  color: var(--ach-summary-fg);
+  font-weight: 700;
+}
+
+.ach-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 28px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background: var(--ach-count-badge-bg);
+  color: var(--ach-count-badge-fg);
+  font-size: var(--ach-count-badge-font);
+  font-weight: 800;
+}
+
+.ach-tier-label {
+  margin: 0.35rem 0 0.4rem;
+  font-size: var(--ach-tier-label-font);
+  color: var(--ach-tier-label-fg);
+  font-weight: 800;
+}
+
+.ach-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ach-card-gap);
+}
+
+.ach-card {
+  display: flex;
+  gap: 0.65rem;
+  min-height: var(--ach-card-min-height);
+  padding: var(--ach-card-pad);
+  border-radius: var(--ach-card-radius);
+  border: var(--ach-card-border);
+  background: var(--ach-card-bg);
+}
+
+.ach-card.is-unlocked {
+  background: var(--ach-card-unlocked-bg);
+  border: var(--ach-card-unlocked-border);
+}
+
+.ach-card-icon {
+  flex: 0 0 auto;
+  width: var(--ach-icon-size);
+  height: var(--ach-icon-size);
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--ach-icon-locked-bg);
+  color: #5a6d74;
+  font-weight: 900;
+}
+
+.ach-card-icon.is-unlocked {
+  background: var(--ach-icon-unlocked-bg);
+  color: #0b3d4a;
+}
+
+.ach-card-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.ach-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ach-card-title {
+  margin: 0;
+  font-size: var(--ach-title-font);
+  color: var(--ach-title-fg);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.ach-card-status {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  color: #a67c00;
+}
+
+.ach-card-desc {
+  margin: 0.15rem 0 0.4rem;
+  font-size: var(--ach-desc-font);
+  color: var(--ach-desc-fg);
+}
+
+.ach-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ach-progress-track {
+  flex: 1;
+  height: var(--ach-progress-height);
+  border-radius: var(--ach-progress-radius);
+  background: var(--ach-progress-track);
+  overflow: hidden;
+}
+
+.ach-progress-fill {
+  height: 100%;
+  background: var(--ach-progress-fill);
+  border-radius: inherit;
+}
+
+.ach-progress-fill.is-done {
+  background: var(--ach-progress-fill-done);
+}
+
+.ach-progress-text {
+  flex: 0 0 auto;
+  font-size: var(--ach-progress-text-font);
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.ach-reward-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.ach-reward-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ach-desc-fg);
+}
+
+.ach-guest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.exclusive-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--exclusive-badge-radius);
+  border: var(--exclusive-badge-border);
+  background: var(--exclusive-badge-bg);
+  color: var(--exclusive-badge-fg);
+  font-size: var(--exclusive-badge-font);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.avatar-tile.exclusive-tile {
+  position: relative;
+  gap: 0.25rem;
+}
+
+.avatar-tile.is-exclusive-locked {
+  background: var(--exclusive-tile-locked-bg);
+  border: var(--exclusive-tile-locked-border);
+}
+
+.avatar-tile.is-exclusive-unlocked {
+  border: var(--exclusive-tile-unlocked-border);
+}
+
+.avatar-tile.is-exclusive-locked .avatar-lock {
+  color: var(--exclusive-lock-icon);
+}
+
+.exclusive-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--exclusive-hint-radius);
+  border: var(--exclusive-hint-border);
+  background: var(--exclusive-hint-bg);
+}
+
+.exclusive-hint-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--exclusive-hint-font);
+  font-weight: 700;
+  color: #3a2a5c;
+}
+
+.ach-banner {
+  position: fixed;
+  top: var(--ach-banner-top);
+  inset-inline: var(--ach-banner-inset-x);
+  z-index: var(--ach-banner-z);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: var(--ach-banner-pad);
+  border-radius: var(--ach-banner-radius);
+  background: var(--ach-banner-bg);
+  color: var(--ach-banner-fg);
+  border: 1.5px solid var(--ach-banner-accent);
+  box-shadow: var(--ach-banner-shadow);
+  animation: ach-banner-in var(--ach-banner-enter-ms) ease-out;
+}
+
+.ach-banner-trophy {
+  flex: 0 0 auto;
+  width: var(--ach-banner-preview-size);
+  height: var(--ach-banner-preview-size);
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--ach-banner-accent);
+  color: var(--navy);
+  font-weight: 900;
+  font-size: 1.25rem;
+}
+
+.ach-banner-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-banner-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ach-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.ach-banner-action {
+  min-height: var(--ach-banner-action-min-height);
+  background: var(--ach-banner-action-bg) !important;
+  color: var(--ach-banner-action-fg) !important;
+  border: 0 !important;
+  padding: 0.35rem 0.7rem !important;
+  font-size: 0.85rem !important;
+}
+
+.ach-banner-close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ach-banner-fg);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@keyframes ach-banner-in {
+  from {
+    transform: translateY(-10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ach-banner-enter-ms: 0ms;
+  }
+  .ach-banner {
+    animation: none;
+  }
+}
+
 /* —— Friend DMs & room invites (#110) —— */
 .friends-dm-btn {
   position: relative;

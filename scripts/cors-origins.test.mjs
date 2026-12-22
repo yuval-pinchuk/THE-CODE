@@ -137,3 +137,70 @@ test("explicit WEB_ORIGIN overrides PUBLIC_HOST", async () => {
     await assert.rejects(connect(url, "https://nine-lock.fly.dev"));
   });
 });
+
+async function assertApiCors(url, origin) {
+  const preflight = await fetch(`${url}/api/account/handle/available?handle=pikachu`, {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+  assert.match(
+    preflight.headers.get("access-control-allow-methods") ?? "",
+    /GET/i,
+  );
+  assert.match(
+    preflight.headers.get("access-control-allow-methods") ?? "",
+    /PUT/i,
+  );
+  assert.match(
+    preflight.headers.get("access-control-allow-headers") ?? "",
+    /Authorization/i,
+  );
+  assert.match(
+    preflight.headers.get("access-control-allow-headers") ?? "",
+    /Content-Type/i,
+  );
+
+  const get = await fetch(`${url}/api/account/handle/available?handle=pikachu`, {
+    method: "GET",
+    headers: {
+      Origin: origin,
+      Authorization: "Bearer test-token",
+    },
+  });
+  assert.equal(get.headers.get("access-control-allow-origin"), origin);
+  // Unauthorized without a real token is fine — CORS must still be present.
+  assert.ok(get.status === 401 || get.status === 400 || get.ok);
+}
+
+test("Express /api/* CORS allows Capacitor https://localhost with Authorization", async () => {
+  await withServer({}, async (url) => {
+    await assertApiCors(url, "https://localhost");
+  });
+});
+
+test("Express /api/* CORS allows capacitor://localhost with Authorization", async () => {
+  await withServer({}, async (url) => {
+    await assertApiCors(url, "capacitor://localhost");
+  });
+});
+
+test("Express /api/* CORS rejects unknown origins", async () => {
+  await withServer({}, async (url) => {
+    const preflight = await fetch(`${url}/api/account/bootstrap`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://evil.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), null);
+  });
+});

@@ -117,7 +117,7 @@ button {
 }
 
 .tagline {
-  margin: -0.4rem 0 0;
+  margin: 0;
   text-align: center;
   color: var(--muted);
   font-weight: 700;
@@ -413,7 +413,17 @@ button {
   gap: 0.55rem;
 }
 
-.player-list--lobby li > .badge,
+/* Pin host badge + add-friend (+ kick) to the far inline-end edge in RTL/LTR,
+   whether or not the host badge is present. */
+.lobby-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+
 .player-list--lobby li > .kick-btn,
 .avatar-lobby-row > .badge {
   margin-inline-start: auto;
@@ -3367,13 +3377,18 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .handle-pill {
-  display: inline-flex;
+  /* Block-level so margin:auto centers in both LTR and RTL (inline-flex
+     starts at the inline-start edge, which pins the pill right in Hebrew). */
+  display: flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
   gap: 0.25rem;
+  /* fit-content keeps the pill compact; width:auto would stretch full-width
+     under display:flex. Explicit override if .btn is ever composed in. */
+  width: fit-content;
+  max-width: 100%;
   min-height: 28px;
-  margin: -0.35rem auto 0;
+  margin: 0.55rem auto 0.65rem;
   padding: 0 0.75rem;
   border-radius: 999px;
   background: rgba(255, 248, 239, 0.92);
@@ -3751,26 +3766,42 @@ html[dir="rtl"] .chat-send svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: auto;
+  flex: 0 0 auto;
   min-width: 44px;
   min-height: 44px;
-  flex: none;
-  border-radius: 12px;
-  background: rgba(255, 248, 239, 0.95);
+  height: 44px;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  border: 2px solid rgba(11, 61, 74, 0.22);
+  background: #e7f7f3;
   color: var(--navy);
+  box-shadow: 0 3px 0 rgba(11, 61, 74, 0.16);
+}
+
+.add-friend-btn:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.add-friend-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(11, 61, 74, 0.16);
 }
 
 .add-friend-btn:disabled {
-  opacity: .45;
+  opacity: .55;
+  box-shadow: none;
+  border-color: rgba(11, 61, 74, 0.12);
+  background: rgba(255, 248, 239, 0.9);
 }
 
 .add-friend-pending {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
-  max-width: 44px;
+  max-width: 4.5rem;
   line-height: 1.1;
   text-align: center;
+  padding: 0 0.15rem;
 }
 
 .social-toast {

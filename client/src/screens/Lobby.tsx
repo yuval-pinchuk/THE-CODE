@@ -564,6 +564,34 @@ export default function Lobby({
             </span>
           );
           const mine = Boolean(onEditAvatar && p.id === playerId);
+          const showAddFriend = !mine && !p.isBot && p.id !== playerId;
+          const showKick = !mine && Boolean(me?.isManager && !p.isManager);
+          const showActions = p.isManager || showAddFriend || showKick;
+          const trailing = showActions ? (
+            <span className="lobby-row-actions">
+              {p.isManager ? <span className="badge">{t("manager")}</span> : null}
+              {showAddFriend ? (
+                <AddFriendButton
+                  targetSocialUserId={p.socialUserId}
+                  targetHandle={p.handle}
+                  targetName={p.name}
+                />
+              ) : null}
+              {showKick ? (
+                <button
+                  type="button"
+                  className="kick-btn"
+                  disabled={busy}
+                  aria-label={
+                    isComputerName(p.name, p.isBot) ? t("removePlayerBot") : t("removePlayer", { name: p.name })
+                  }
+                  onClick={() => onKick(p.id, p.name)}
+                >
+                  {t("remove")}
+                </button>
+              ) : null}
+            </span>
+          ) : null;
           return (
             <li key={p.id}>
               {mine ? (
@@ -575,33 +603,13 @@ export default function Lobby({
                 >
                   {face}
                   {identity}
-                  {p.isManager ? <span className="badge">{t("manager")}</span> : null}
+                  {trailing}
                 </button>
               ) : (
                 <>
                   {face}
                   {identity}
-                  {p.isManager ? <span className="badge">{t("manager")}</span> : null}
-                  {!p.isBot && p.id !== playerId ? (
-                    <AddFriendButton
-                      targetSocialUserId={p.socialUserId}
-                      targetHandle={p.handle}
-                      targetName={p.name}
-                    />
-                  ) : null}
-                  {me?.isManager && !p.isManager ? (
-                    <button
-                      type="button"
-                      className="kick-btn"
-                      disabled={busy}
-                      aria-label={
-                        isComputerName(p.name, p.isBot) ? t("removePlayerBot") : t("removePlayer", { name: p.name })
-                      }
-                      onClick={() => onKick(p.id, p.name)}
-                    >
-                      {t("remove")}
-                    </button>
-                  ) : null}
+                  {trailing}
                 </>
               )}
             </li>

@@ -952,6 +952,31 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+// Express /api/* must send CORS for Capacitor WebView origins. Socket.IO
+// already has cors config above; without this, every Social API fetch() from
+// Android (https://localhost / capacitor://localhost) fails preflight.
+app.use("/api", (req, res, next) => {
+  const origin = req.headers.origin;
+  if (typeof origin === "string" && allowedOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Vary", "Origin");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, DELETE, OPTIONS",
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization",
+    );
+  }
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(express.json({ limit: "32kb" }));
 
 // Social identity + friends (issue #109). Init DB on boot.

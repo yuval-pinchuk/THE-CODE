@@ -6,6 +6,7 @@ import { useDialogA11y } from "../useDialogA11y";
 import { checkHandleAvailable, putHandle, SocialApiError } from "./api";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
+import { readDeviceToken } from "./storage";
 
 const NAME_KEY = "ofiny_name";
 
@@ -61,26 +62,37 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
       setAvailable(null);
       setReason(null);
       setSuggestions([]);
+      setError(null);
       return;
     }
     setChecking(true);
+    setError(null);
     debounceRef.current = window.setTimeout(() => {
-      void checkHandleAvailable(handle)
-        .then((res) => {
+      void (async () => {
+        try {
+          if (!readDeviceToken()) {
+            await refreshAccount();
+          }
+          const res = await checkHandleAvailable(handle);
           setAvailable(res.available);
           setReason(res.reason ?? null);
           setSuggestions(res.suggestions ?? []);
-        })
-        .catch(() => {
+          setError(null);
+        } catch {
           setAvailable(null);
           setReason(null);
-        })
-        .finally(() => setChecking(false));
+          setSuggestions([]);
+          // Never leave a blank status + permanently disabled Save.
+          setError(t("friendsOffline"));
+        } finally {
+          setChecking(false);
+        }
+      })();
     }, 350);
     return () => {
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
-  }, [value]);
+  }, [value, refreshAccount, t]);
 
   async function save() {
     if (saving || onCooldown) return;

@@ -597,7 +597,7 @@ describe("issue #110 reports + UI contracts", () => {
       path.join(repoRoot, "client/src/social/FriendsSheet.tsx"),
       "utf8",
     );
-    assert.match(friendsSource, /dir=\{query \? \"ltr\" : undefined\}/);
+    assert.match(friendsSource, /dir=\{query \? \"ltr\" : \"auto\"\}/);
     // Exactly one DM button markup site per accepted friend row.
     const dmBtnMatches = friendsSource.match(/friends-dm-btn/g) ?? [];
     assert.equal(dmBtnMatches.length, 1);

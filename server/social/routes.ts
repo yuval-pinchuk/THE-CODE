@@ -180,7 +180,9 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
   app.put("/api/account/handle", requireAuth, (req: AuthedRequest, res) => {
     const me = req.socialUser!;
     const handle = typeof req.body?.handle === "string" ? req.body.handle : "";
-    const result = setHandle(getSocialDb(), me, handle);
+    const displayName =
+      typeof req.body?.displayName === "string" ? req.body.displayName : undefined;
+    const result = setHandle(getSocialDb(), me, handle, Date.now(), displayName);
     if (!result.ok) {
       res.status(result.status).json({
         code: result.code,

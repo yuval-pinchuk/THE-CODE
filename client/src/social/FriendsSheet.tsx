@@ -13,6 +13,7 @@ import {
   type SearchCard,
 } from "./api";
 import { copyText } from "./copyText";
+import { distinctDisplayName } from "./displayName";
 import { CopyIcon, DmIcon, FriendsIcon } from "./icons";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
@@ -24,6 +25,28 @@ type Props = {
   onOpenFriendProfile?: (friendUserId: string) => void;
   onOpenDm?: (friendUserId: string) => void;
 };
+
+function NameAndHandle({
+  displayName,
+  handle,
+}: {
+  displayName: string | null | undefined;
+  handle: string | null | undefined;
+}) {
+  const name = distinctDisplayName(displayName, handle);
+  return (
+    <>
+      {name ? <p className="social-name">{name}</p> : null}
+      {handle ? (
+        <p>
+          <bdi className="nl-handle" dir="ltr">
+            @{handle}
+          </bdi>
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 export default function FriendsSheet({
   onClose,
@@ -60,6 +83,31 @@ export default function FriendsSheet({
     confirmLabel: string;
     onConfirm: () => void;
   }>(null);
+
+  // Keep search-card relation in sync after accept/decline/remove so "ממתינה"
+  // never sticks above a card that is already a friend.
+  useEffect(() => {
+    setSearchResult((prev) => {
+      if (!prev || prev.relation === "self") return prev;
+      if (friends.some((f) => f.userId === prev.userId)) {
+        return prev.relation === "friend" ? prev : { ...prev, relation: "friend" };
+      }
+      if (outgoing.some((r) => r.userId === prev.userId)) {
+        return prev.relation === "outgoing" ? prev : { ...prev, relation: "outgoing" };
+      }
+      if (incoming.some((r) => r.userId === prev.userId)) {
+        return prev.relation === "incoming" ? prev : { ...prev, relation: "incoming" };
+      }
+      if (
+        prev.relation === "friend" ||
+        prev.relation === "outgoing" ||
+        prev.relation === "incoming"
+      ) {
+        return { ...prev, relation: "none" };
+      }
+      return prev;
+    });
+  }, [friends, incoming, outgoing]);
 
   async function onSearch() {
     if (!account?.handle) {
@@ -211,7 +259,7 @@ export default function FriendsSheet({
         <div className="social-search-row">
           <input
             className="social-search-input"
-            dir={query ? "ltr" : undefined}
+            dir={query ? "ltr" : "auto"}
             placeholder={t("friendsSearchPlaceholder")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -241,17 +289,19 @@ export default function FriendsSheet({
                   ? sanitizeAvatar(searchResult.avatar)
                   : defaultAvatar()
               }
-              name={searchResult.displayName || searchResult.handle || "?"}
+              name={
+                distinctDisplayName(searchResult.displayName, searchResult.handle) ||
+                searchResult.handle ||
+                "?"
+              }
               size={40}
               decorative
             />
             <div className="social-search-meta">
-              <p className="social-name">{searchResult.displayName || "—"}</p>
-              <p>
-                <bdi className="nl-handle" dir="ltr">
-                  @{searchResult.handle}
-                </bdi>
-              </p>
+              <NameAndHandle
+                displayName={searchResult.displayName}
+                handle={searchResult.handle}
+              />
             </div>
             {searchResult.relation === "self" ? (
               <span className="social-chip">{t("friendsSelf")}</span>
@@ -322,12 +372,10 @@ export default function FriendsSheet({
                         decorative
                       />
                       <div className="social-row-meta">
-                        <p className="social-name">{friend.displayName || "—"}</p>
-                        <p>
-                          <bdi className="nl-handle" dir="ltr">
-                            @{friend.handle}
-                          </bdi>
-                        </p>
+                        <NameAndHandle
+                          displayName={friend.displayName}
+                          handle={friend.handle}
+                        />
                         <p className="social-presence">
                           <span
                             className={`social-presence-dot presence-${friend.presence}`}
@@ -441,12 +489,7 @@ export default function FriendsSheet({
                         decorative
                       />
                       <div className="social-row-meta">
-                        <p className="social-name">{req.displayName || "—"}</p>
-                        <p>
-                          <bdi className="nl-handle" dir="ltr">
-                            @{req.handle}
-                          </bdi>
-                        </p>
+                        <NameAndHandle displayName={req.displayName} handle={req.handle} />
                       </div>
                       <div className="social-row-actions social-row-actions--inline">
                         <button
@@ -484,12 +527,7 @@ export default function FriendsSheet({
                         decorative
                       />
                       <div className="social-row-meta">
-                        <p className="social-name">{req.displayName || "—"}</p>
-                        <p>
-                          <bdi className="nl-handle" dir="ltr">
-                            @{req.handle}
-                          </bdi>
-                        </p>
+                        <NameAndHandle displayName={req.displayName} handle={req.handle} />
                       </div>
                       <button
                         type="button"

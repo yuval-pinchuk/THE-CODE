@@ -186,10 +186,16 @@ export function checkHandleAvailable(handle: string): Promise<HandleAvailability
   );
 }
 
-export function putHandle(handle: string): Promise<{ handle: string; nextChangeAt: number | null }> {
+export function putHandle(
+  handle: string,
+  displayName?: string,
+): Promise<{ handle: string; nextChangeAt: number | null }> {
   return socialFetch("/api/account/handle", {
     method: "PUT",
-    body: JSON.stringify({ handle }),
+    body: JSON.stringify({
+      handle,
+      ...(displayName ? { displayName } : {}),
+    }),
   });
 }
 

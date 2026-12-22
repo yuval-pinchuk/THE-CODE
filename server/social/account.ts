@@ -193,6 +193,7 @@ export function setHandle(
   user: UserRow,
   rawHandle: string,
   now = Date.now(),
+  displayNameRaw?: string,
 ): SetHandleResult {
   const availability = checkHandleAvailability(db, rawHandle, user.id, now);
   if (!availability.available || !availability.handle || !availability.handleLower) {
@@ -215,14 +216,17 @@ export function setHandle(
 
   const nextHandle = availability.handle;
   const nextLower = availability.handleLower;
+  const displayName = sanitizeDisplayName(displayNameRaw);
 
   // Same handle (case change only) — allow without consuming cooldown.
   if (user.handle_lower === nextLower) {
-    db.prepare(`UPDATE users SET handle = ?, last_seen_at = ? WHERE id = ?`).run(
-      nextHandle,
-      now,
-      user.id,
-    );
+    db.prepare(
+      `UPDATE users SET
+         handle = ?,
+         display_name = COALESCE(?, display_name),
+         last_seen_at = ?
+       WHERE id = ?`,
+    ).run(nextHandle, displayName, now, user.id);
     return {
       ok: true,
       handle: nextHandle,
@@ -255,9 +259,11 @@ export function setHandle(
       db.prepare(
         `UPDATE users SET
            handle = ?, handle_lower = ?, handle_changes = 1,
-           handle_changed_at = NULL, last_seen_at = ?
+           handle_changed_at = NULL,
+           display_name = COALESCE(?, display_name),
+           last_seen_at = ?
          WHERE id = ?`,
-      ).run(again.handle, again.handleLower, now, user.id);
+      ).run(again.handle, again.handleLower, displayName, now, user.id);
       return { ok: true as const, handle: again.handle, nextChangeAt: null };
     });
     try {
@@ -324,9 +330,10 @@ export function setHandle(
       `UPDATE users SET
          handle = ?, handle_lower = ?,
          handle_changed_at = ?, handle_changes = handle_changes + 1,
+         display_name = COALESCE(?, display_name),
          last_seen_at = ?
        WHERE id = ?`,
-    ).run(nextHandle, nextLower, now, now, user.id);
+    ).run(nextHandle, nextLower, now, displayName, now, user.id);
 
     return {
       ok: true as const,

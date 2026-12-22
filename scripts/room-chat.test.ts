@@ -287,6 +287,11 @@ describe("issue #108 room chat", { concurrency: false }, () => {
     assert.match(cssSource, /prefers-reduced-motion:\s*reduce/);
     assert.match(cssSource, /html\[dir="rtl"\] \.chat-send svg \{\s*transform:\s*scaleX\(-1\)/);
     assert.match(cssSource, /\.header-tools-end \{[\s\S]*gap:\s*var\(--chat-btn-gap\)/);
+    assert.match(cssSource, /\.chat-quick \{[\s\S]*mask-image:\s*linear-gradient/);
+    assert.match(
+      cssSource,
+      /html\[dir="rtl"\] \.chat-quick \{[\s\S]*mask-image:\s*linear-gradient\(to left/,
+    );
   });
 
   test("sheet a11y: dialog, mute aria-pressed, log polite only when open", () => {

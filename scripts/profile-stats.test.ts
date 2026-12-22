@@ -308,7 +308,7 @@ describe("issue #111 copy + client markup", () => {
     assert.match(profile, /trophy\.svg/);
     assert.match(profile, /stats\.svg/);
     assert.match(friends, /onOpenMyProfile/);
-    assert.match(friends, /dir=\{query \? "ltr" : undefined\}/);
+    assert.match(friends, /dir=\{query \? "ltr" : "auto"\}/);
     assert.match(app, /setProfileTarget/);
     assert.match(app, /reportComputerMatchStats/);
     assert.match(app, /showResults \|\| settlementPopup/);

@@ -14,6 +14,7 @@ import {
   type MyStatsResponse,
 } from "./api";
 import AchievementsPanel from "./AchievementsPanel";
+import { distinctDisplayName } from "./displayName";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
 import { readCachedMyStats, writeCachedMyStats } from "./storage";
@@ -159,12 +160,14 @@ export default function ProfileSheet({
     void load();
   }, [load]);
 
-  const displayName = isSelf
-    ? social.account?.displayName || social.account?.handle || "—"
-    : friendProfile?.displayName || target.friend.displayName || "—";
   const handle = isSelf
     ? social.account?.handle
     : friendProfile?.handle || target.friend.handle;
+  const rawDisplayName = isSelf
+    ? social.account?.displayName
+    : friendProfile?.displayName || target.friend.displayName;
+  const shownName = distinctDisplayName(rawDisplayName, handle);
+  const avatarLabel = shownName || handle || "?";
   const avatarRaw = isSelf
     ? social.account?.avatar
     : friendProfile?.avatar || target.friend.avatar;
@@ -217,14 +220,18 @@ export default function ProfileSheet({
         </div>
 
         <div className="profile-identity">
-          <Avatar avatar={avatar} name={displayName} size={64} decorative />
+          <Avatar avatar={avatar} name={avatarLabel} size={64} decorative />
           <div className="profile-identity-meta">
             <div className="nl-name-handle">
-              <span className="profile-display-name">{displayName}</span>
+              {shownName ? (
+                <span className="profile-display-name">{shownName}</span>
+              ) : null}
               {handle ? (
                 <bdi className="nl-handle" dir="ltr">
                   @{handle}
                 </bdi>
+              ) : !shownName ? (
+                <span className="profile-display-name">—</span>
               ) : null}
             </div>
             {!isSelf && friendProfile ? (
@@ -287,7 +294,7 @@ export default function ProfileSheet({
             <button
               type="button"
               role="tab"
-              className={`profile-view-tab ach-inline-btn${view === "stats" ? " is-active" : ""}`}
+              className={`profile-view-tab${view === "stats" ? " is-active" : ""}`}
               aria-selected={view === "stats"}
               onClick={() => setView("stats")}
             >
@@ -296,7 +303,7 @@ export default function ProfileSheet({
             <button
               type="button"
               role="tab"
-              className={`profile-view-tab ach-inline-btn${view === "achievements" ? " is-active" : ""}`}
+              className={`profile-view-tab${view === "achievements" ? " is-active" : ""}`}
               aria-selected={view === "achievements"}
               onClick={() => setView("achievements")}
             >

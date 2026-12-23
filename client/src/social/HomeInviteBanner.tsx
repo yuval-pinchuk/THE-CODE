@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import Avatar from "../components/Avatar";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useI18n } from "../i18n/I18nProvider";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
@@ -9,6 +8,8 @@ import {
   SocialApiError,
   type PendingRoomInvite,
 } from "./api";
+import { openPlayerCard } from "./openPlayerCard";
+import PlayerAvatarButton from "./PlayerAvatarButton";
 import { useSocialSurfaceOpen } from "./socialGate";
 import { useChatSheetOpen } from "../chatGate";
 
@@ -117,7 +118,7 @@ export default function HomeInviteBanner({
   return (
     <>
       <div className="home-invite-banner" role="status" aria-live="polite">
-        <Avatar
+        <PlayerAvatarButton
           avatar={
             latest.from?.avatar
               ? sanitizeAvatar(latest.from.avatar)
@@ -125,7 +126,17 @@ export default function HomeInviteBanner({
           }
           name={senderName}
           size={40}
-          decorative
+          ariaLabel={t("playerCardOpenAria", {
+            handle: latest.from?.handle ? `@${latest.from.handle}` : senderName,
+          })}
+          onOpen={() =>
+            openPlayerCard({
+              userId: latest.from?.userId ?? null,
+              name: senderName,
+              handle: latest.from?.handle ?? null,
+              avatar: latest.from?.avatar ?? null,
+            })
+          }
         />
         <div className="home-invite-banner-copy">
           <p className="home-invite-banner-title">

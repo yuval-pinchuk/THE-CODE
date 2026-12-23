@@ -51,6 +51,14 @@ export type ProfileTargetState =
   | { kind: "self"; view?: "stats" | "achievements" }
   | { kind: "friend"; friendUserId: string };
 
+/** Compact Player Profile Card target (#131). Guest when !userId or !handle. */
+export type PlayerCardTargetState = {
+  userId: string | null;
+  name: string;
+  handle?: string | null;
+  avatar?: unknown | null;
+} | null;
+
 type SocialState = {
   ready: boolean;
   account: AccountSnapshot | null;
@@ -66,12 +74,15 @@ type SocialState = {
   handleOpen: boolean;
   /** Own profile or a friend's userId for ProfileSheet (#111/#112). */
   profileTarget: ProfileTargetState;
+  /** Compact player profile card (#131) — allowed mid-game. */
+  playerCardTarget: PlayerCardTargetState;
   /** Unseen achievement unlocks waiting for the non-blocking banner (#112). */
   pendingAchievements: PendingAchievementUnlock[];
   dmFriendId: string | null;
   setFriendsOpen: (open: boolean) => void;
   setHandleOpen: (open: boolean) => void;
   setProfileTarget: (target: ProfileTargetState) => void;
+  setPlayerCardTarget: (target: PlayerCardTargetState) => void;
   setDmFriendId: (id: string | null) => void;
   setToast: (message: string | null) => void;
   setPendingAddTarget: (target: { userId: string; name: string } | null) => void;
@@ -106,6 +117,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [handleOpen, setHandleOpen] = useState(false);
   const [profileTarget, setProfileTarget] = useState<ProfileTargetState>(null);
+  const [playerCardTarget, setPlayerCardTarget] = useState<PlayerCardTargetState>(null);
   const [pendingAchievements, setPendingAchievements] = useState<
     PendingAchievementUnlock[]
   >([]);
@@ -403,11 +415,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friendsOpen,
       handleOpen,
       profileTarget,
+      playerCardTarget,
       pendingAchievements,
       dmFriendId,
       setFriendsOpen,
       setHandleOpen,
       setProfileTarget,
+      setPlayerCardTarget,
       setDmFriendId,
       setToast,
       setPendingAddTarget,
@@ -437,6 +451,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       friendsOpen,
       handleOpen,
       profileTarget,
+      playerCardTarget,
       dmFriendId,
       refreshAccount,
       refreshFriends,

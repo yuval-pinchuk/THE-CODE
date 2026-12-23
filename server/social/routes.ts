@@ -48,6 +48,7 @@ import { allowFriendRequest, allowHandleSearch } from "./rateLimit.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
 import {
   getFriendStats,
+  getPublicProfile,
   getStatsBundle,
   recordMatchStats,
   setStatsPublic,
@@ -431,6 +432,37 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
     res.json({
       profile: result.profile,
       hidden: false,
+      stats: result.stats,
+    });
+  });
+
+  // —— Issue #131: compact public player profile card ——
+  app.get("/api/users/:userId/public-profile", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    if (!allowHandleSearch(me.id)) {
+      res.status(429).json({ code: "rate_limited" });
+      return;
+    }
+    const userId = String(req.params.userId ?? "");
+    const result = getPublicProfile(getSocialDb(), me, userId);
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code, message: result.message });
+      return;
+    }
+    if (result.statsHidden) {
+      res.json({
+        profile: result.profile,
+        relation: result.relation,
+        ...(result.requestId ? { requestId: result.requestId } : {}),
+        statsHidden: true,
+      });
+      return;
+    }
+    res.json({
+      profile: result.profile,
+      relation: result.relation,
+      ...(result.requestId ? { requestId: result.requestId } : {}),
+      statsHidden: false,
       stats: result.stats,
     });
   });

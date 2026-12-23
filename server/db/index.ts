@@ -46,6 +46,19 @@ export function migrateSocialDb(db: SocialDb): void {
   db.exec(schemaSql());
   // Existing production DBs keep CREATE TABLE IF NOT EXISTS; add rank safely.
   ensureColumn(db, "match_stat_events", "rank", "INTEGER");
+  // Issue #131 D6: every active user gets a privacy row (default stats_public=1).
+  // Guard deleted_at — legacy test DBs may lack the column while users still exists.
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+  if (userCols.some((col) => col.name === "id")) {
+    const where = userCols.some((col) => col.name === "deleted_at")
+      ? "WHERE deleted_at IS NULL"
+      : "";
+    db.prepare(
+      `INSERT OR IGNORE INTO user_privacy (user_id, stats_public, all_current_streak, all_best_streak, updated_at)
+       SELECT id, 1, 0, 0, CAST(strftime('%s','now') AS INTEGER) * 1000
+       FROM users ${where}`,
+    ).run();
+  }
   const insert = db.prepare(
     "INSERT OR IGNORE INTO reserved_handles(handle_lower) VALUES (?)",
   );

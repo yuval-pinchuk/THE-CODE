@@ -63,6 +63,7 @@ type Props = {
   onBack: () => void;
   onClose: () => void;
   onJoinRoom: (roomCode: string) => void;
+  onOpenPlayerCard?: () => void;
 };
 
 export default function DmSheet({
@@ -70,11 +71,14 @@ export default function DmSheet({
   lobbyRoomCode,
   myUserId,
   onBack,
-  onClose,
+  onClose: _onClose,
   onJoinRoom,
+  onOpenPlayerCard,
 }: Props) {
-  const { t } = useI18n();
+  void _onClose;
+  const { t, locale } = useI18n();
   const { refreshFriends, setToast } = useSocial();
+  const rtl = locale === "he";
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onBack);
   useBackHandler(onBack, true, BackPriority.social);
@@ -297,46 +301,67 @@ export default function DmSheet({
     >
       <div className="social-friends-sheet dm-sheet">
         <div className="dm-sheet-head">
-          <button type="button" className="social-icon-btn" aria-label={t("dmBack")} onClick={onBack}>
-            ←
-          </button>
-          <Avatar
-            avatar={friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()}
-            name={friend.displayName || friend.handle || "?"}
-            size={40}
-            decorative
-          />
-          <div className="dm-sheet-head-meta">
-            <h2 id={titleId} className="social-dialog-title dm-sheet-title" tabIndex={-1} data-dialog-initial-focus="">
-              <span className="social-name">{friend.displayName || "—"}</span>
-            </h2>
-            <p className="dm-sheet-handle">
-              <bdi className="nl-handle" dir="ltr">
-                @{handle}
-              </bdi>
-            </p>
-            <p className="social-presence">
-              <span className={`social-presence-dot presence-${friend.presence}`} aria-hidden="true" />
-              {friend.presence === "online"
-                ? t("presenceOnline")
-                : friend.presence === "in_room"
-                  ? t("presenceInRoom")
-                  : t("presenceOffline")}
-            </p>
-          </div>
           <button
             type="button"
-            className={`social-icon-btn${muted ? " is-active" : ""}`}
-            aria-label={muted ? t("dmUnmute") : t("dmMute")}
-            aria-pressed={muted}
-            onClick={() => void toggleMute()}
+            className="social-icon-btn dm-sheet-head-back"
+            aria-label={t("dmBack")}
+            onClick={onBack}
           >
-            <MuteIcon />
+            {rtl ? "→" : "←"}
           </button>
-          <div className="social-row-actions">
+          <div className="dm-sheet-head-identity">
+            {onOpenPlayerCard ? (
+              <button
+                type="button"
+                className="player-avatar-btn"
+                aria-label={t("playerCardOpenAria", {
+                  handle: handle ? `@${handle}` : friend.displayName || "?",
+                })}
+                onClick={onOpenPlayerCard}
+                style={{ width: 44, height: 44, minWidth: 44, minHeight: 44, flex: "0 0 auto" }}
+              >
+                <Avatar
+                  avatar={friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()}
+                  name={friend.displayName || friend.handle || "?"}
+                  size={36}
+                  decorative
+                />
+              </button>
+            ) : (
+              <Avatar
+                avatar={friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()}
+                name={friend.displayName || friend.handle || "?"}
+                size={36}
+                decorative
+              />
+            )}
+            <div className="dm-sheet-head-identity-meta">
+              <h2
+                id={titleId}
+                className="social-dialog-title dm-sheet-title"
+                tabIndex={-1}
+                data-dialog-initial-focus=""
+              >
+                <span className="dm-sheet-head-line">
+                  <bdi className="nl-handle" dir="ltr">
+                    @{handle}
+                  </bdi>
+                </span>
+              </h2>
+              <p className="social-presence dm-sheet-head-presence">
+                <span className={`social-presence-dot presence-${friend.presence}`} aria-hidden="true" />
+                {friend.presence === "online"
+                  ? t("presenceOnline")
+                  : friend.presence === "in_room"
+                    ? t("presenceInRoom")
+                    : t("presenceOffline")}
+              </p>
+            </div>
+          </div>
+          <div className="dm-sheet-head-actions social-row-actions">
             <button
               type="button"
-              className="social-icon-btn"
+              className="social-icon-btn dm-sheet-head-menu"
               aria-label={t("friendsMenu")}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
@@ -345,6 +370,26 @@ export default function DmSheet({
             </button>
             {menuOpen ? (
               <div className="social-menu">
+                {onOpenPlayerCard ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenPlayerCard();
+                    }}
+                  >
+                    {t("dmViewProfile")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void toggleMute();
+                  }}
+                >
+                  <MuteIcon /> {muted ? t("dmUnmute") : t("dmMute")}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -353,6 +398,29 @@ export default function DmSheet({
                   }}
                 >
                   <ReportIcon /> {t("dmReport")}
+                </button>
+                <hr className="social-menu-divider" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirm({
+                      message: t("friendsRemoveAsk", {
+                        name: friend.displayName || friend.handle || "",
+                      }),
+                      confirmLabel: t("dmRemoveFriend"),
+                      onConfirm: () => {
+                        setConfirm(null);
+                        void friendAction(friend.friendshipId, "remove").then(() => {
+                          setCanSend(false);
+                          setCloseReason("unfriended");
+                          void refreshFriends();
+                        });
+                      },
+                    });
+                  }}
+                >
+                  {t("dmRemoveFriend")}
                 </button>
                 <button
                   type="button"
@@ -376,34 +444,9 @@ export default function DmSheet({
                 >
                   {t("dmBlock")}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setConfirm({
-                      message: t("friendsRemoveAsk", {
-                        name: friend.displayName || friend.handle || "",
-                      }),
-                      confirmLabel: t("dmRemoveFriend"),
-                      onConfirm: () => {
-                        setConfirm(null);
-                        void friendAction(friend.friendshipId, "remove").then(() => {
-                          setCanSend(false);
-                          setCloseReason("unfriended");
-                          void refreshFriends();
-                        });
-                      },
-                    });
-                  }}
-                >
-                  {t("dmRemoveFriend")}
-                </button>
               </div>
             ) : null}
           </div>
-          <button type="button" className="settings-icon-btn" aria-label={t("dmClose")} onClick={onClose}>
-            ✕
-          </button>
         </div>
 
         {muted ? (

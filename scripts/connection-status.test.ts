@@ -200,10 +200,12 @@ test("disconnected socket shows lost → reconnecting → unreachable with Retry
     retry.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   });
   assert.ok(connectCalls > before);
-  assert.match(host.textContent ?? "", /Reconnecting to server|Back online/);
+  // Mock ensureConnected emits connect immediately → banner clears (no "restored" flash).
+  assert.equal(host.querySelector(".connection-banner.tone-ok"), null);
+  assert.doesNotMatch(host.textContent ?? "", /Back online|החיבור חזר/);
 });
 
-test("socket connect replaces the unreachable banner with back-online", async () => {
+test("socket connect hides the unreachable banner without a restored banner", async () => {
   await renderBanner("en");
   await act(async () => {
     manager.emit("reconnect_failed");
@@ -213,8 +215,27 @@ test("socket connect replaces the unreachable banner with back-online", async ()
   await act(async () => {
     socketEmitter.emit("connect");
   });
-  assert.ok(host.querySelector(".connection-banner.tone-ok"));
-  assert.match(host.textContent ?? "", /Back online/);
+  assert.equal(host.querySelector(".connection-banner"), null);
+  assert.doesNotMatch(host.textContent ?? "", /Back online|החיבור חזר/);
+});
+
+test("red offline banner stays hidden while document is hidden", async () => {
+  Object.defineProperty(win.document, "visibilityState", {
+    configurable: true,
+    get: () => "hidden",
+  });
+  await renderBanner("en");
+  await act(async () => {
+    manager.emit("reconnect_failed");
+  });
+  assert.equal(host.querySelector(".connection-banner.tone-bad"), null);
+});
+
+test("foreground resume uses a 4–5s grace before showing red offline", () => {
+  assert.match(source, /4500/);
+  assert.match(source, /visibilitychange/);
+  assert.match(source, /appStateChange/);
+  assert.doesNotMatch(source, /"back"|backOnline/);
 });
 
 test("navigator offline shows the unreachable banner in Hebrew RTL", async () => {

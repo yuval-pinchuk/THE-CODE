@@ -391,8 +391,14 @@ export default function PlayerProfileCard({
             ) : null}
             {relation === "friend" ? (
               <div className="player-card-cta-row">
-                <button type="button" className="btn btn-ghost player-card-cta-btn" disabled>
-                  {t("playerCardFriends")}
+                <button
+                  type="button"
+                  className="btn player-card-cta-btn player-card-friend-btn"
+                  disabled
+                  aria-label={t("friendStatusLabel")}
+                  title={t("friendStatusLabel")}
+                >
+                  {t("friendStatusLabel")} ✓
                 </button>
                 <button
                   type="button"

@@ -213,19 +213,20 @@ describe("issue #108 room chat", { concurrency: false }, () => {
     assert.match(indexSource, /chat:error/);
   });
 
-  test("client header: chat only in multiplayer, beside gear, never on Home/Vs Computer", () => {
+  test("client header: messages entry in multiplayer and vs-computer, never Home/Daily", () => {
     assert.match(appSource, /showChatEntry/);
-    assert.match(appSource, /!state\.vsComputer/);
+    assert.match(appSource, /!dailyActive/);
     assert.match(appSource, /header-tools-end/);
     assert.match(appSource, /ChatEntryButton/);
     assert.match(chatSource, /className="chat-entry"/);
     assert.match(chatSource, /dir="ltr"/);
     assert.match(chatSource, /9\+/);
-    // Hidden when vsComputer or no room — Home/guide/reconnect gated.
+    // Room chat socket only when multiplayer; Daily Challenge excluded.
     assert.match(
       appSource,
-      /showChatEntry = Boolean\(\s*launchDone && !guide && !reconnecting && state && !state\.vsComputer,\s*\)/,
+      /showChatEntry = Boolean\(\s*launchDone && !guide && !reconnecting && state && !dailyActive,\s*\)/,
     );
+    assert.match(appSource, /roomChatEnabled = Boolean\(showChatEntry && state && !state\.vsComputer\)/);
   });
 
   test("mutual exclusion with Settings, Avatar/Shop, podium, and coin popup", () => {

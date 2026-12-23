@@ -122,6 +122,10 @@ export default function Lobby({
   const avatarApi = useAvatarOptional();
   const social = useSocialOptional();
   const [invitePickerOpen, setInvitePickerOpen] = useState(false);
+  const [lockPending, setLockPending] = useState(false);
+  useEffect(() => {
+    setLockPending(false);
+  }, [state?.locked]);
   const seatedSocialIds = useMemo(() => {
     const ids = new Set<string>();
     for (const p of state?.players ?? []) {
@@ -800,15 +804,18 @@ export default function Lobby({
           ))}
         </div>
       ) : null}
-      {me?.isManager ? (
-        <button
-          type="button"
-          className="btn btn-ghost"
-          style={{ width: "100%", minHeight: 48, marginBottom: "0.65rem" }}
-          onClick={() => onToggleLock?.(!state.locked)}
-        >
-          {state.locked ? t("unlockRoom") : t("lockRoom")}
-        </button>
+      {!state.vsComputer ? (
+        <RoomPrivacyControl
+          locked={Boolean(state.locked)}
+          isHost={Boolean(me?.isManager)}
+          busy={lockPending}
+          onToggle={(next) => {
+            if (!onToggleLock || lockPending) return;
+            if (next === Boolean(state.locked)) return;
+            setLockPending(true);
+            onToggleLock(next);
+          }}
+        />
       ) : null}
       {me?.isManager ? (
         <button
@@ -835,6 +842,125 @@ export default function Lobby({
           onClose={() => setInvitePickerOpen(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M3.5 12h17M12 3.5c2.5 2.8 3.8 5.6 3.8 8.5S14.5 17.7 12 20.5C9.5 17.7 8.2 14.9 8.2 12S9.5 6.3 12 3.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function RoomPrivacyControl({
+  locked,
+  isHost,
+  busy,
+  onToggle,
+}: {
+  locked: boolean;
+  isHost: boolean;
+  busy: boolean;
+  onToggle: (locked: boolean) => void;
+}) {
+  const { t, locale } = useI18n();
+  const labelId = "nl-privacy-label";
+  const publicSelected = !locked;
+  const privateSelected = locked;
+
+  function move(delta: number) {
+    if (busy) return;
+    // RTL: ArrowLeft moves to the next (private); LTR mirrors via document dir.
+    const rtl = locale === "he" || document.documentElement.dir === "rtl";
+    const goPrivate = rtl ? delta < 0 : delta > 0;
+    onToggle(goPrivate);
+  }
+
+  if (!isHost) {
+    return (
+      <div className="nl-privacy">
+        <span className="nl-privacy-pill" role="status">
+          {locked ? <LockIcon /> : <GlobeIcon />}
+          {locked ? t("privacyPillPrivate") : t("privacyPillPublic")}
+        </span>
+        <p className="nl-privacy-caption" aria-live="polite">
+          {locked ? t("privacyPrivateHint") : t("privacyPublicHint")}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="nl-privacy">
+      <span id={labelId} className="nl-privacy-label">
+        {t("privacyLabel")}
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        aria-busy={busy || undefined}
+        className="nl-privacy-toggle"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            move(-1);
+          } else if (event.key === "ArrowRight") {
+            event.preventDefault();
+            move(1);
+          } else if (event.key === "Home") {
+            event.preventDefault();
+            onToggle(false);
+          } else if (event.key === "End") {
+            event.preventDefault();
+            onToggle(true);
+          }
+        }}
+      >
+        <button
+          type="button"
+          role="radio"
+          className="nl-privacy-toggle__seg"
+          aria-checked={publicSelected}
+          tabIndex={publicSelected ? 0 : -1}
+          disabled={busy}
+          onClick={() => onToggle(false)}
+        >
+          <GlobeIcon />
+          {t("privacyPublic")}
+        </button>
+        <button
+          type="button"
+          role="radio"
+          className="nl-privacy-toggle__seg"
+          aria-checked={privateSelected}
+          tabIndex={privateSelected ? 0 : -1}
+          disabled={busy}
+          onClick={() => onToggle(true)}
+        >
+          <LockIcon />
+          {t("privacyPrivate")}
+        </button>
+      </div>
+      <p className="nl-privacy-caption" aria-live="polite">
+        {locked ? t("privacyPrivateHint") : t("privacyPublicHint")}
+      </p>
     </div>
   );
 }

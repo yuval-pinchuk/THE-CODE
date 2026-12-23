@@ -72,7 +72,10 @@ describe("issue #107 in-room Avatar & Shop", { concurrency: false }, () => {
       /showAvatarEntry = Boolean\(\s*launchDone && !guide && !reconnecting && \(Boolean\(state\) \|\| gearMode != null\),\s*\)/,
     );
     // Waiting-for-restart has no gear, but still gets header tools for the entry.
-    assert.match(appSource, /showHeaderTools = Boolean\(gearMode \|\| showAvatarEntry\)/);
+    assert.match(
+      appSource,
+      /showHeaderTools = Boolean\(gearMode \|\| showAvatarEntry \|\| showChatEntry\)/,
+    );
     assert.match(appSource, /gearMode \? <SettingsGear onClick=\{openSettings\} \/> : null/);
     assert.match(appSource, /header-tools-end/);
     assert.match(appSource, /FriendsEntry/);

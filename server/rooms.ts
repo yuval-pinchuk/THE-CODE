@@ -37,6 +37,7 @@ import {
   scoreLine,
 } from "./game.js";
 import { clearSettlementsForTests, settleRoundForAbsentees } from "./settlements.js";
+import { INVITE_TTL_MS } from "../shared/dm.js";
 import { getSocialDb } from "./db/index.js";
 import { recordMatchStats } from "./social/stats.js";
 import { evaluateAchievements } from "./social/achievements.js";
@@ -526,6 +527,48 @@ function firstActive(room: Room, preferNonManager = true): string | null {
     if (nonManager) return nonManager.id;
   }
   return activeTurnPlayers(room)[0]?.id ?? null;
+}
+
+/**
+ * Starting player for a new multiplayer game/round.
+ * Uniform random among active seats when !vsComputer; human always first vs computer.
+ */
+function pickStartingPlayer(room: Room): string | null {
+  if (room.vsComputer) {
+    const human = room.players.find((p) => !p.isBot && stillTrying(p));
+    return human?.id ?? activeTurnPlayers(room)[0]?.id ?? null;
+  }
+  const active = activeTurnPlayers(room);
+  if (active.length === 0) return null;
+  if (active.length === 1) return active[0]!.id;
+  return active[randomInt(active.length)]!.id;
+}
+
+/**
+ * Locked (private) rooms reject tokenless joins unless this social user
+ * recently accepted a matching friend room invite for this exact room code.
+ * Requires authenticated socialUserId — room code / display name alone never bypass.
+ */
+function hasValidInviteBypass(socialUserId: string | null, roomCode: string): boolean {
+  if (!socialUserId) return false;
+  try {
+    const db = getSocialDb();
+    const cutoff = Date.now() - INVITE_TTL_MS;
+    const row = db
+      .prepare(
+        `SELECT 1 AS ok FROM room_invites
+         WHERE recipient_id = ?
+           AND room_code = ?
+           AND status = 'accepted'
+           AND responded_at IS NOT NULL
+           AND responded_at >= ?
+         LIMIT 1`,
+      )
+      .get(socialUserId, roomCode, cutoff) as { ok: number } | undefined;
+    return Boolean(row);
+  } catch {
+    return false;
+  }
 }
 
 export function clearAutomationTimers(room: Room): void {
@@ -1718,7 +1761,7 @@ export function joinRoom(
 
   const freshKick = denyIfKickedIdentity(room, { socialUserId, deviceId });
   if (freshKick) return freshKick;
-  if (room?.locked) {
+  if (room?.locked && !hasValidInviteBypass(socialUserId, room.code)) {
     return deny("This room is private.", "ROOM_LOCKED");
   }
   if (room?.kickedNames.has(name.toLowerCase())) {
@@ -2279,7 +2322,7 @@ export function setCode(
   const allReady = room.players.every((p) => p.secretGrid !== null);
   if (allReady) {
     room.phase = "playing";
-    room.turnPlayerId = firstActive(room);
+    room.turnPlayerId = pickStartingPlayer(room);
     bumpTurn(room);
   }
 

@@ -11,18 +11,23 @@ import {
 import type { AvatarConfig } from "@shared/avatar";
 import type { ChatMessage, PublicPlayer, QuickChatId } from "@shared/types";
 import { CHAT_MAX_LENGTH } from "@shared/types";
+import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { BackPriority, useBackHandler } from "../backStack";
 import { registerChatSheet } from "../chatGate";
 import { QUICK_CHAT_IDS, QUICK_CHAT_KEYS } from "../chatQuick";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import type { FriendCard } from "../social/api";
+import { DmIcon } from "../social/icons";
+import { openPlayerCard } from "../social/openPlayerCard";
+import PlayerAvatarButton from "../social/PlayerAvatarButton";
 import type { ChatLocalRow } from "../useRoomChat";
 import { useDialogA11y } from "../useDialogA11y";
-import PlayerAvatarButton from "../social/PlayerAvatarButton";
-import { openPlayerCard } from "../social/openPlayerCard";
 import Avatar from "./Avatar";
 
 const SWIPE_CLOSE_PX = 48;
+
+export type MessagesTab = "room" | "friends";
 
 function ChatBubbleIcon() {
   return (
@@ -58,21 +63,52 @@ function formatTime(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function badgeText(n: number): string {
+  return n > 9 ? "9+" : String(n);
+}
+
 type EntryProps = {
   muted: boolean;
+  /** Combined badge (room + DM). */
   unread: number;
   onOpen: () => void;
   entryRef?: React.RefObject<HTMLButtonElement | null>;
+  /** When true, use Messages aria copy (in-game / vs-computer). */
+  messagesMode?: boolean;
+  /** Unread friend DMs — used when room chat is muted but DMs remain. */
+  dmUnread?: number;
 };
 
-export function ChatEntryButton({ muted, unread, onOpen, entryRef }: EntryProps) {
+export function ChatEntryButton({
+  muted,
+  unread,
+  onOpen,
+  entryRef,
+  messagesMode = false,
+  dmUnread = 0,
+}: EntryProps) {
   const { t } = useI18n();
-  const aria = muted
-    ? t("chatOpenMutedAria")
-    : unread > 0
-      ? t("chatOpenUnreadAria", { n: unread > 9 ? "9+" : unread })
-      : t("chatOpenAria");
-  const badge = unread > 9 ? "9+" : String(unread);
+  let aria: string;
+  if (messagesMode) {
+    if (muted && dmUnread > 0) {
+      aria = t("messagesOpenMutedUnreadAria", { n: badgeText(dmUnread) });
+    } else if (muted) {
+      aria = t("messagesOpenMutedAria");
+    } else if (unread > 0) {
+      aria = t("messagesOpenUnreadAria", { n: badgeText(unread) });
+    } else {
+      aria = t("messagesOpenAria");
+    }
+  } else {
+    aria = muted
+      ? t("chatOpenMutedAria")
+      : unread > 0
+        ? t("chatOpenUnreadAria", { n: badgeText(unread) })
+        : t("chatOpenAria");
+  }
+  const showBadge = messagesMode
+    ? unread > 0
+    : !muted && unread > 0;
   return (
     <button
       ref={entryRef}
@@ -81,10 +117,10 @@ export function ChatEntryButton({ muted, unread, onOpen, entryRef }: EntryProps)
       aria-label={aria}
       onClick={onOpen}
     >
-      {muted ? <ChatMutedIcon /> : <ChatBubbleIcon />}
-      {!muted && unread > 0 ? (
+      {muted && !messagesMode ? <ChatMutedIcon /> : muted && dmUnread === 0 && unread === 0 ? <ChatMutedIcon /> : <ChatBubbleIcon />}
+      {showBadge ? (
         <span className="chat-badge" dir="ltr" aria-hidden="true">
-          {badge}
+          {badgeText(unread)}
         </span>
       ) : null}
     </button>
@@ -92,8 +128,8 @@ export function ChatEntryButton({ muted, unread, onOpen, entryRef }: EntryProps)
 }
 
 type SheetProps = {
-  roomCode: string;
-  playerId: string;
+  roomCode: string | null;
+  playerId: string | null;
   myTurn: boolean;
   muted: boolean;
   draft: string;
@@ -110,6 +146,18 @@ type SheetProps = {
   onSendQuick: (id: QuickChatId) => void;
   onRetry: (row: ChatLocalRow) => void;
   onClose: () => void;
+  /** Multiplayer shows both tabs; vs-computer shows friends list only. */
+  mode?: "multiplayer" | "vsComputer";
+  activeTab?: MessagesTab;
+  onTabChange?: (tab: MessagesTab) => void;
+  roomUnread?: number;
+  dmUnread?: number;
+  friends?: FriendCard[];
+  hasHandle?: boolean;
+  onOpenDm?: (friendUserId: string) => void;
+  /** Lobby / podium may offer handle; active play must not. */
+  allowHandlePrompt?: boolean;
+  onNeedHandle?: () => void;
 };
 
 export default function RoomChatSheet({
@@ -130,14 +178,29 @@ export default function RoomChatSheet({
   onSendQuick,
   onRetry,
   onClose,
+  mode = "multiplayer",
+  activeTab = "room",
+  onTabChange,
+  roomUnread = 0,
+  dmUnread = 0,
+  friends = [],
+  hasHandle = false,
+  onOpenDm,
+  allowHandlePrompt = false,
+  onNeedHandle,
 }: SheetProps) {
   const { t } = useI18n();
   const titleId = useId();
+  const roomPanelId = useId();
+  const friendsPanelId = useId();
   const dialogRef = useDialogA11y(true, onClose);
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; pointerId: number } | null>(null);
   const stickBottom = useRef(true);
   const [showNewPill, setShowNewPill] = useState(false);
+  const friendsOnly = mode === "vsComputer";
+  const tab: MessagesTab = friendsOnly ? "friends" : activeTab;
+  const showRoom = !friendsOnly && tab === "room";
 
   useBackHandler(onClose, true, BackPriority.chat);
   useEffect(() => registerChatSheet(), []);
@@ -168,12 +231,12 @@ export default function RoomChatSheet({
 
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (!el || muted) return;
+    if (!el || muted || !showRoom) return;
     if (stickBottom.current) {
       el.scrollTop = el.scrollHeight;
       setShowNewPill(false);
     }
-  }, [messages, locals, muted]);
+  }, [messages, locals, muted, showRoom]);
 
   function onListScroll() {
     const el = listRef.current;
@@ -188,9 +251,9 @@ export default function RoomChatSheet({
     const count = messages.length + locals.length;
     const grew = count > prevCount.current;
     prevCount.current = count;
-    if (muted || !grew) return;
+    if (muted || !grew || !showRoom) return;
     if (!stickBottom.current) setShowNewPill(true);
-  }, [messages.length, locals.length, muted]);
+  }, [messages.length, locals.length, muted, showRoom]);
 
   function scrollToLatest() {
     stickBottom.current = true;
@@ -231,7 +294,19 @@ export default function RoomChatSheet({
     sendDraft();
   }
 
+  function onTabsKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const rtl = document.documentElement.dir === "rtl";
+    const toFriends =
+      (event.key === "ArrowLeft" && rtl) || (event.key === "ArrowRight" && !rtl);
+    onTabChange?.(toFriends ? "friends" : "room");
+  }
+
   const canSend = Boolean(draft.trim()) && online && !rateLimited;
+  const title = friendsOnly
+    ? t("messagesFriendsTitleVs")
+    : t("messagesOpenAria");
 
   return (
     <div
@@ -263,22 +338,32 @@ export default function RoomChatSheet({
           }}
         >
           <h2 id={titleId} className="chat-title" tabIndex={-1} data-dialog-initial-focus="">
-            <RichText id="chatSheetTitle" values={{ code: roomCode }} />
+            {friendsOnly || !roomCode ? (
+              title
+            ) : tab === "room" ? (
+              <RichText id="chatSheetTitle" values={{ code: roomCode }} />
+            ) : (
+              title
+            )}
           </h2>
-          <button
-            type="button"
-            className="chat-mute-btn"
-            aria-pressed={muted}
-            aria-label={muted ? t("chatUnmuteAria") : t("chatMuteAria")}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => onMuteChange(!muted)}
-          >
-            {muted ? t("chatUnmute") : t("chatMute")}
-          </button>
+          {showRoom ? (
+            <button
+              type="button"
+              className="chat-mute-btn"
+              aria-pressed={muted}
+              aria-label={muted ? t("chatUnmuteAria") : t("chatMuteAria")}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onMuteChange(!muted)}
+            >
+              {muted ? t("chatUnmute") : t("chatMute")}
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             className="chat-close"
-            aria-label={t("chatCloseAria")}
+            aria-label={t("messagesCloseAria")}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={onClose}
           >
@@ -286,126 +371,296 @@ export default function RoomChatSheet({
           </button>
         </div>
 
-        {myTurn ? (
+        {!friendsOnly ? (
+          <div
+            className="msg-tabs"
+            role="tablist"
+            aria-label={t("messagesTabsAria")}
+            onKeyDown={onTabsKey}
+          >
+            <button
+              type="button"
+              role="tab"
+              id={`${roomPanelId}-tab`}
+              className="msg-tab"
+              aria-selected={tab === "room"}
+              aria-controls={roomPanelId}
+              tabIndex={tab === "room" ? 0 : -1}
+              aria-label={
+                roomUnread > 0
+                  ? t("messagesTabRoomUnreadAria", { n: badgeText(roomUnread) })
+                  : t("messagesTabRoom")
+              }
+              onClick={() => onTabChange?.("room")}
+            >
+              {t("messagesTabRoom")}
+              {roomUnread > 0 ? (
+                <span className="msg-tab-badge" dir="ltr" aria-hidden="true">
+                  {badgeText(roomUnread)}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id={`${friendsPanelId}-tab`}
+              className="msg-tab"
+              aria-selected={tab === "friends"}
+              aria-controls={friendsPanelId}
+              tabIndex={tab === "friends" ? 0 : -1}
+              aria-label={
+                dmUnread > 0
+                  ? t("messagesTabFriendsUnreadAria", { n: badgeText(dmUnread) })
+                  : t("messagesTabFriends")
+              }
+              onClick={() => onTabChange?.("friends")}
+            >
+              {t("messagesTabFriends")}
+              {dmUnread > 0 ? (
+                <span className="msg-tab-badge" dir="ltr" aria-hidden="true">
+                  {badgeText(dmUnread)}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        ) : null}
+
+        {showRoom && myTurn ? (
           <p className="chat-your-turn" role="status">
             {t("chatYourTurn")}
           </p>
         ) : null}
 
-        {muted ? (
-          <div className="chat-muted-banner" role="status">
-            {t("chatMutedBanner")}
+        {showRoom ? (
+          <div id={roomPanelId} role="tabpanel" aria-labelledby={`${roomPanelId}-tab`}>
+            {muted ? (
+              <div className="chat-muted-banner" role="status">
+                {t("chatMutedBanner")}
+              </div>
+            ) : (
+              <div className="chat-log-wrap">
+                <div
+                  ref={listRef}
+                  className="chat-log"
+                  role="log"
+                  aria-live="polite"
+                  aria-label={t("chatMessagesAria")}
+                  onScroll={onListScroll}
+                >
+                  {messages.length === 0 && locals.length === 0 ? (
+                    <div className="chat-empty">
+                      <p className="chat-empty-title">{t("chatEmptyTitle")}</p>
+                      <p className="chat-empty-body">{t("chatEmptyBody")}</p>
+                    </div>
+                  ) : (
+                    <>
+                      {messages.map((msg) => {
+                        const mine = msg.playerId === playerId;
+                        const sender = players.find((p) => p.id === msg.playerId) ?? null;
+                        return (
+                          <ChatRow
+                            key={msg.id}
+                            mine={mine}
+                            name={mine ? t("chatYou") : msg.name}
+                            avatar={mine ? selfAvatar : msg.avatar}
+                            time={formatTime(msg.ts)}
+                            body={bodyOf(msg)}
+                            sender={sender}
+                          />
+                        );
+                      })}
+                      {locals.map((row) => (
+                        <div key={row.localId} className="chat-local">
+                          <ChatRow
+                            mine
+                            name={t("chatYou")}
+                            avatar={selfAvatar}
+                            time={formatTime(row.ts)}
+                            body={bodyOf(row)}
+                            sender={null}
+                          />
+                          {row.status === "failed" ? (
+                            <div className="chat-failed">
+                              <span>{t("chatNotSent")}</span>
+                              <button type="button" className="chat-retry" onClick={() => onRetry(row)}>
+                                {t("chatRetry")}
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+                {showNewPill ? (
+                  <button type="button" className="chat-new-pill" onClick={scrollToLatest}>
+                    {t("chatNewMessagesPill")}
+                  </button>
+                ) : null}
+              </div>
+            )}
+
+            {!online ? (
+              <div className="chat-offline" role="status">
+                {t("chatOffline")}
+              </div>
+            ) : null}
+            {rateLimited ? (
+              <div className="chat-rate" role="status">
+                {t("chatRateLimited")}
+              </div>
+            ) : null}
+
+            <div className="chat-quick" role="group" aria-label={t("chatQuickLabel")}>
+              {QUICK_CHAT_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="chat-chip"
+                  disabled={!online || rateLimited}
+                  onClick={() => onSendQuick(id)}
+                >
+                  {t(QUICK_CHAT_KEYS[id])}
+                </button>
+              ))}
+            </div>
+
+            <form className="chat-composer" onSubmit={sendDraft}>
+              <textarea
+                className="chat-input"
+                rows={1}
+                maxLength={CHAT_MAX_LENGTH}
+                placeholder={t("chatInputPlaceholder")}
+                aria-label={t("chatInputAria")}
+                aria-describedby="chat-counter"
+                value={draft}
+                dir={draft ? "ltr" : "auto"}
+                disabled={!online}
+                onChange={(event) => onDraftChange(event.target.value.slice(0, CHAT_MAX_LENGTH))}
+                onKeyDown={onComposerKey}
+              />
+              <span id="chat-counter" className="sr-only">
+                {t("chatCounterAria", { n: draft.length })}
+              </span>
+              <button type="submit" className="chat-send" aria-label={t("chatSendAria")} disabled={!canSend}>
+                <SendIcon />
+              </button>
+            </form>
           </div>
         ) : (
-          <div className="chat-log-wrap">
-            <div
-              ref={listRef}
-              className="chat-log"
-              role="log"
-              aria-live="polite"
-              aria-label={t("chatMessagesAria")}
-              onScroll={onListScroll}
-            >
-              {messages.length === 0 && locals.length === 0 ? (
-                <div className="chat-empty">
-                  <p className="chat-empty-title">{t("chatEmptyTitle")}</p>
-                  <p className="chat-empty-body">{t("chatEmptyBody")}</p>
-                </div>
-              ) : (
-                <>
-                  {messages.map((msg) => {
-                    const mine = msg.playerId === playerId;
-                    const sender = players.find((p) => p.id === msg.playerId) ?? null;
-                    return (
-                      <ChatRow
-                        key={msg.id}
-                        mine={mine}
-                        name={mine ? t("chatYou") : msg.name}
-                        avatar={mine ? selfAvatar : msg.avatar}
-                        time={formatTime(msg.ts)}
-                        body={bodyOf(msg)}
-                        sender={sender}
-                      />
-                    );
-                  })}
-                  {locals.map((row) => (
-                    <div key={row.localId} className="chat-local">
-                      <ChatRow
-                        mine
-                        name={t("chatYou")}
-                        avatar={selfAvatar}
-                        time={formatTime(row.ts)}
-                        body={bodyOf(row)}
-                        sender={null}
-                      />
-                      {row.status === "failed" ? (
-                        <div className="chat-failed">
-                          <span>{t("chatNotSent")}</span>
-                          <button type="button" className="chat-retry" onClick={() => onRetry(row)}>
-                            {t("chatRetry")}
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-            {showNewPill ? (
-              <button type="button" className="chat-new-pill" onClick={scrollToLatest}>
-                {t("chatNewMessagesPill")}
-              </button>
-            ) : null}
+          <div
+            id={friendsPanelId}
+            role={friendsOnly ? undefined : "tabpanel"}
+            aria-labelledby={friendsOnly ? undefined : `${friendsPanelId}-tab`}
+            className="msg-friends-panel"
+          >
+            <FriendDmList
+              friends={friends}
+              hasHandle={hasHandle}
+              allowHandlePrompt={allowHandlePrompt}
+              onNeedHandle={onNeedHandle}
+              onOpenDm={onOpenDm}
+            />
           </div>
         )}
-
-        {!online ? (
-          <div className="chat-offline" role="status">
-            {t("chatOffline")}
-          </div>
-        ) : null}
-        {rateLimited ? (
-          <div className="chat-rate" role="status">
-            {t("chatRateLimited")}
-          </div>
-        ) : null}
-
-        <div className="chat-quick" role="group" aria-label={t("chatQuickLabel")}>
-          {QUICK_CHAT_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="chat-chip"
-              disabled={!online || rateLimited}
-              onClick={() => onSendQuick(id)}
-            >
-              {t(QUICK_CHAT_KEYS[id])}
-            </button>
-          ))}
-        </div>
-
-        <form className="chat-composer" onSubmit={sendDraft}>
-          <textarea
-            className="chat-input"
-            rows={1}
-            maxLength={CHAT_MAX_LENGTH}
-            placeholder={t("chatInputPlaceholder")}
-            aria-label={t("chatInputAria")}
-            aria-describedby="chat-counter"
-            value={draft}
-            disabled={!online}
-            onChange={(event) => onDraftChange(event.target.value.slice(0, CHAT_MAX_LENGTH))}
-            onKeyDown={onComposerKey}
-          />
-          <span id="chat-counter" className="sr-only">
-            {t("chatCounterAria", { n: draft.length })}
-          </span>
-          <button type="submit" className="chat-send" aria-label={t("chatSendAria")} disabled={!canSend}>
-            <SendIcon />
-          </button>
-        </form>
       </div>
     </div>
+  );
+}
+
+function FriendDmList({
+  friends,
+  hasHandle,
+  allowHandlePrompt,
+  onNeedHandle,
+  onOpenDm,
+}: {
+  friends: FriendCard[];
+  hasHandle: boolean;
+  allowHandlePrompt: boolean;
+  onNeedHandle?: () => void;
+  onOpenDm?: (friendUserId: string) => void;
+}) {
+  const { t } = useI18n();
+  if (!hasHandle) {
+    return (
+      <div className="msg-friends-empty">
+        <p>{t("friendsNeedHandleInGame")}</p>
+        {allowHandlePrompt && onNeedHandle ? (
+          <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: "0.75rem" }} onClick={onNeedHandle}>
+            {t("friendsNeedHandle")}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  if (friends.length === 0) {
+    return <p className="msg-friends-empty">{t("friendsEmptyInGame")}</p>;
+  }
+  return (
+    <>
+      {friends.map((friend) => {
+        const handle = friend.handle ? `@${friend.handle}` : friend.displayName || "?";
+        const unread = friend.unreadCount ?? 0;
+        return (
+          <div
+            key={friend.friendshipId}
+            className={`msg-friend-row${unread > 0 ? " is-unread" : ""}`}
+          >
+            <button
+              type="button"
+              className="msg-friend-main"
+              onClick={() => onOpenDm?.(friend.userId)}
+              aria-label={t("friendRowOpenDmAria", { handle })}
+            >
+              <PlayerAvatarButton
+                avatar={friend.avatar ? sanitizeAvatar(friend.avatar) : defaultAvatar()}
+                name={friend.displayName || friend.handle || "?"}
+                size={40}
+                ariaLabel={t("playerCardOpenAria", { handle })}
+                onOpen={() =>
+                  openPlayerCard({
+                    userId: friend.userId,
+                    name: friend.displayName || friend.handle || "?",
+                    handle: friend.handle,
+                    avatar: friend.avatar,
+                  })
+                }
+              />
+              <span className="msg-friend-meta">
+                <span className="msg-friend-handle">
+                  <bdi dir="ltr">{handle}</bdi>
+                </span>
+                <span className="msg-friend-presence">
+                  <span
+                    className={`social-presence-dot presence-${friend.presence}`}
+                    aria-hidden="true"
+                  />
+                  {friend.presence === "online"
+                    ? t("presenceOnline")
+                    : friend.presence === "in_room"
+                      ? t("presenceInRoom")
+                      : t("presenceOffline")}
+                </span>
+              </span>
+            </button>
+            {unread > 0 ? (
+              <bdi className="msg-friend-unread" dir="ltr" aria-hidden="true">
+                {badgeText(unread)}
+              </bdi>
+            ) : null}
+            <button
+              type="button"
+              className="msg-friend-dm"
+              aria-label={t("friendRowOpenDmAria", { handle })}
+              onClick={() => onOpenDm?.(friend.userId)}
+            >
+              <DmIcon />
+            </button>
+          </div>
+        );
+      })}
+    </>
   );
 }
 

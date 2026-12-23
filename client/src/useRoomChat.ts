@@ -53,14 +53,20 @@ export function useRoomChat(opts: {
   playerId: string | null;
   enabled: boolean;
   sheetOpen: boolean;
+  /**
+   * When the messages sheet is open on the friends tab, pass false so room
+   * unread keeps counting. Defaults to `sheetOpen` when omitted.
+   */
+  roomTabVisible?: boolean;
 }) {
-  const { roomCode, playerId, enabled, sheetOpen } = opts;
+  const { roomCode, playerId, enabled, sheetOpen, roomTabVisible } = opts;
+  const roomVisible = roomTabVisible ?? sheetOpen;
   const [session, setSession] = useState<RoomChatSession>(emptyChatSession);
   const [online, setOnline] = useState(() => socket.connected);
   const [rateLimited, setRateLimited] = useState(false);
   const rateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sheetOpenRef = useRef(sheetOpen);
-  sheetOpenRef.current = sheetOpen;
+  const roomVisibleRef = useRef(roomVisible);
+  roomVisibleRef.current = roomVisible;
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const playerIdRef = useRef(playerId);
@@ -99,7 +105,7 @@ export function useRoomChat(opts: {
         ...prev,
         messages: mergeBySeq([], list),
         locals: [],
-        unread: sheetOpenRef.current || prev.muted ? 0 : prev.unread,
+        unread: roomVisibleRef.current || prev.muted ? 0 : prev.unread,
       }));
     });
   }, []);
@@ -114,13 +120,13 @@ export function useRoomChat(opts: {
           const sameText = Boolean(row.text && row.text === msg.text);
           return !(sameQuick || sameText);
         });
-        const canUnread = enabledRef.current && !mine && !sheetOpenRef.current && !prev.muted;
+        const canUnread = enabledRef.current && !mine && !roomVisibleRef.current && !prev.muted;
         const unreadBump = canUnread ? prev.unread + 1 : prev.unread;
         return {
           ...prev,
           messages: mergeBySeq(prev.messages, [msg]),
           locals,
-          unread: sheetOpenRef.current ? 0 : unreadBump,
+          unread: roomVisibleRef.current ? 0 : unreadBump,
         };
       });
     });
@@ -163,10 +169,10 @@ export function useRoomChat(opts: {
   }, []);
 
   useEffect(() => {
-    if (sheetOpen) {
+    if (roomVisible) {
       setSession((prev) => (prev.unread === 0 ? prev : { ...prev, unread: 0 }));
     }
-  }, [sheetOpen]);
+  }, [roomVisible]);
 
   const setMuted = useCallback((muted: boolean) => {
     setSession((prev) => ({ ...prev, muted, unread: muted ? 0 : prev.unread }));

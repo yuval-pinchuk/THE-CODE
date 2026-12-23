@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { sendFriendRequest, SocialApiError } from "./api";
-import { UserPlusIcon } from "./icons";
+import { FriendCheckIcon, UserPlusIcon } from "./icons";
 import { useSocialOptional } from "./SocialContext";
 
 type Props = {
@@ -50,11 +50,12 @@ export default function AddFriendButton({
   ]);
 
   const noTargetHandle = !targetHandle;
+  const isFriend = relation === "friend";
   const disabled =
     busy ||
     noTargetHandle ||
     relation === "self" ||
-    relation === "friend" ||
+    isFriend ||
     relation === "outgoing" ||
     relation === "incoming";
 
@@ -62,8 +63,8 @@ export default function AddFriendButton({
     ? t("friendsTargetNoHandle")
     : relation === "outgoing" || relation === "incoming"
       ? t("friendsPending")
-      : relation === "friend"
-        ? t("friendsAlready")
+      : isFriend
+        ? t("friendStatusLabel")
         : t("addFriendNamed", { name: targetName });
 
   async function onClick() {
@@ -102,7 +103,7 @@ export default function AddFriendButton({
   return (
     <button
       type="button"
-      className="add-friend-btn"
+      className={`add-friend-btn${isFriend ? " add-friend-btn--friend" : ""}`}
       aria-label={label}
       title={label}
       disabled={disabled && Boolean(account?.handle)}
@@ -110,6 +111,8 @@ export default function AddFriendButton({
     >
       {relation === "outgoing" || relation === "incoming" ? (
         <span className="add-friend-pending">{t("friendsPending")}</span>
+      ) : isFriend ? (
+        <FriendCheckIcon />
       ) : (
         <UserPlusIcon />
       )}

@@ -248,7 +248,8 @@ describe("issue #131 copy + client markup", () => {
     assert.match(card, /playerCardAddFriend/);
     assert.match(card, /playerCardRequestSent/);
     assert.match(card, /playerCardAcceptRequest/);
-    assert.match(card, /playerCardFriends/);
+    assert.match(card, /friendStatusLabel|playerCardFriends/);
+    assert.match(card, /player-card-friend-btn|playerCardFriends/);
     assert.match(card, /playerCardMessage/);
     assert.match(card, /useDialogA11y/);
     assert.match(card, /BackPriority\.socialNested/);

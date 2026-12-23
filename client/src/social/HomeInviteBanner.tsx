@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import {
   acceptRoomInvite,
@@ -10,8 +12,6 @@ import {
 } from "./api";
 import { openPlayerCard } from "./openPlayerCard";
 import PlayerAvatarButton from "./PlayerAvatarButton";
-import { useSocialSurfaceOpen } from "./socialGate";
-import { useChatSheetOpen } from "../chatGate";
 
 type Props = {
   invites: PendingRoomInvite[];
@@ -23,6 +23,8 @@ type Props = {
   coinsExitOpen: boolean;
   /** True while any other modal/sheet should suppress the banner (#81). */
   otherModalOpen: boolean;
+  /** True while waiting in an active room lobby. */
+  inRoomLobby: boolean;
   /** Current multiplayer room code, if any. */
   currentRoomCode: string | null;
   /** Return false to abort join (e.g. open HandleModal when no @handle yet). */
@@ -37,44 +39,36 @@ export default function HomeInviteBanner({
   podiumOpen,
   coinsExitOpen,
   otherModalOpen,
+  inRoomLobby,
   currentRoomCode,
   ensureHandle,
   onJoined,
   onChanged,
 }: Props) {
   const { t } = useI18n();
-  const socialOpen = useSocialSurfaceOpen();
-  const chatOpen = useChatSheetOpen();
-  const [collapsed, setCollapsed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [switchAsk, setSwitchAsk] = useState<PendingRoomInvite | null>(null);
 
   const latest = invites[0] ?? null;
-  const more = Math.max(0, invites.length - 1);
-
-  useEffect(() => {
-    setCollapsed(false);
-    if (!latest) return;
-    const timer = window.setTimeout(() => setCollapsed(true), 20_000);
-    return () => window.clearTimeout(timer);
-  }, [latest?.id]);
+  const total = invites.length;
 
   const suppressed =
     gameActive ||
     podiumOpen ||
     coinsExitOpen ||
     otherModalOpen ||
-    socialOpen ||
-    chatOpen ||
-    collapsed ||
+    inRoomLobby ||
     !latest;
+
+  const handleLabel = useMemo(() => {
+    if (!latest) return "…";
+    return latest.from?.handle ? `@${latest.from.handle}` : "…";
+  }, [latest]);
 
   const senderName = useMemo(() => {
     if (!latest) return "";
     return latest.from?.displayName || latest.from?.handle || "…";
   }, [latest]);
-
-  if (suppressed || !latest) return null;
 
   async function doAccept(invite: PendingRoomInvite) {
     setBusy(true);
@@ -115,58 +109,71 @@ export default function HomeInviteBanner({
     }
   }
 
-  return (
+  if (suppressed || !latest) return null;
+
+  const banner = (
     <>
-      <div className="home-invite-banner" role="status" aria-live="polite">
-        <PlayerAvatarButton
-          avatar={
-            latest.from?.avatar
-              ? sanitizeAvatar(latest.from.avatar)
-              : defaultAvatar()
-          }
-          name={senderName}
-          size={40}
-          ariaLabel={t("playerCardOpenAria", {
-            handle: latest.from?.handle ? `@${latest.from.handle}` : senderName,
-          })}
-          onOpen={() =>
-            openPlayerCard({
-              userId: latest.from?.userId ?? null,
-              name: senderName,
-              handle: latest.from?.handle ?? null,
-              avatar: latest.from?.avatar ?? null,
-            })
-          }
-        />
-        <div className="home-invite-banner-copy">
-          <p className="home-invite-banner-title">
-            {t("homeBannerTitle", { name: senderName })}
+      <div
+        className="nl-invite-banner"
+        role="alert"
+        aria-label={t("inviteBannerAria", {
+          code: latest.roomCode,
+          handle: handleLabel,
+        })}
+      >
+        <div className="nl-invite-banner__avatar">
+          <PlayerAvatarButton
+            avatar={
+              latest.from?.avatar
+                ? sanitizeAvatar(latest.from.avatar)
+                : defaultAvatar()
+            }
+            name={senderName}
+            size={44}
+            ariaLabel={t("playerCardOpenAria", {
+              handle: handleLabel === "…" ? senderName : handleLabel,
+            })}
+            onOpen={() =>
+              openPlayerCard({
+                userId: latest.from?.userId ?? null,
+                name: senderName,
+                handle: latest.from?.handle ?? null,
+                avatar: latest.from?.avatar ?? null,
+              })
+            }
+          />
+        </div>
+        <div className="nl-invite-banner__copy">
+          <p className="nl-invite-banner__title">
+            <RichText id="inviteBannerTitle" values={{ handle: handleLabel }} />
           </p>
-          <p className="home-invite-banner-room">
-            {t("homeBannerRoom")}{" "}
-            <bdi className="nl-room-code" dir="ltr">
-              {latest.roomCode}
-            </bdi>
-            {more > 0 ? (
-              <span className="home-invite-banner-more">
-                {" "}
-                {t("homeBannerMoreWaiting", { n: more })}
-              </span>
+          <div className="nl-invite-banner__meta">
+            <span className="nl-invite-banner__room">
+              <RichText id="inviteBannerRoom" values={{ code: latest.roomCode }} />
+            </span>
+            {total > 1 ? (
+              <bdi
+                className="nl-invite-banner__count"
+                dir="ltr"
+                aria-label={t("inviteBannerCountAria", { i: 1, n: total })}
+              >
+                {`1/${total}`}
+              </bdi>
             ) : null}
-          </p>
+          </div>
         </div>
         <button
           type="button"
-          className="btn btn-primary home-invite-join"
+          className="btn nl-invite-banner__join"
           disabled={busy}
           onClick={onJoinClick}
         >
-          {t("homeBannerJoin")}
+          {t("inviteBannerJoin")}
         </button>
         <button
           type="button"
-          className="settings-icon-btn home-invite-decline"
-          aria-label={t("homeBannerDecline")}
+          className="nl-invite-banner__close"
+          aria-label={t("inviteBannerDecline")}
           disabled={busy}
           onClick={() => void onDecline()}
         >
@@ -187,4 +194,7 @@ export default function HomeInviteBanner({
       ) : null}
     </>
   );
+
+  if (typeof document === "undefined") return banner;
+  return createPortal(banner, document.body);
 }

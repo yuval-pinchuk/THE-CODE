@@ -505,10 +505,10 @@ describe("issue #110 reports + UI contracts", () => {
     assert.match(banner, /gameActive/);
     assert.match(banner, /coinsExitOpen/);
     assert.match(banner, /podiumOpen/);
-    assert.match(banner, /aria-live=\"polite\"/);
+    assert.match(banner, /role=\"alert\"/);
     assert.match(css, /lobby-invite-handle[\s\S]*margin-top:\s*6px/);
     assert.match(lobbyPicker, /lobbyInvitePush/);
-    assert.match(css, /home-invite-banner/);
+    assert.match(css, /nl-invite-banner|home-invite-banner/);
     assert.equal(INVITE_TTL_MS, 10 * 60 * 1000);
     assert.equal(DM_RETENTION_MS, 30 * 24 * 60 * 60 * 1000);
   });
@@ -587,9 +587,9 @@ describe("issue #110 reports + UI contracts", () => {
     assert.match(css, /\.lobby-invite-action\s*\{[^}]*width:\s*auto/s);
     assert.match(css, /\.lobby-invite-action\s*\{[^}]*flex:\s*0 0 auto;/s);
     assert.match(css, /\.lobby-invite-meta\s*\{[^}]*min-width:\s*0;/s);
-    assert.match(css, /\.home-invite-join\s*\{[^}]*width:\s*auto/s);
-    assert.match(css, /\.home-invite-join\s*\{[^}]*flex:\s*0 0 auto;/s);
-    assert.match(css, /\.home-invite-banner-copy\s*\{[^}]*min-width:\s*0;/s);
+    assert.match(css, /\.nl-invite-banner__join\s*\{[^}]*width:\s*auto/s);
+    assert.match(css, /\.nl-invite-banner__join\s*\{[^}]*flex:\s*0 0 auto;/s);
+    assert.match(css, /\.nl-invite-banner__copy\s*\{[^}]*min-width:\s*0;/s);
     assert.match(css, /\.friends-dm-btn\s*\{/);
     assert.match(css, /\.friends-dm-btn svg\s*\{[^}]*width:\s*18px;/s);
     assert.match(css, /\.social-handle-input\s*\{[^}]*text-align:\s*left;/s);

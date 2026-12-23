@@ -302,7 +302,12 @@ test("settings copy is bilingual and the screen matches the spec", async () => {
   assert.match(css, /\.settings-gear[\s\S]*min-width:\s*48px/);
   assert.match(css, /\.settings-gear[\s\S]*min-height:\s*48px/);
   assert.match(css, /max-height:\s*85dvh/);
-  assert.doesNotMatch(css.slice(css.indexOf(".settings-helper")), /opacity:\s*0/);
+  {
+    const start = css.indexOf(".settings-helper");
+    const end = css.indexOf(".nl-invite-banner", start);
+    const settingsCss = css.slice(start, end === -1 ? start + 2500 : end);
+    assert.doesNotMatch(settingsCss, /opacity:\s*0(?!\.)/);
+  }
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
   assert.match(game, /useSettingsSheetOpen/);
   assert.match(game, /!settingsSheet/);

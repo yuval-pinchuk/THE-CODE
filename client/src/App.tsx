@@ -23,7 +23,7 @@ import type {
 import ConnectionStatus from "./components/ConnectionStatus";
 import SettingsGear from "./components/SettingsGear";
 import SettingsScreen from "./components/SettingsScreen";
-import RoomChatSheet, { ChatEntryButton } from "./components/RoomChat";
+import RoomChatSheet, { ChatEntryButton, type MessagesTab } from "./components/RoomChat";
 import TurnClock from "./components/TurnClock";
 import { useRoomChat } from "./useRoomChat";
 import { syncAlerts } from "./pushAlerts";
@@ -207,6 +207,8 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [avatarShop, setAvatarShop] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [messagesTab, setMessagesTab] = useState<MessagesTab>("room");
+  const [dmReturnTo, setDmReturnTo] = useState<"chatFriendsTab" | null>(null);
   const [dailyActive, setDailyActive] = useState(false);
   const [dailyCoinAnim, setDailyCoinAnim] = useState(false);
   const chatEntryRef = useRef<HTMLButtonElement | null>(null);
@@ -1187,6 +1189,11 @@ function AppShell() {
     if (!state) setChatOpen(false);
   }, [state]);
 
+  useEffect(() => {
+    setMessagesTab("room");
+    setDmReturnTo(null);
+  }, [state?.code]);
+
   function openSettings() {
     setAvatarShop(false);
     social.setFriendsOpen(false);
@@ -1247,15 +1254,25 @@ function AppShell() {
     social.setFriendsOpen(true);
   }
 
-  function openDm(friendUserId: string, opts?: { allowInGame?: boolean }) {
-    if (socialUiBlocked && !opts?.allowInGame) return;
+  function openDm(
+    friendUserId: string,
+    opts?: { allowInGame?: boolean; fromChatFriends?: boolean },
+  ) {
+    if (socialUiBlocked && !opts?.allowInGame && !opts?.fromChatFriends) return;
     setSettingsOpen(false);
     setAvatarShop(false);
-    setChatOpen(false);
     social.setHandleOpen(false);
     social.setFriendsOpen(false);
     social.setProfileTarget(null);
     social.setPlayerCardTarget(null);
+    if (opts?.fromChatFriends) {
+      setDmReturnTo("chatFriendsTab");
+      setMessagesTab("friends");
+      social.setDmFriendId(friendUserId);
+      return;
+    }
+    setDmReturnTo(null);
+    setChatOpen(false);
     social.setDmFriendId(friendUserId);
   }
 
@@ -1301,6 +1318,12 @@ function AppShell() {
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
     social.setProfileTarget(null);
+    if (state?.vsComputer) {
+      setMessagesTab("friends");
+    } else {
+      const roomPart = chat.session.muted ? 0 : chat.session.unread;
+      if (social.unreadDms > 0 && roomPart === 0) setMessagesTab("friends");
+    }
     setChatOpen(true);
   }
 
@@ -1432,20 +1455,24 @@ function AppShell() {
   const showAvatarEntry = Boolean(
     launchDone && !guide && !reconnecting && (Boolean(state) || gearMode != null),
   );
-  // Multiplayer rooms only — never Home, Vs Computer, Guide, Reconnecting, or Launch.
+  // Multiplayer + Vs Computer messages entry — never Home, Daily, Guide, Reconnecting, or Launch.
   const showChatEntry = Boolean(
-    launchDone && !guide && !reconnecting && state && !state.vsComputer,
+    launchDone && !guide && !reconnecting && state && !dailyActive,
   );
-  const showHeaderTools = Boolean(gearMode || showAvatarEntry);
+  const roomChatEnabled = Boolean(showChatEntry && state && !state.vsComputer);
+  const showHeaderTools = Boolean(gearMode || showAvatarEntry || showChatEntry);
   const shopName =
     state?.players.find((player) => player.id === playerId)?.name || localStorage.getItem(NAME_KEY) || "";
 
   const chat = useRoomChat({
-    roomCode: showChatEntry && state ? state.code : null,
+    roomCode: roomChatEnabled && state ? state.code : null,
     playerId,
-    enabled: showChatEntry,
+    enabled: roomChatEnabled,
     sheetOpen: chatOpen,
+    roomTabVisible: chatOpen && messagesTab === "room" && roomChatEnabled,
   });
+  const roomUnreadPart = chat.session.muted ? 0 : chat.session.unread;
+  const headerMessagesBadge = roomUnreadPart + social.unreadDms;
 
   useEffect(() => {
     if (!state || !playerId) return;
@@ -1522,8 +1549,10 @@ function AppShell() {
                   {showChatEntry ? (
                     <ChatEntryButton
                       entryRef={chatEntryRef}
-                      muted={chat.session.muted}
-                      unread={chat.session.unread}
+                      muted={chat.session.muted && roomChatEnabled}
+                      unread={headerMessagesBadge}
+                      dmUnread={social.unreadDms}
+                      messagesMode
                       onOpen={openChat}
                     />
                   ) : null}
@@ -1560,18 +1589,14 @@ function AppShell() {
           gameActive={gameActiveBoard}
           podiumOpen={Boolean(showResults)}
           coinsExitOpen={Boolean(settlementPopup)}
+          inRoomLobby={Boolean(state && state.phase === "lobby")}
           otherModalOpen={
             settingsOpen ||
             avatarShop ||
-            chatOpen ||
-            socialSurfaceOpen ||
-            chatSheetIsOpen ||
             confirmOpen ||
             avatarShopGateOpen ||
             Boolean(confirmRequest) ||
-            Boolean(social.dmFriendId) ||
-            Boolean(social.profileTarget) ||
-            Boolean(social.playerCardTarget)
+            guide
           }
           currentRoomCode={state?.code ?? null}
           ensureHandle={() => {
@@ -1782,9 +1807,9 @@ function AppShell() {
           onOpenAchievements={() => openMyProfile("achievements")}
         />
       ) : null}
-      {chatOpen && showChatEntry && state && playerId ? (
+      {chatOpen && showChatEntry && state ? (
         <RoomChatSheet
-          roomCode={state.code}
+          roomCode={state.vsComputer ? null : state.code}
           playerId={playerId}
           myTurn={state.phase === "playing" && isPlayerTurn(state, playerId)}
           muted={chat.session.muted}
@@ -1801,6 +1826,18 @@ function AppShell() {
           onSendQuick={chat.sendQuick}
           onRetry={chat.retryLocal}
           onClose={closeChat}
+          mode={state.vsComputer ? "vsComputer" : "multiplayer"}
+          activeTab={messagesTab}
+          onTabChange={setMessagesTab}
+          roomUnread={roomUnreadPart}
+          dmUnread={social.unreadDms}
+          friends={social.friends}
+          hasHandle={Boolean(bareHandle(social.account?.handle))}
+          onOpenDm={(friendUserId) =>
+            openDm(friendUserId, { allowInGame: true, fromChatFriends: true })
+          }
+          allowHandlePrompt={Boolean(state.phase === "lobby" || showResults)}
+          onNeedHandle={() => openHandleModal(false, { allowInGame: true })}
         />
       ) : null}
       {gearMode &&
@@ -1917,11 +1954,20 @@ function AppShell() {
               myUserId={social.account.userId}
               onBack={() => {
                 social.setDmFriendId(null);
+                if (dmReturnTo === "chatFriendsTab") {
+                  setMessagesTab("friends");
+                  setDmReturnTo(null);
+                  return;
+                }
                 if (!socialUiBlocked) social.setFriendsOpen(true);
               }}
-              onClose={() => social.setDmFriendId(null)}
+              onClose={() => {
+                social.setDmFriendId(null);
+                setDmReturnTo(null);
+              }}
               onJoinRoom={(roomCode) => {
                 social.setDmFriendId(null);
+                setDmReturnTo(null);
                 void handleJoin(playIdentity(), roomCode, "join");
               }}
               onOpenPlayerCard={() => {

@@ -1,24 +1,54 @@
-import { useEffect, useState } from "react";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { ensureConnected, socket } from "../socket";
 
-type Phase = "online" | "lost" | "reconnecting" | "unreachable" | "back";
+type Phase = "online" | "lost" | "reconnecting" | "unreachable";
+
+/** Grace after returning from background so mobile socket reconnect never flashes red. */
+const FOREGROUND_GRACE_MS = 4500;
 
 function initialPhase(): Phase {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "unreachable";
   return socket.connected ? "online" : "lost";
 }
 
+function appIsVisible(): boolean {
+  if (typeof document === "undefined") return true;
+  return document.visibilityState === "visible";
+}
+
 export default function ConnectionStatus() {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>(initialPhase);
+  const [visible, setVisible] = useState(appIsVisible);
+  const [graceActive, setGraceActive] = useState(false);
+  const graceTimer = useRef<number | null>(null);
+  const wasHidden = useRef(!appIsVisible());
+
+  function clearGraceTimer() {
+    if (graceTimer.current != null) {
+      window.clearTimeout(graceTimer.current);
+      graceTimer.current = null;
+    }
+  }
+
+  function startForegroundGrace() {
+    clearGraceTimer();
+    setGraceActive(true);
+    graceTimer.current = window.setTimeout(() => {
+      graceTimer.current = null;
+      setGraceActive(false);
+    }, FOREGROUND_GRACE_MS);
+  }
 
   useEffect(() => {
     function onConnect() {
-      setPhase((prev) => (prev === "online" ? "online" : "back"));
+      setPhase("online");
     }
     function onDisconnect() {
-      setPhase((prev) => (prev === "online" || prev === "back" ? "lost" : prev));
+      setPhase((prev) => (prev === "online" ? "lost" : prev));
     }
     function onReconnectAttempt() {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -30,7 +60,7 @@ export default function ConnectionStatus() {
     function onConnectError() {
       setPhase((prev) => {
         if (typeof navigator !== "undefined" && navigator.onLine === false) return "unreachable";
-        if (prev === "online" || prev === "back") return "lost";
+        if (prev === "online") return "lost";
         if (prev === "lost") return "reconnecting";
         return prev === "reconnecting" ? "unreachable" : prev;
       });
@@ -61,7 +91,7 @@ export default function ConnectionStatus() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setPhase("unreachable");
     } else if (!socket.connected) {
-      setPhase((prev) => (prev === "online" || prev === "back" ? "lost" : prev));
+      setPhase((prev) => (prev === "online" ? "lost" : prev));
     }
 
     return () => {
@@ -77,23 +107,68 @@ export default function ConnectionStatus() {
   }, []);
 
   useEffect(() => {
-    if (phase !== "back") return;
-    const timer = window.setTimeout(() => setPhase("online"), 2000);
-    return () => window.clearTimeout(timer);
-  }, [phase]);
+    function onVisibility() {
+      const shown = appIsVisible();
+      setVisible(shown);
+      if (!shown) {
+        wasHidden.current = true;
+        clearGraceTimer();
+        setGraceActive(false);
+        return;
+      }
+      if (wasHidden.current) {
+        wasHidden.current = false;
+        startForegroundGrace();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let removeNative: (() => void) | undefined;
+    if (Capacitor.isNativePlatform()) {
+      const pending = CapApp.addListener("appStateChange", ({ isActive }) => {
+        setVisible(isActive && appIsVisible());
+        if (!isActive) {
+          wasHidden.current = true;
+          clearGraceTimer();
+          setGraceActive(false);
+          return;
+        }
+        if (wasHidden.current) {
+          wasHidden.current = false;
+          startForegroundGrace();
+        }
+      });
+      removeNative = () => {
+        void pending.then((handle) => handle.remove());
+      };
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      removeNative?.();
+      clearGraceTimer();
+    };
+  }, []);
+
+  // Red offline banner only when the app is visible, truly offline, and past resume grace.
+  const showRed =
+    phase === "unreachable" && visible && !graceActive;
 
   if (phase === "online") return null;
+  if (phase === "unreachable" && !showRed) return null;
+  // Soft reconnect states: also suppress while backgrounded / in resume grace.
+  if ((phase === "lost" || phase === "reconnecting") && (!visible || graceActive)) {
+    return null;
+  }
 
   const unreachable = phase === "unreachable";
-  const back = phase === "back";
-  const tone = unreachable ? "tone-bad" : back ? "tone-ok" : "tone-gold";
+  const tone = unreachable ? "tone-bad" : "tone-gold";
   const text = unreachable
     ? t("serverUnreachable")
-    : back
-      ? t("backOnline")
-      : phase === "reconnecting"
-        ? t("reconnectingServer")
-        : t("connectionLost");
+    : phase === "reconnecting"
+      ? t("reconnectingServer")
+      : t("connectionLost");
 
   return (
     <div
@@ -103,7 +178,7 @@ export default function ConnectionStatus() {
       aria-atomic="true"
     >
       <span className="connection-icon" aria-hidden="true">
-        {unreachable ? "⚠" : back ? "✓" : <span className="connection-spinner" />}
+        {unreachable ? "⚠" : <span className="connection-spinner" />}
       </span>
       <span className="connection-text">{text}</span>
       {unreachable ? (

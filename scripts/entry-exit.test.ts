@@ -779,16 +779,23 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.match(app, /intent: "create" \| "join" = "join"/);
 
   const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
-  const restart = game.slice(game.indexOf('className="restart-actions"'), game.indexOf('t("leaveRoom")'));
+  const restartMatch = game.match(/className="restart-actions"[\s\S]*?<\/div>/);
+  assert.ok(restartMatch, "Game restart-actions block");
+  const restart = restartMatch[0];
+  assert.match(restart, /exitGame/);
+  assert.match(restart, /leaveRoom/);
   assert.doesNotMatch(restart, /restartNote/);
   assert.match(restart, /restart-btn/);
   const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
   assert.doesNotMatch(strings, /Everyone needs to agree\./);
   assert.match(strings, /Leave the code empty to create a new room/);
   const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
-  const celebrationRestart = celebration.slice(celebration.indexOf("onRestart"), celebration.indexOf('t("leaveRoom")'));
-  assert.match(celebrationRestart, /btn-ghost/);
-  assert.doesNotMatch(celebrationRestart, /btn-coral/);
+  const celebrationActions = celebration.slice(
+    celebration.indexOf('className="celebration-actions"'),
+    celebration.indexOf("{leaveLabel}"),
+  );
+  assert.match(celebrationActions, /btn-ghost/);
+  assert.doesNotMatch(celebrationActions, /btn-coral/);
   assert.match(celebration, /t\("continue"\)/);
   assert.match(strings, /continue: "Continue"/);
   assert.match(restart, /btn-ghost restart-btn/);
@@ -798,7 +805,8 @@ test("client source has no window confirm or alert, and Android Back closes the 
   const beforeCreate = smoke.slice(0, smoke.indexOf('clickButton("Create room")'));
   assert.match(beforeCreate, /waitForTextAfterIntro\("Enter a room"/);
   assert.match(beforeCreate, /querySelector\("\.launch-root"\)/);
-  assert.match(smoke, /waitForTextAfterIntro\("Leave room"/);
+  assert.match(smoke, /waitForTextAfterIntro\("Exit"/);
+  assert.match(smoke, /clickButtonExpectingDialog\("Exit"\)/);
   assert.match(smoke, /clickButton\("Create room"\)/);
   assert.doesNotMatch(smoke, /Create \/ join room/);
   assert.match(smoke, /data-testid="confirm-yes"/);
@@ -875,4 +883,50 @@ test("vs-computer restart confirmation uses short copy in Hebrew and English wit
   assert.equal(hebrew.restartAskVsComputer, "להתחיל משחק חדש?");
   assert.equal(copy.restartAsk, "Restart this game? You’ll wait until everyone restarts or leaves.");
   assert.equal(hebrew.restartAsk, "להתחיל מחדש? ההמתנה נמשכת עד להתחלה מחדש או ליציאה של כולם.");
+});
+
+test("celebration and results leave skip leaveAsk; mid-game leave still confirms", () => {
+  const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
+  const leave = app.slice(app.indexOf("async function handleLeave"), app.indexOf("function handleGoHome"));
+  assert.match(leave, /async function handleLeave\(skipConfirm\?: boolean\)/);
+  assert.match(leave, /!skipConfirm && !state\?\.results/);
+  assert.match(leave, /askConfirm\(t\("leaveAsk"\), t\("leave"\)\)/);
+
+  const game = readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8");
+  assert.match(game, /onLeave=\{\(\) => onLeave\(true\)\}/);
+  assert.match(game, /onClick=\{\(\) => onLeave\(\)\}/);
+  assert.match(game, /t\(state\.vsComputer \? "exitGame" : "leaveRoom"\)/);
+
+  const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
+  assert.match(celebration, /vsComputer \? t\("exitGame"\) : t\("leaveRoom"\)/);
+
+  const waiting = readFileSync(path.join(repoRoot, "client/src/screens/WaitingRoom.tsx"), "utf8");
+  assert.match(waiting, /t\(state\.vsComputer \? "exitGame" : "leaveRoom"\)/);
+
+  const roster = readFileSync(path.join(repoRoot, "client/src/components/RoomRoster.tsx"), "utf8");
+  assert.match(roster, /t\(state\.vsComputer \? "inGameCount" : "inRoom"/);
+  assert.match(roster, /t\(state\.vsComputer \? "playersInGame" : "playersInRoom"\)/);
+});
+
+test("vs-computer exit copy has no room/חדר while multiplayer leaveRoom stays unchanged", async () => {
+  const { copy } = await import("../client/src/copy.ts");
+  const { hebrew } = await import("../client/src/i18n/he.ts");
+  assert.equal(copy.exitGame, "Exit");
+  assert.equal(hebrew.exitGame, "יציאה");
+  assert.doesNotMatch(copy.exitGame, /room/i);
+  assert.doesNotMatch(hebrew.exitGame, /חדר/);
+  assert.equal(copy.leaveRoom, "Leave room");
+  assert.equal(hebrew.leaveRoom, "יציאה מהחדר");
+  assert.equal(copy.leave, "Leave");
+  assert.equal(hebrew.leave, "יציאה");
+  assert.equal(copy.inGameCount, "{count} playing");
+  assert.equal(hebrew.inGameCount, "{count} במשחק");
+  assert.doesNotMatch(copy.inGameCount, /room/i);
+  assert.doesNotMatch(hebrew.inGameCount, /חדר/);
+  assert.doesNotMatch(copy.playersInGame, /room/i);
+  assert.doesNotMatch(hebrew.playersInGame, /חדר/);
+  assert.equal(copy.inRoom, "{count} in room");
+  assert.equal(hebrew.inRoom, "{count} בחדר");
+  assert.equal(copy.playersInRoom, "Players in this room");
+  assert.equal(hebrew.playersInRoom, "שחקנים בחדר");
 });

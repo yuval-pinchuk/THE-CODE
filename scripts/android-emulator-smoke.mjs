@@ -764,9 +764,10 @@ async function run() {
   await shot("08-in-game-back-confirm");
 
   await launch();
-  await waitForTextAfterIntro("Leave room", 30000);
+  // Restored vs-computer game: bottom bar says Exit (not "Leave room").
+  await waitForTextAfterIntro("Exit", 30000);
   await shot("09-restored");
-  await clickButtonExpectingDialog("Leave room");
+  await clickButtonExpectingDialog("Exit");
   await waitForDialog("Leave this game?");
   await clickConfirmYes();
   await waitDialogGone();

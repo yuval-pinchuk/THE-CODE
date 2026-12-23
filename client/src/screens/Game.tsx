@@ -58,7 +58,8 @@ type Props = {
   onGuess: (axis: Axis, index: number, values: LineValues) => Promise<boolean>;
   onSolve: (grid: Grid) => void;
   onRestart: () => void;
-  onLeave: () => void;
+  /** Pass true to skip the mid-game leave confirm (celebration / ended round). */
+  onLeave: (skipConfirm?: boolean) => void;
   /** Results screen opened the board. Show Spectating and Back to results. */
   boardFromResults?: boolean;
   onBackToResults?: () => void;
@@ -690,8 +691,13 @@ export default function Game({
           >
             {t("restart")}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onLeave} disabled={busy}>
-            {t("leaveRoom")}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => onLeave()}
+            disabled={busy}
+          >
+            {t(state.vsComputer ? "exitGame" : "leaveRoom")}
           </button>
         </div>
       )}
@@ -922,12 +928,13 @@ export default function Game({
           canContinue={canContinueAfterSolve(state.players, playerId)}
           soloWin={isSoloWinOverBots(state.players, playerId)}
           reward={celebrationReward}
+          vsComputer={Boolean(state.vsComputer)}
           onContinue={() => setDismissedCelebrationKey(celebrationKey)}
           onRestart={() => {
             setDismissedCelebrationKey(celebrationKey);
             onRestart();
           }}
-          onLeave={onLeave}
+          onLeave={() => onLeave(true)}
         />
       ) : null}
     </div>

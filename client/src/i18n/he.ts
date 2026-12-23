@@ -9,6 +9,7 @@ export const hebrew: Record<MessageKey, string> = {
   codeHint: "השאירו את הקוד ריק כדי ליצור חדר חדש, או הזינו קוד בן 4 ספרות ולחצו הצטרפו עם קוד.",
   restart: "התחלה מחדש",
   leave: "יציאה",
+  exitGame: "יציאה",
   remove: "הסרה",
   cancel: "ביטול",
   language: "שפה",
@@ -176,6 +177,8 @@ export const hebrew: Record<MessageKey, string> = {
 
   inRoom: "{count} בחדר",
   playersInRoom: "שחקנים בחדר",
+  inGameCount: "{count} במשחק",
+  playersInGame: "שחקנים",
   youParen: " (אתם)",
   awayDot: " · לא מחובר",
   presenceLobby: "בהמתנה בלובי",

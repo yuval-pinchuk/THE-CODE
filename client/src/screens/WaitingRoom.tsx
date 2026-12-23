@@ -57,7 +57,7 @@ export default function WaitingRoom({ state, busy, onLeave }: Props) {
       <div style={{ height: "0.85rem" }} />
       <div style={{ display: "flex", justifyContent: "center" }}>
         <button type="button" className="btn btn-ghost results-tap" onClick={onLeave} disabled={busy}>
-          {t("leaveRoom")}
+          {t(state.vsComputer ? "exitGame" : "leaveRoom")}
         </button>
       </div>
     </div>

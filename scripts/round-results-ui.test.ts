@@ -543,8 +543,28 @@ test("waiting room tells you how many players still have to confirm", async () =
   }));
   try {
     assert.match(view.host.textContent ?? "", /Waiting for 1 player to confirm/);
+    const buttons = [...view.host.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    assert.ok(buttons.includes("Leave room"), String(buttons));
   } finally {
     await view.cleanup();
+  }
+
+  const vs = state();
+  vs.results = null;
+  vs.vsComputer = true;
+  vs.players[0].wantsRestart = true;
+  const vsView = await render(createElement(WaitingRoom, {
+    state: vs,
+    busy: false,
+    onLeave: () => {},
+  }));
+  try {
+    const buttons = [...vsView.host.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    assert.ok(buttons.includes("Exit"), String(buttons));
+    assert.ok(!buttons.includes("Leave room"), String(buttons));
+    assert.doesNotMatch(vsView.host.textContent ?? "", /\broom\b/i);
+  } finally {
+    await vsView.cleanup();
   }
 });
 

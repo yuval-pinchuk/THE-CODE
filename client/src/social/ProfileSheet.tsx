@@ -259,7 +259,7 @@ export default function ProfileSheet({
             >
               {t("profileEditLook")}
             </button>
-          ) : (
+          ) : target.friend.friendshipId ? (
             <>
               <button
                 type="button"
@@ -282,7 +282,7 @@ export default function ProfileSheet({
                 ) : null}
               </button>
             </>
-          )}
+          ) : null}
         </div>
 
         {isSelf ? (

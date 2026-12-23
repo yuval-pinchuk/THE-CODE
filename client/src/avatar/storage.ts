@@ -120,6 +120,9 @@ export function loadEconomy(): LoadResult<EconomyState> {
       lastAwardedRoundId: roundId,
       lastAwardedCoins: awarded,
       lastAwardCapped: record.lastAwardCapped === true,
+      settledRoundIds: Array.isArray(record.settledRoundIds)
+        ? record.settledRoundIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80).slice(-80)
+        : [],
     },
     preserve: false,
   };
@@ -137,6 +140,7 @@ export function saveEconomy(economy: EconomyState, preserve = false): boolean {
       lastAwardedRoundId: economy.lastAwardedRoundId,
       lastAwardedCoins: economy.lastAwardedCoins,
       lastAwardCapped: economy.lastAwardCapped,
+      settledRoundIds: economy.settledRoundIds ?? [],
     },
     preserve,
   );

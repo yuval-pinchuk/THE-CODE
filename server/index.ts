@@ -77,6 +77,7 @@ import { RENDER_WEB_ORIGIN, resolveWebOrigin } from "./publicOrigin.js";
 import {
   dropRoomSubscriptions,
   getVapidPublicKey,
+  notifyRoomJoinPlayers,
   notifyTurnPlayers,
   removeSubscription,
   saveFcmToken,
@@ -445,6 +446,10 @@ io.on("connection", (socket) => {
         result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)]),
       ),
     );
+    // Fresh seat only — session resume must not ping the lobby again.
+    if (!payload?.sessionToken && !payload?.playerId) {
+      notifyRoomJoinPlayers(result.room, result.playerId);
+    }
     if (result.resendPending) publishPending(result.room.code);
   }));
 
@@ -496,6 +501,7 @@ io.on("connection", (socket) => {
       result.room.code,
       new Map(result.room.players.map((p) => [p.id, toPublicState(result.room, p.id)])),
     );
+    notifyRoomJoinPlayers(result.room, result.playerId);
   }));
 
   socket.on("room:leave", safeHandler("room:leave", (...args: unknown[]) => {
@@ -617,6 +623,7 @@ io.on("connection", (socket) => {
         emitChatHistory(guest, result.room);
       }
       publishRoom(result.room.code, result.states);
+      if (result.playerId) notifyRoomJoinPlayers(result.room, result.playerId);
     } else {
       io.sockets.sockets.get(result.socketId)?.emit("room:denied", { errorCode: "REQUEST_DECLINED" });
     }

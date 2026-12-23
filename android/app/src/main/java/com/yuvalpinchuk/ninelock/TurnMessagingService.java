@@ -35,14 +35,26 @@ public class TurnMessagingService extends FirebaseMessagingService {
 
         Map<String, String> data = remoteMessage.getData();
         if (data == null) return;
-        if (!"turn".equals(data.get("type"))) return;
+        String type = data.get("type");
         String room = data.get("room");
         if (room == null || !room.matches("^\\d{4}$")) return;
 
-        // App visible → in-game turn cue only (AC6).
+        // App visible → in-game cue only (AC6); no tray while foregrounded.
         if (MainActivity.isActivityVisible()) return;
 
-        showTurnNotification(room);
+        if ("turn".equals(type)) {
+            showTurnNotification(room);
+            return;
+        }
+        if ("room_join".equals(type)) {
+            String joiner = data.get("joiner");
+            if (joiner == null) joiner = "";
+            joiner = joiner.trim();
+            if (joiner.isEmpty()) return;
+            // Cap length; server already sanitizes, but never trust the wire.
+            if (joiner.length() > 20) joiner = joiner.substring(0, 20);
+            showRoomJoinNotification(room, joiner);
+        }
     }
 
     @Override
@@ -81,12 +93,33 @@ public class TurnMessagingService extends FirebaseMessagingService {
     }
 
     private void showTurnNotification(String room) {
-        ensureTurnChannel(this);
         boolean hebrew = isHebrew(this);
         String title = hebrew ? "תורך ב-Nine Lock" : "Your turn in Nine Lock";
         String body = hebrew
             ? ("חדר " + room + ": תורך לשחק.")
             : ("Room " + room + ": it's your turn.");
+        showRoomDeepLinkNotification(room, title, body, "turn-" + room, room.hashCode());
+    }
+
+    private void showRoomJoinNotification(String room, String joiner) {
+        boolean hebrew = isHebrew(this);
+        String title = hebrew ? "מישהו הצטרף ב-Nine Lock" : "Someone joined Nine Lock";
+        String body = hebrew
+            ? ("חדר " + room + ": " + joiner + " הצטרף.")
+            : ("Room " + room + ": " + joiner + " joined.");
+        // Distinct tag/request so a join does not replace an outstanding turn alert.
+        int requestCode = ("join-" + room).hashCode();
+        showRoomDeepLinkNotification(room, title, body, "join-" + room, requestCode);
+    }
+
+    private void showRoomDeepLinkNotification(
+        String room,
+        String title,
+        String body,
+        String notifyTag,
+        int requestCode
+    ) {
+        ensureTurnChannel(this);
 
         Intent open = new Intent(this, MainActivity.class);
         open.setAction(Intent.ACTION_VIEW);
@@ -95,7 +128,6 @@ public class TurnMessagingService extends FirebaseMessagingService {
         // Carry the room for any native consumers; Capacitor App plugin uses the URI.
         open.putExtra("room", room);
 
-        int requestCode = room.hashCode();
         PendingIntent pending = PendingIntent.getActivity(
             this,
             requestCode,
@@ -116,7 +148,7 @@ public class TurnMessagingService extends FirebaseMessagingService {
 
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
-            manager.notify("turn-" + room, requestCode, builder.build());
+            manager.notify(notifyTag, requestCode, builder.build());
         }
     }
 

@@ -58,7 +58,7 @@ export default function DailyHomeCard({
   const month = monthShort(locale, monthIndex);
   const challengeNo = status?.challengeNo ?? 0;
   const n = challengeNumberLabel(challengeNo);
-  const streak = status?.streak.current ?? 0;
+  const streak = status?.streak?.current ?? 0;
   const done = mode === "solved";
   const disabled = mode === "offline" || mode === "unavailable" || busy;
 

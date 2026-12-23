@@ -5065,7 +5065,7 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .daily-card.is-disabled {
-  opacity: 0.72;
+  opacity: .72;
 }
 
 .daily-card-main {
@@ -5275,8 +5275,8 @@ html[dir="rtl"] .chat-send svg {
 }
 
 @keyframes daily-coin-pop {
-  0% { transform: scale(0.6); opacity: 0; }
-  70% { transform: scale(1.08); opacity: 1; }
+  0% { transform: scale(0.6); }
+  70% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
 

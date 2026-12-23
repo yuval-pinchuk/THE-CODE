@@ -985,9 +985,12 @@ function AppShell() {
     if (!res.ok) setError(res);
   }
 
-  async function handleLeave() {
-    if (!(await askConfirm(t("leaveAsk"), t("leave")))) {
-      return;
+  async function handleLeave(skipConfirm?: boolean) {
+    // End/celebration/results already finished the round — don't stack leaveAsk on top.
+    if (!skipConfirm && !state?.results) {
+      if (!(await askConfirm(t("leaveAsk"), t("leave")))) {
+        return;
+      }
     }
     leavingRef.current = true;
     setBusy(true);
@@ -1332,7 +1335,7 @@ function AppShell() {
     if (resultsBackRef.current?.()) return true;
 
     if (state?.results && phase === "playing") {
-      void handleLeave();
+      void handleLeave(true);
       return true;
     }
 
@@ -1660,7 +1663,7 @@ function AppShell() {
           }}
           onViewBoard={() => setViewingBoard(true)}
           onLeave={() => {
-            void handleLeave();
+            void handleLeave(true);
           }}
           onBindBack={bindResultsBack}
         />

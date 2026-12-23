@@ -2,11 +2,18 @@
  * Issue #112 — Achievements & exclusive Lock-Bot unlockables (Phase 4B).
  */
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync, unlinkSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
-import { closeSocialDb, getSocialDb, resetSocialDbForTests } from "../server/db/index.ts";
+import Database from "better-sqlite3";
+import {
+  applyConnectionPragmas,
+  closeSocialDb,
+  getSocialDb,
+  migrateSocialDb,
+  resetSocialDbForTests,
+} from "../server/db/index.ts";
 import {
   bootstrapAccount,
   findUserByToken,
@@ -167,21 +174,97 @@ describe("issue #112 gold_10 uses gold_guess_medals >= 50", () => {
     assert.ok(result.newlyUnlocked.some((a) => a.id === "gold_10"));
   });
 
-  test("first_mp_win uses multiplayer gold_guess_medals (no nonexistent gold column)", () => {
+  test("first_mp_win unlocks on multiplayer rank 1, not on guess golds or 2nd place", () => {
     const db = getSocialDb();
-    const ada = makeUser("Ada", "ada_mpwin");
-    recordMatchStats(db, "mp-gold-1", ada.id, {
+    const def = ACHIEVEMENTS.find((a) => a.id === "first_mp_win")!;
+    assert.equal(def.metric, "mp_first_place_wins");
+    assert.equal(def.target, 1);
+
+    const silver = makeUser("Bea", "bea_silver");
+    recordMatchStats(db, "mp-silver-1", silver.id, {
       mode: "multiplayer",
       outcome: "solved",
-      guesses: 4,
-      goldGuessMedals: 1,
-      silverGuessMedals: 2,
+      guesses: 5,
+      goldGuessMedals: 3,
+      silverGuessMedals: 1,
+      rank: 2,
       startedAt: 1,
       endedAt: 2,
     });
-    const result = evaluateAchievements(db, ada.id, { silent: false });
+    let result = evaluateAchievements(db, silver.id, { silent: false });
+    assert.ok(result.newlyUnlocked.some((a) => a.id === "first_solve"));
+    assert.ok(
+      !result.newlyUnlocked.some((a) => a.id === "first_mp_win"),
+      "2nd place with gold guess medals must not unlock first_mp_win",
+    );
+
+    const gold = makeUser("Ada", "ada_mpwin");
+    recordMatchStats(db, "mp-gold-1", gold.id, {
+      mode: "multiplayer",
+      outcome: "solved",
+      guesses: 4,
+      goldGuessMedals: 0,
+      silverGuessMedals: 0,
+      rank: 1,
+      startedAt: 1,
+      endedAt: 2,
+    });
+    result = evaluateAchievements(db, gold.id, { silent: false });
     assert.ok(result.newlyUnlocked.some((a) => a.id === "first_mp_win"));
     assert.ok(result.newlyUnlocked.some((a) => a.id === "first_solve"));
+  });
+});
+
+describe("match_stat_events rank column migration", () => {
+  test("migrateSocialDb adds rank to an existing DB that lacks the column", () => {
+    const file = tempDbPath();
+    const db = new Database(file);
+    try {
+      applyConnectionPragmas(db);
+      // Legacy shape: users exists (so CREATE IF NOT EXISTS is a no-op) but match_stat_events lacks rank.
+      db.exec(`
+        CREATE TABLE users (
+          id TEXT PRIMARY KEY,
+          token_hash TEXT NOT NULL UNIQUE DEFAULT 'x',
+          handle_lower TEXT,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          last_seen_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE match_stat_events (
+          match_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          difficulty TEXT,
+          outcome TEXT NOT NULL,
+          guesses INTEGER,
+          gold_guess_medals INTEGER NOT NULL DEFAULT 0,
+          silver_guess_medals INTEGER NOT NULL DEFAULT 0,
+          started_at INTEGER NOT NULL,
+          ended_at INTEGER,
+          applied_at INTEGER,
+          PRIMARY KEY (match_id, user_id)
+        );
+      `);
+      const before = db.prepare(`PRAGMA table_info(match_stat_events)`).all() as { name: string }[];
+      assert.ok(!before.some((col) => col.name === "rank"));
+      db.prepare(
+        `INSERT INTO match_stat_events(
+           match_id, user_id, mode, outcome, gold_guess_medals, silver_guess_medals, started_at
+         ) VALUES (?, ?, 'multiplayer', 'solved', 1, 0, 1)`,
+      ).run("legacy-1", "u1");
+      migrateSocialDb(db);
+      const after = db.prepare(`PRAGMA table_info(match_stat_events)`).all() as { name: string }[];
+      assert.ok(after.some((col) => col.name === "rank"));
+      const row = db
+        .prepare(`SELECT rank, gold_guess_medals FROM match_stat_events WHERE match_id = ?`)
+        .get("legacy-1") as { rank: number | null; gold_guess_medals: number };
+      assert.equal(row.rank, null);
+      assert.equal(row.gold_guess_medals, 1);
+      migrateSocialDb(db); // idempotent
+    } finally {
+      db.close();
+      if (existsSync(file)) unlinkSync(file);
+    }
   });
 });
 

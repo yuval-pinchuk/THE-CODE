@@ -44,14 +44,14 @@ export default function RoomRoster({ state, playerId }: Props) {
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
       >
-        {t("inRoom", { count })}
+        {t(state.vsComputer ? "inGameCount" : "inRoom", { count })}
       </button>
       {open ? (
         <div
           id={panelId}
           className="roster-panel"
           role="region"
-          aria-label={t("playersInRoom")}
+          aria-label={t(state.vsComputer ? "playersInGame" : "playersInRoom")}
         >
           <ul className="roster-list">
             {state.players.map((player) => {

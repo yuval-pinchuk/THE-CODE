@@ -18,6 +18,8 @@ type Props = {
   soloWin?: boolean;
   /** Vs-computer coin award (or daily cap) shown before Restart / Leave / Continue. */
   reward?: RewardView | null;
+  /** Vs-computer uses Exit copy (no "room"); multiplayer keeps Leave room. */
+  vsComputer?: boolean;
   onContinue: () => void;
   onRestart: () => void;
   onLeave: () => void;
@@ -94,6 +96,7 @@ export default function SolveCelebration({
   canContinue,
   soloWin = false,
   reward = null,
+  vsComputer = false,
   onContinue,
   onRestart,
   onLeave,
@@ -104,6 +107,7 @@ export default function SolveCelebration({
   const onEscape = soloWin ? () => {} : onContinue;
   useBackHandler(onEscape, true, BackPriority.celebration);
   const dialogRef = useDialogA11y(true, onEscape, celebration.id);
+  const leaveLabel = vsComputer ? t("exitGame") : t("leaveRoom");
 
   return (
     <div
@@ -170,7 +174,7 @@ export default function SolveCelebration({
             onClick={onLeave}
             style={{ width: "100%" }}
           >
-            {t("leaveRoom")}
+            {leaveLabel}
           </button>
         </div>
       </div>

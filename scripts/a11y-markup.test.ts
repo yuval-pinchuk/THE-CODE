@@ -753,4 +753,66 @@ describe("accessibility markup", () => {
     assert.ok(!buttons().includes("המשך"), String(buttons()));
     assert.match(host.textContent ?? "", /המחשב/);
   });
+
+  test("celebration Exit calls onLeave directly with vs-computer Exit / multiplayer Leave room labels", async () => {
+    const props = {
+      celebration: {
+        id: "c-leave",
+        solverId: "bot",
+        solverName: "Computer",
+        targetId: "p1",
+        targetName: "Ada",
+      },
+      viewerId: "p1",
+      busy: false,
+      canContinue: true,
+      onContinue: () => {},
+      onRestart: () => {},
+    };
+    let leaves = 0;
+    await render(createElement(SolveCelebration, {
+      ...props,
+      vsComputer: true,
+      onLeave: () => {
+        leaves += 1;
+      },
+    }));
+    const vsButtons = Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    assert.ok(vsButtons.includes("Exit"), String(vsButtons));
+    assert.ok(!vsButtons.includes("Leave room"), String(vsButtons));
+    const exit = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Exit");
+    assert.ok(exit);
+    await act(async () => {
+      exit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(leaves, 1);
+
+    leaves = 0;
+    await render(createElement(SolveCelebration, {
+      ...props,
+      vsComputer: false,
+      onLeave: () => {
+        leaves += 1;
+      },
+    }));
+    const mpButtons = Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    assert.ok(mpButtons.includes("Leave room"), String(mpButtons));
+    assert.ok(!mpButtons.includes("Exit"), String(mpButtons));
+    const leaveRoom = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Leave room");
+    assert.ok(leaveRoom);
+    await act(async () => {
+      leaveRoom.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    assert.equal(leaves, 1);
+
+    await render(createElement(I18nProvider, { key: "he-exit", initial: "he" }, createElement(SolveCelebration, {
+      ...props,
+      vsComputer: true,
+      onLeave: () => {},
+    })));
+    const heButtons = Array.from(host.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    assert.ok(heButtons.includes("יציאה"), String(heButtons));
+    assert.ok(!heButtons.includes("יציאה מהחדר"), String(heButtons));
+    assert.doesNotMatch(host.textContent ?? "", /חדר/);
+  });
 });

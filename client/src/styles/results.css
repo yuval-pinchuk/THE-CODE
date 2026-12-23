@@ -105,6 +105,7 @@
   justify-content: flex-end;
   min-width: 0;
   width: 100%;
+  cursor: default;
   animation: podium-rise 200ms ease both;
 }
 
@@ -113,7 +114,12 @@
 .podium-step[data-place="2"] { grid-column: 1; grid-row: 1; animation-delay: 50ms; }
 .podium-step[data-place="3"] { grid-column: 3; grid-row: 1; animation-delay: 0ms; }
 
+/* Non-interactive today: no tap/click ring. :focus-visible only if steps become focusable later. */
 .podium-step:focus {
+  outline: none;
+}
+
+.podium-step:focus-visible {
   outline: 3px solid #0b3d4a;
   outline-offset: 2px;
 }

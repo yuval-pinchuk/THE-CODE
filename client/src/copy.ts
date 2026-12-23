@@ -11,6 +11,8 @@ export const copy = {
     "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.",
   restart: "Restart",
   leave: "Leave",
+  /** Vs-computer leave/exit control — no "room" wording. */
+  exitGame: "Exit",
   remove: "Remove",
   cancel: "Cancel",
   language: "Language",
@@ -178,6 +180,9 @@ export const copy = {
   done: "Done",
   inRoom: "{count} in room",
   playersInRoom: "Players in this room",
+  /** Vs-computer roster chip — no "room" wording. */
+  inGameCount: "{count} playing",
+  playersInGame: "Players",
   youParen: " (you)",
   awayDot: " · away",
   presenceLobby: "Waiting in lobby",

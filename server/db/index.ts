@@ -30,8 +30,22 @@ export function applyConnectionPragmas(db: SocialDb): void {
   db.pragma("busy_timeout = 5000");
 }
 
+/** Idempotent ADD COLUMN for DBs created before the column existed. */
+function ensureColumn(
+  db: SocialDb,
+  table: string,
+  column: string,
+  ddl: string,
+): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (cols.some((col) => col.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+}
+
 export function migrateSocialDb(db: SocialDb): void {
   db.exec(schemaSql());
+  // Existing production DBs keep CREATE TABLE IF NOT EXISTS; add rank safely.
+  ensureColumn(db, "match_stat_events", "rank", "INTEGER");
   const insert = db.prepare(
     "INSERT OR IGNORE INTO reserved_handles(handle_lower) VALUES (?)",
   );

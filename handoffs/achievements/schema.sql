@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS ix_ua_unseen ON user_achievements(user_id) WHERE seen
 
 -- Progress sources (computed, read-only) — synced with #111 guess medals:
 --   first_solve, solve_50, solve_100 : SUM(user_stats.solved) over both modes
---   first_mp_win                     : user_stats.gold_guess_medals WHERE mode='multiplayer' (>= 1)
+--   first_mp_win                     : COUNT match_stat_events WHERE mode='multiplayer' AND outcome='solved' AND rank=1
 --   gold_10                          : SUM(user_stats.gold_guess_medals) over both modes (>= 50)
 --   hard_ai_win                      : user_stats.wins_hard WHERE mode='computer'
 --   mp_10_games                      : user_stats.games WHERE mode='multiplayer' (abandoned counted as in #111)

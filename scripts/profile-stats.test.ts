@@ -65,6 +65,7 @@ describe("issue #111 schema", () => {
     assert.match(sql, /CREATE TABLE IF NOT EXISTS match_stat_events/);
     assert.match(sql, /gold_guess_medals INTEGER NOT NULL DEFAULT 0/);
     assert.match(sql, /silver_guess_medals INTEGER NOT NULL DEFAULT 0/);
+    assert.match(sql, /\brank INTEGER\b/);
     assert.match(sql, /CREATE INDEX IF NOT EXISTS ix_mse_user/);
     assert.match(sql, /CREATE TABLE IF NOT EXISTS user_stats/);
     assert.match(sql, /wins_easy INTEGER NOT NULL DEFAULT 0/);

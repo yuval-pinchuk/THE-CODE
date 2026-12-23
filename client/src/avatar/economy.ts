@@ -4,6 +4,7 @@ import { STARTER_ITEM_IDS, equipSlot, shopItem, type AvatarConfig, type ShopSlot
 export const AVATAR_STORAGE_KEY = "ofiny_avatar_v1";
 export const ECONOMY_STORAGE_KEY = "ofiny_economy_v1";
 export const VS_COMPUTER_DAILY_CAP = 100;
+export const DAILY_REWARD_BASE = 15;
 
 export interface EconomyState {
   v: 1;
@@ -327,6 +328,42 @@ export function applyReward(economy: EconomyState, input: RewardInput, today: st
     next.dailyVsComputerEarned = bucket.earned + view.awarded;
   }
   return next;
+}
+
+/**
+ * Credit the daily-challenge solve once per UTC dailyDate.
+ * Uses the same vs-computer daily cap bucket; roundId is `daily:${dailyDate}`.
+ */
+export function applyDailyChallengeReward(
+  economy: EconomyState,
+  dailyDate: string,
+  rewardBase: number,
+  todayLocal: string,
+): { economy: EconomyState; awarded: number; capped: boolean; duplicate: boolean } {
+  const roundId = `daily:${dailyDate}`;
+  if (alreadySettled(economy, roundId)) {
+    const awarded =
+      economy.lastAwardedRoundId === roundId ? Math.max(0, economy.lastAwardedCoins ?? 0) : 0;
+    const capped = economy.lastAwardedRoundId === roundId ? economy.lastAwardCapped : false;
+    return { economy, awarded, capped, duplicate: true };
+  }
+  const base = Number.isFinite(rewardBase) ? Math.max(0, Math.floor(rewardBase)) : 0;
+  const bucket = vsBucket(economy, todayLocal);
+  const room = Math.max(0, VS_COMPUTER_DAILY_CAP - bucket.earned);
+  const awarded = Math.min(base, room);
+  const capped = awarded < base;
+  const next: EconomyState = {
+    ...economy,
+    v: 1,
+    coins: economy.coins + awarded,
+    dailyVsComputerDate: bucket.date,
+    dailyVsComputerEarned: bucket.earned + awarded,
+    lastAwardedRoundId: roundId,
+    lastAwardedCoins: awarded,
+    lastAwardCapped: capped,
+    settledRoundIds: rememberSettledRound(economy, roundId),
+  };
+  return { economy: next, awarded, capped, duplicate: false };
 }
 
 export function ownsItem(economy: EconomyState, itemId: string): boolean {

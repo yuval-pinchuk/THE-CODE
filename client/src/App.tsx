@@ -127,6 +127,8 @@ import { useSocialSurfaceOpen } from "./social/socialGate";
 import { useChatSheetOpen } from "./chatGate";
 import { useConfirmOpen } from "./dialogGate";
 import { useAvatarShopOpen } from "./avatarShopGate";
+import DailyChallenge from "./daily/DailyChallenge";
+import type { FriendCard } from "./social/api";
 
 const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
@@ -204,6 +206,9 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [avatarShop, setAvatarShop] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [dailyActive, setDailyActive] = useState(false);
+  const [dailyCoinAnim, setDailyCoinAnim] = useState(false);
+  const [dailyProfileStub, setDailyProfileStub] = useState<FriendCard | null>(null);
   const chatEntryRef = useRef<HTMLButtonElement | null>(null);
   const sentAvatarKey = useRef("");
   const openedOnResultsRef = useRef(false);
@@ -1290,7 +1295,31 @@ function AppShell() {
     setChatOpen(false);
     social.setHandleOpen(false);
     social.setFriendsOpen(false);
+    setDailyProfileStub(null);
     social.setProfileTarget({ kind: "friend", friendUserId });
+  }
+
+  function openDailyPlayerProfile(row: { userId: string; handle: string; avatar: unknown }) {
+    if (social.account?.userId && row.userId === social.account.userId) return;
+    const known = social.friends.find((friend) => friend.userId === row.userId);
+    if (known) {
+      openFriendProfile(known.userId);
+      return;
+    }
+    setSettingsOpen(false);
+    setAvatarShop(false);
+    setChatOpen(false);
+    social.setHandleOpen(false);
+    social.setFriendsOpen(false);
+    setDailyProfileStub({
+      userId: row.userId,
+      displayName: null,
+      handle: row.handle,
+      avatar: row.avatar,
+      presence: "offline",
+      friendshipId: "",
+    });
+    social.setProfileTarget({ kind: "friend", friendUserId: row.userId });
   }
 
   function closeChat() {
@@ -1444,7 +1473,7 @@ function AppShell() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <div className={`app-shell${showResults ? " results-open" : ""}`}>
+      <div className={`app-shell${showResults ? " results-open" : ""}${dailyActive ? " daily-session" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {showHeaderTools ? (
@@ -1493,7 +1522,7 @@ function AppShell() {
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
-          {!state && !reconnecting && launchDone ? (
+          {!state && !reconnecting && launchDone && !dailyActive ? (
             <HandlePill
               handle={social.account?.handle ?? null}
               opensProfile={Boolean(social.account?.handle)}
@@ -1503,14 +1532,14 @@ function AppShell() {
               }}
             />
           ) : null}
-          <p className="tagline">{t("tagline")}</p>
+          {!dailyActive ? <p className="tagline">{t("tagline")}</p> : null}
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
       </header>
 
-      {!guide && launchDone ? (
+      {!guide && launchDone && !dailyActive ? (
         <HomeInviteBanner
           invites={social.pendingRoomInvites}
           gameActive={gameActiveBoard}
@@ -1575,9 +1604,19 @@ function AppShell() {
         </div>
       ) : null}
 
+      {launchDone && !guide && !state && !reconnecting ? (
+        <DailyChallenge
+          homeVisible={!dailyActive}
+          onActiveChange={setDailyActive}
+          onCoinAnim={setDailyCoinAnim}
+          onNeedHandle={() => openHandleModal(false)}
+          onOpenPlayer={openDailyPlayerProfile}
+        />
+      ) : null}
+
       {guide ? (
         <GuidePlay onFinish={() => closeGuide(true)} />
-      ) : (!state && !reconnecting) || (state && phase === "lobby") ? (
+      ) : dailyActive ? null : (!state && !reconnecting) || (state && phase === "lobby") ? (
         <Lobby
           state={state}
           playerId={playerId}
@@ -1814,15 +1853,20 @@ function AppShell() {
             );
           }
           const friend =
-            social.friends.find((f) => f.userId === target.friendUserId) ?? null;
+            social.friends.find((f) => f.userId === target.friendUserId) ??
+            (dailyProfileStub?.userId === target.friendUserId ? dailyProfileStub : null);
           if (!friend) return null;
           return (
             <ProfileSheet
               target={{ kind: "friend", friend }}
               lobbyRoomCode={lobbyCode}
-              onClose={() => social.setProfileTarget(null)}
+              onClose={() => {
+                social.setProfileTarget(null);
+                setDailyProfileStub(null);
+              }}
               onBackToFriends={() => {
                 social.setProfileTarget(null);
+                setDailyProfileStub(null);
                 social.setFriendsOpen(true);
               }}
               onMessage={() => {
@@ -1914,6 +1958,8 @@ function AppShell() {
         const blocked =
           !onHome ||
           showResults ||
+          dailyActive ||
+          dailyCoinAnim ||
           Boolean(settlementPopup) ||
           avatarShop ||
           avatarShopGateOpen ||

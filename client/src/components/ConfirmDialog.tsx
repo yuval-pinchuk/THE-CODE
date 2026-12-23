@@ -13,6 +13,8 @@ type Props = {
   confirmLabel: ConfirmLabel;
   /** Outline in the destructive red. Leave/restart confirms stay filled. */
   destructive?: boolean;
+  /** Override the default Cancel label (daily give-up / exit uses Keep playing). */
+  cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -22,6 +24,7 @@ export default function ConfirmDialog({
   detail,
   confirmLabel,
   destructive = false,
+  cancelLabel,
   onCancel,
   onConfirm,
 }: Props) {
@@ -54,7 +57,7 @@ export default function ConfirmDialog({
         ) : null}
         <div className="confirm-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            {t("cancel")}
+            {cancelLabel ?? t("cancel")}
           </button>
           <button
             type="button"

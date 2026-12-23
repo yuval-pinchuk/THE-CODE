@@ -279,28 +279,30 @@ export default function ProfileSheet({
                 ) : null}
               </div>
             </div>
-            <div className="profile-hero-actions">
-              <button
-                type="button"
-                className="btn btn-primary ach-inline-btn"
-                onClick={() => onMessage?.(target.friend.userId)}
-              >
-                {t("profileMessage")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-coral ach-inline-btn"
-                onClick={() => onInvite?.(target.friend.userId)}
-              >
-                {t("profileInvite")}
-                {lobbyRoomCode ? (
-                  <bdi className="nl-handle" dir="ltr">
-                    {" "}
-                    ({lobbyRoomCode})
-                  </bdi>
-                ) : null}
-              </button>
-            </div>
+            {target.friend.friendshipId ? (
+              <div className="profile-hero-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary ach-inline-btn"
+                  onClick={() => onMessage?.(target.friend.userId)}
+                >
+                  {t("profileMessage")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-coral ach-inline-btn"
+                  onClick={() => onInvite?.(target.friend.userId)}
+                >
+                  {t("profileInvite")}
+                  {lobbyRoomCode ? (
+                    <bdi className="nl-handle" dir="ltr">
+                      {" "}
+                      ({lobbyRoomCode})
+                    </bdi>
+                  ) : null}
+                </button>
+              </div>
+            ) : null}
           </>
         )}
 

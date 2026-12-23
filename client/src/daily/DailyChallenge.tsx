@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useState } from "react";
+import { SocialApiError } from "../social/api";
+import { useSocial } from "../social/SocialContext";
+import { useI18n } from "../i18n/I18nProvider";
+import DailyHomeCard, { type DailyCardMode } from "./DailyHomeCard";
+import DailyIntroDialog from "./DailyIntroDialog";
+import DailyPlayScreen from "./DailyPlayScreen";
+import DailyResultScreen from "./DailyResultScreen";
+import { fetchDailyStatus, startDaily } from "./api";
+import { dailyIntroSeen, markDailyIntroSeen } from "./introStorage";
+import { buildDailyShareText, shareDailyResult } from "./share";
+import type { DailyFinishedAttempt, DailyStartResponse, DailyStatusResponse } from "./types";
+
+type View = "home" | "intro" | "play" | "result";
+
+type Props = {
+  homeVisible: boolean;
+  onActiveChange: (active: boolean) => void;
+  onCoinAnim: (running: boolean) => void;
+  onNeedHandle: () => void;
+  onOpenPlayer: (row: { userId: string; handle: string; avatar: unknown }) => void;
+};
+
+function cardMode(status: DailyStatusResponse | null, offline: boolean, unavailable: boolean): DailyCardMode {
+  if (unavailable) return "unavailable";
+  if (offline) return "offline";
+  return status?.status ?? "unplayed";
+}
+
+function asFinished(start: DailyStartResponse, status: DailyStatusResponse | null): DailyFinishedAttempt | null {
+  if (start.status !== "solved" && start.status !== "gave_up") return null;
+  if (!start.code) return null;
+  return {
+    dailyDate: start.dailyDate,
+    challengeNo: start.challengeNo,
+    status: start.status,
+    guesses: start.guesses ?? [],
+    guessesCount: start.guessesCount,
+    solveMs: start.status === "solved" ? start.solveMs ?? status?.result?.solveMs ?? null : null,
+    code: start.code,
+    rewardBase: start.rewardBase ?? (start.status === "solved" ? 15 : 0),
+    streak: start.streak ?? status?.streak ?? { current: 0, best: 0 },
+    nextResetAt: status?.nextResetAt ?? Date.now(),
+    serverNow: start.serverNow,
+  };
+}
+
+export default function DailyChallenge({
+  homeVisible,
+  onActiveChange,
+  onCoinAnim,
+  onNeedHandle,
+  onOpenPlayer,
+}: Props) {
+  const { t, locale } = useI18n();
+  const social = useSocial();
+  const [status, setStatus] = useState<DailyStatusResponse | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<View>("home");
+  const [attempt, setAttempt] = useState<DailyStartResponse | null>(null);
+  const [result, setResult] = useState<DailyFinishedAttempt | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!social.ready) return;
+    try {
+      const next = await fetchDailyStatus();
+      setStatus(next);
+      setOffline(false);
+      setUnavailable(false);
+    } catch (err) {
+      if (err instanceof SocialApiError && err.status === 503) {
+        setUnavailable(true);
+        setOffline(false);
+      } else {
+        setOffline(true);
+      }
+    }
+  }, [social.ready]);
+
+  useEffect(() => {
+    if (!homeVisible && view === "home") return;
+    void refresh();
+  }, [homeVisible, refresh, view]);
+
+  useEffect(() => {
+    onActiveChange(view === "play" || view === "result");
+  }, [view, onActiveChange]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 2000);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  useEffect(() => {
+    function onOnline() {
+      void refresh();
+    }
+    function onOffline() {
+      setOffline(true);
+    }
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) setOffline(true);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [refresh]);
+
+  async function beginAttempt() {
+    setBusy(true);
+    try {
+      const started = await startDaily();
+      markDailyIntroSeen();
+      setAttempt(started);
+      const finished = asFinished(started, status);
+      if (finished) {
+        setResult(finished);
+        setView("result");
+      } else {
+        setView("play");
+      }
+    } catch (err) {
+      if (err instanceof SocialApiError && err.status === 503) setUnavailable(true);
+      else setOffline(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onPlay() {
+    if (!dailyIntroSeen()) {
+      setView("intro");
+      return;
+    }
+    void beginAttempt();
+  }
+
+  async function openResults() {
+    setBusy(true);
+    try {
+      const started = await startDaily();
+      const finished = asFinished(started, status);
+      if (finished) {
+        setAttempt(started);
+        setResult(finished);
+        setView("result");
+      }
+    } catch {
+      setOffline(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function shareFromCard() {
+    setBusy(true);
+    try {
+      const started = await startDaily();
+      const finished = asFinished(started, status);
+      if (!finished) return;
+      const text = buildDailyShareText({
+        locale,
+        challengeNo: finished.challengeNo,
+        status: finished.status,
+        solveMs: finished.solveMs,
+        guessesCount: finished.guessesCount,
+        guesses: finished.guesses,
+        streak: finished.streak.current,
+      });
+      const outcome = await shareDailyResult(text);
+      if (outcome === "copied") setToast(t("dailyCopiedToast"));
+      if (outcome === "failed") setToast(t("dailyShareFailed"));
+    } catch {
+      setOffline(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function goHome() {
+    setView("home");
+    setAttempt(null);
+    setResult(null);
+    onCoinAnim(false);
+    void refresh();
+  }
+
+  const showCard = homeVisible && view === "home";
+
+  return (
+    <>
+      {showCard ? (
+        <DailyHomeCard
+          status={status}
+          mode={cardMode(status, offline, unavailable)}
+          busy={busy}
+          onPlay={onPlay}
+          onContinue={() => {
+            void beginAttempt();
+          }}
+          onShare={() => {
+            void shareFromCard();
+          }}
+          onResults={() => {
+            void openResults();
+          }}
+        />
+      ) : null}
+
+      {view === "intro" ? (
+        <DailyIntroDialog
+          challengeNo={status?.challengeNo ?? 0}
+          busy={busy}
+          onClose={() => setView("home")}
+          onStart={() => {
+            void beginAttempt();
+          }}
+        />
+      ) : null}
+
+      {view === "play" && attempt ? (
+        <DailyPlayScreen
+          attempt={attempt}
+          onExit={goHome}
+          onToast={setToast}
+          onFinished={(next) => {
+            const finished = asFinished(next, status);
+            if (finished) {
+              setResult(finished);
+              setView("result");
+            }
+          }}
+        />
+      ) : null}
+
+      {view === "result" && result ? (
+        <DailyResultScreen
+          result={result}
+          onHome={goHome}
+          onNeedHandle={onNeedHandle}
+          onOpenPlayer={onOpenPlayer}
+          onCoinAnim={onCoinAnim}
+          onToast={setToast}
+        />
+      ) : null}
+
+      {toast ? (
+        <div className="daily-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      ) : null}
+    </>
+  );
+}

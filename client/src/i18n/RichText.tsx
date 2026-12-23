@@ -24,6 +24,12 @@ const LTR = new Set([
   "step",
   "total",
   "clock",
+  "t",
+  "g",
+  "date",
+  "rank",
+  "handle",
+  "cap",
 ]);
 
 type Vars = Record<string, string | number | null | undefined>;

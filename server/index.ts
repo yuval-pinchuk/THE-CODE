@@ -62,6 +62,7 @@ import {
   unbindSocketUser,
 } from "./social/presence.js";
 import { mountSocialRoutes } from "./social/routes.js";
+import { mountDailyRoutes } from "./daily/routes.js";
 import { socialBadgeFor } from "./social/dms.js";
 import {
   cancelPendingInvitesForRoom,
@@ -1008,6 +1009,7 @@ mountSocialRoutes(app, {
   emitToUser: emitToSocialUser,
   onAchievementsEvaluated: emitAchievementUnlocked,
 });
+mountDailyRoutes(app);
 
 // Hourly DM / invite retention cleanup (issue #110).
 const DM_CLEANUP_MS = 60 * 60 * 1000;

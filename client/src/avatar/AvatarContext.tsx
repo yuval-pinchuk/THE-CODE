@@ -5,6 +5,7 @@ import {
 } from "../../../shared/avatar";
 import type { PublicRoomState } from "@shared/types";
 import {
+  applyDailyChallengeReward,
   applyReward,
   applySettlementCoins,
   describeReward,
@@ -31,6 +32,11 @@ type AvatarApi = {
   previewReward: (state: PublicRoomState, playerId: string, now?: Date) => RewardView;
   commitReward: (state: PublicRoomState, playerId: string, now?: Date) => void;
   commitSettlement: (roundId: string, coins: number) => boolean;
+  commitDailyReward: (
+    dailyDate: string,
+    rewardBase: number,
+    now?: Date,
+  ) => { awarded: number; capped: boolean; duplicate: boolean };
 };
 
 const AvatarContext = createContext<AvatarApi | null>(null);
@@ -122,6 +128,17 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return credited;
   }, [noteFailure]);
 
+  const commitDailyReward = useCallback((dailyDate: string, rewardBase: number, now = new Date()) => {
+    const today = localDateString(now);
+    const result = applyDailyChallengeReward(economyRef.current, dailyDate, rewardBase, today);
+    if (result.economy !== economyRef.current) {
+      economyRef.current = result.economy;
+      setEconomy(result.economy);
+      noteFailure(saveEconomy(result.economy));
+    }
+    return { awarded: result.awarded, capped: result.capped, duplicate: result.duplicate };
+  }, [noteFailure]);
+
   const api = useMemo<AvatarApi>(
     () => ({
       avatar,
@@ -134,6 +151,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       previewReward,
       commitReward,
       commitSettlement,
+      commitDailyReward,
     }),
     [
       avatar,
@@ -146,6 +164,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       previewReward,
       commitReward,
       commitSettlement,
+      commitDailyReward,
     ],
   );
 

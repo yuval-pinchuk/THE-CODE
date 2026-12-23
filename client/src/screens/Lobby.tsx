@@ -26,8 +26,10 @@ import FindGame from "./FindGame";
 import VsSetup from "./VsSetup";
 import AddFriendButton from "../social/AddFriendButton";
 import LobbyInvitePicker from "../social/LobbyInvitePicker";
+import PlayerAvatarButton from "../social/PlayerAvatarButton";
 import { InviteIcon } from "../social/icons";
 import { bareHandle } from "../social/displayName";
+import { openPlayerCard } from "../social/openPlayerCard";
 import { useSocialOptional } from "../social/SocialContext";
 
 const MAX_PLAYERS = 8;
@@ -616,17 +618,13 @@ export default function Lobby({
       </p>
       <ul className="player-list player-list--lobby">
         {state.players.map((p) => {
+          const faceAvatar = displayedAvatar({
+            player: p,
+            selfId: playerId,
+            selfAvatar: avatarApi?.avatar ?? null,
+          });
           const face = (
-            <Avatar
-              avatar={displayedAvatar({
-                player: p,
-                selfId: playerId,
-                selfAvatar: avatarApi?.avatar ?? null,
-              })}
-              name={p.name}
-              size={44}
-              decorative
-            />
+            <Avatar avatar={faceAvatar} name={p.name} size={44} decorative />
           );
           const identity = (
             <span>
@@ -635,9 +633,31 @@ export default function Lobby({
             </span>
           );
           const mine = Boolean(onEditAvatar && p.id === playerId);
-          const showAddFriend = !mine && !p.isBot && p.id !== playerId;
+          const otherClickable = !mine && !p.isBot && p.id !== playerId;
+          const showAddFriend = otherClickable;
           const showKick = !mine && Boolean(me?.isManager && !p.isManager);
           const showActions = p.isManager || showAddFriend || showKick;
+          const openLabel = t("playerCardOpenAria", {
+            handle: p.handle ? `@${p.handle}` : p.name,
+          });
+          const faceButton = otherClickable ? (
+            <PlayerAvatarButton
+              avatar={faceAvatar}
+              name={p.name}
+              size={44}
+              ariaLabel={openLabel}
+              onOpen={() =>
+                openPlayerCard({
+                  userId: p.socialUserId ?? null,
+                  name: p.name,
+                  handle: p.handle ?? null,
+                  avatar: p.avatar ?? faceAvatar,
+                })
+              }
+            />
+          ) : (
+            face
+          );
           const trailing = showActions ? (
             <span className="lobby-row-actions">
               {p.isManager ? <span className="badge">{t("manager")}</span> : null}
@@ -678,7 +698,7 @@ export default function Lobby({
                 </button>
               ) : (
                 <>
-                  {face}
+                  {faceButton}
                   {identity}
                   {trailing}
                 </>

@@ -15,6 +15,8 @@ import {
 import { copyText } from "./copyText";
 import { distinctDisplayName } from "./displayName";
 import { CopyIcon, DmIcon, FriendsIcon } from "./icons";
+import { openPlayerCard } from "./openPlayerCard";
+import PlayerAvatarButton from "./PlayerAvatarButton";
 import { registerSocialSurface } from "./socialGate";
 import { useSocial } from "./SocialContext";
 
@@ -283,20 +285,50 @@ export default function FriendsSheet({
         ) : null}
         {searchResult ? (
           <div className="social-search-card">
-            <Avatar
-              avatar={
-                searchResult.avatar
-                  ? sanitizeAvatar(searchResult.avatar)
-                  : defaultAvatar()
-              }
-              name={
-                distinctDisplayName(searchResult.displayName, searchResult.handle) ||
-                searchResult.handle ||
-                "?"
-              }
-              size={40}
-              decorative
-            />
+            {searchResult.relation === "self" ? (
+              <Avatar
+                avatar={
+                  searchResult.avatar
+                    ? sanitizeAvatar(searchResult.avatar)
+                    : defaultAvatar()
+                }
+                name={
+                  distinctDisplayName(searchResult.displayName, searchResult.handle) ||
+                  searchResult.handle ||
+                  "?"
+                }
+                size={40}
+                decorative
+              />
+            ) : (
+              <PlayerAvatarButton
+                avatar={
+                  searchResult.avatar
+                    ? sanitizeAvatar(searchResult.avatar)
+                    : defaultAvatar()
+                }
+                name={
+                  distinctDisplayName(searchResult.displayName, searchResult.handle) ||
+                  searchResult.handle ||
+                  "?"
+                }
+                size={40}
+                ariaLabel={t("playerCardOpenAria", {
+                  handle: searchResult.handle ? `@${searchResult.handle}` : "?",
+                })}
+                onOpen={() =>
+                  openPlayerCard({
+                    userId: searchResult.userId,
+                    name:
+                      distinctDisplayName(searchResult.displayName, searchResult.handle) ||
+                      searchResult.handle ||
+                      "?",
+                    handle: searchResult.handle,
+                    avatar: searchResult.avatar,
+                  })
+                }
+              />
+            )}
             <div className="social-search-meta">
               <NameAndHandle
                 displayName={searchResult.displayName}
@@ -482,11 +514,21 @@ export default function FriendsSheet({
                 <ul className="social-list">
                   {incoming.map((req) => (
                     <li key={req.friendshipId} className="social-row">
-                      <Avatar
+                      <PlayerAvatarButton
                         avatar={req.avatar ? sanitizeAvatar(req.avatar) : defaultAvatar()}
                         name={req.displayName || req.handle || "?"}
                         size={40}
-                        decorative
+                        ariaLabel={t("playerCardOpenAria", {
+                          handle: req.handle ? `@${req.handle}` : req.displayName || "?",
+                        })}
+                        onOpen={() =>
+                          openPlayerCard({
+                            userId: req.userId,
+                            name: req.displayName || req.handle || "?",
+                            handle: req.handle,
+                            avatar: req.avatar,
+                          })
+                        }
                       />
                       <div className="social-row-meta">
                         <NameAndHandle displayName={req.displayName} handle={req.handle} />
@@ -520,11 +562,21 @@ export default function FriendsSheet({
                 <ul className="social-list">
                   {outgoing.map((req) => (
                     <li key={req.friendshipId} className="social-row">
-                      <Avatar
+                      <PlayerAvatarButton
                         avatar={req.avatar ? sanitizeAvatar(req.avatar) : defaultAvatar()}
                         name={req.displayName || req.handle || "?"}
                         size={40}
-                        decorative
+                        ariaLabel={t("playerCardOpenAria", {
+                          handle: req.handle ? `@${req.handle}` : req.displayName || "?",
+                        })}
+                        onOpen={() =>
+                          openPlayerCard({
+                            userId: req.userId,
+                            name: req.displayName || req.handle || "?",
+                            handle: req.handle,
+                            avatar: req.avatar,
+                          })
+                        }
                       />
                       <div className="social-row-meta">
                         <NameAndHandle displayName={req.displayName} handle={req.handle} />

@@ -12,6 +12,8 @@ import { ConfettiBurst } from "../components/SolveCelebration";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import AddFriendButton from "../social/AddFriendButton";
+import PlayerAvatarButton from "../social/PlayerAvatarButton";
+import { openPlayerCard } from "../social/openPlayerCard";
 import {
   podiumSteps,
   rankAriaLabel,
@@ -419,24 +421,46 @@ function PodiumStep({
     left: Boolean(entry.left),
     locale,
   });
+  const face = displayedAvatar({
+    player,
+    entryAvatar: entry.avatar,
+    selfId: viewerId,
+    selfAvatar,
+  });
+  const clickable = entry.playerId !== viewerId && !player?.isBot;
   return (
     <li
       className={`podium-step podium-place-${place}`}
       data-place={place}
       aria-label={label}
     >
-      <Avatar
-        avatar={displayedAvatar({
-          player,
-          entryAvatar: entry.avatar,
-          selfId: viewerId,
-          selfAvatar,
-        })}
-        name={raw}
-        size={avatarSize}
-        decorative
-        className="podium-avatar"
-      />
+      {clickable ? (
+        <PlayerAvatarButton
+          avatar={face}
+          name={raw}
+          size={avatarSize}
+          className="podium-avatar"
+          ariaLabel={t("playerCardOpenAria", {
+            handle: player?.handle ? `@${player.handle}` : shown,
+          })}
+          onOpen={() =>
+            openPlayerCard({
+              userId: player?.socialUserId ?? null,
+              name: raw,
+              handle: player?.handle ?? null,
+              avatar: player?.avatar ?? entry.avatar ?? face,
+            })
+          }
+        />
+      ) : (
+        <Avatar
+          avatar={face}
+          name={raw}
+          size={avatarSize}
+          decorative
+          className="podium-avatar"
+        />
+      )}
       <span className={`podium-medal podium-medal-${place}`} aria-hidden="true">
         <span className="podium-medal-num">{place}</span>
       </span>
@@ -479,20 +503,36 @@ function RankRow({
   const guess = entry.guessCount === 1 ? t("guessOne") : t("guessMany", { n: entry.guessCount });
   const wrong = entry.wrongSolves === 1 ? t("wrongOne") : t("wrongMany", { n: entry.wrongSolves });
   const placeTone = solved && entry.solveOrder != null && entry.solveOrder <= 3 ? ` place-${entry.solveOrder}` : "";
+  const face = displayedAvatar({
+    player,
+    entryAvatar: entry.avatar,
+    selfId: viewerId,
+    selfAvatar,
+  });
+  const clickable = entry.playerId !== viewerId && !player?.isBot;
   return (
     <li className="results-rank" aria-label={label}>
       <div className="results-rank-top">
-        <Avatar
-          avatar={displayedAvatar({
-            player,
-            entryAvatar: entry.avatar,
-            selfId: viewerId,
-            selfAvatar,
-          })}
-          name={raw}
-          size={38}
-          decorative
-        />
+        {clickable ? (
+          <PlayerAvatarButton
+            avatar={face}
+            name={raw}
+            size={38}
+            ariaLabel={t("playerCardOpenAria", {
+              handle: player?.handle ? `@${player.handle}` : shown,
+            })}
+            onOpen={() =>
+              openPlayerCard({
+                userId: player?.socialUserId ?? null,
+                name: raw,
+                handle: player?.handle ?? null,
+                avatar: player?.avatar ?? entry.avatar ?? face,
+              })
+            }
+          />
+        ) : (
+          <Avatar avatar={face} name={raw} size={38} decorative />
+        )}
         <span className={`results-place${solved ? "" : " unranked"}${placeTone}`} dir="ltr" aria-hidden="true">
           {solved ? entry.solveOrder : "–"}
         </span>

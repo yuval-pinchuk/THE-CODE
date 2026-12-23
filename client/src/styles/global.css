@@ -4928,6 +4928,323 @@ html[dir="rtl"] .chat-send svg {
   color: #c8391c;
 }
 
+/* —— Issue #131: Player Profile Card —— */
+.player-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 1;
+}
+
+.player-avatar-btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.player-card-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(11, 61, 74, 0.4);
+}
+
+.player-card {
+  width: min(100%, 332px);
+  max-height: min(90vh, 640px);
+  overflow: auto;
+  background: #fff8ef;
+  border-radius: 22px;
+  padding: 0.85rem 0.9rem 1rem;
+  box-shadow: 0 12px 40px rgba(11, 61, 74, 0.22);
+}
+
+.player-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.player-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.player-card-close {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.player-card-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: center;
+  margin-bottom: 0.75rem;
+}
+
+.player-card-handle {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.player-card-guest-name {
+  margin: 0;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.player-card-guest-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #e6e1d7;
+  color: #3a5862;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.player-card-guest-note {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.player-card-hidden {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: center;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.85rem 0.75rem;
+  background: #f1eee8;
+  border: 1.5px dashed #cfc8bb;
+  border-radius: 14px;
+}
+
+.player-card-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-bottom: 0.65rem;
+}
+
+.player-card-kpi {
+  grid-column: span 2;
+  background: rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  padding: 0.55rem 0.5rem;
+  min-width: 0;
+  text-align: center;
+}
+
+.player-card-kpi--wide {
+  grid-column: span 3;
+}
+
+.player-card-kpi .profile-kpi-label {
+  font-size: 0.7rem;
+}
+
+.player-card-kpi .profile-kpi-value {
+  font-size: 1.05rem;
+}
+
+.player-card-medals {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.player-card-medal {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  padding: 0.45rem 0.5rem;
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+
+.player-card-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.player-card-cta-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.player-card-cta-btn {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  border-radius: 14px;
+  flex: 1;
+}
+
+.player-card-retry {
+  width: auto;
+  flex: 0 0 auto;
+  margin-inline: auto;
+}
+
+.player-card-error {
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-card-scrim,
+  .player-card {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* —— ProfileSheet own identity card (#131 item 2) —— */
+.profile-identity-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 1rem 0.75rem;
+  padding: 0.65rem 0.7rem;
+  background: #fff;
+  border-radius: 16px;
+  min-width: 0;
+}
+
+.profile-identity-card .profile-identity-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.profile-identity-card .nl-handle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-edit-look-btn {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.profile-edit-look-icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* —— DmSheet header cleanup (#131 item 3) —— */
+.dm-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.dm-sheet-head .social-icon-btn,
+.dm-sheet-head-back,
+.dm-sheet-head-menu {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+
+.dm-sheet-head-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dm-sheet-head-identity-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
+.dm-sheet-head-line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.dm-sheet-head-line .nl-handle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+.dm-sheet-head-presence {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dm-sheet-head-actions {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.social-menu-divider {
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px solid rgba(11, 61, 74, 0.12);
+}
+
 /* Daily Challenge #132 */
 :root {
   --daily-card-bg: linear-gradient(135deg, #fff6d6, #fff8ef);

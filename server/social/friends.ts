@@ -103,6 +103,25 @@ function findFriendshipPair(
   return row ?? null;
 }
 
+export type PublicProfileRelation = "none" | "friend" | "outgoing" | "incoming";
+
+/** Friendship relation for public profile (issue #131). */
+export function friendshipRelation(
+  db: SocialDb,
+  meId: string,
+  otherId: string,
+): { relation: PublicProfileRelation; requestId?: string } {
+  const friendship = findFriendshipPair(db, meId, otherId);
+  if (!friendship) return { relation: "none" };
+  if (friendship.status === "accepted") {
+    return { relation: "friend", requestId: friendship.id };
+  }
+  if (friendship.requester_id === meId) {
+    return { relation: "outgoing", requestId: friendship.id };
+  }
+  return { relation: "incoming", requestId: friendship.id };
+}
+
 export type PresenceResolver = (userId: string, hidePresence: boolean) => Presence;
 
 export function listFriends(

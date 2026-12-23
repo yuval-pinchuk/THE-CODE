@@ -1,7 +1,11 @@
 import type { SocialDb } from "../db/index.js";
 import type { UserRow } from "./account.js";
 import { findUserById } from "./account.js";
-import { isBlockedEitherWay } from "./friends.js";
+import {
+  friendshipRelation,
+  isBlockedEitherWay,
+  type PublicProfileRelation,
+} from "./friends.js";
 
 export type StatsMode = "multiplayer" | "computer";
 export type StatsOutcome = "pending" | "solved" | "unsolved" | "abandoned";
@@ -371,6 +375,114 @@ function parseAvatar(json: string | null): unknown | null {
   } catch {
     return null;
   }
+}
+
+export type PublicProfileResult =
+  | {
+      ok: true;
+      profile: {
+        userId: string;
+        handle: string | null;
+        avatar: unknown | null;
+      };
+      relation: PublicProfileRelation;
+      requestId?: string;
+      statsHidden: true;
+    }
+  | {
+      ok: true;
+      profile: {
+        userId: string;
+        handle: string | null;
+        avatar: unknown | null;
+      };
+      relation: PublicProfileRelation;
+      requestId?: string;
+      statsHidden: false;
+      stats: {
+        all: ModeStatsView;
+        multiplayer: ModeStatsView;
+        computer: ModeStatsView;
+      };
+    }
+  | { ok: false; status: 403; code: "profile_unavailable"; message: string };
+
+/**
+ * Public player profile for the compact Player Profile Card (#131).
+ * Privacy (`stats_public`) applies to everyone including friends (D1).
+ * Hidden responses MUST omit the `stats` key entirely.
+ */
+export function getPublicProfile(
+  db: SocialDb,
+  me: UserRow,
+  targetUserId: string,
+): PublicProfileResult {
+  if (!targetUserId || targetUserId === me.id) {
+    return {
+      ok: false,
+      status: 403,
+      code: "profile_unavailable",
+      message: "הפרופיל לא זמין",
+    };
+  }
+  if (isBlockedEitherWay(db, me.id, targetUserId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "profile_unavailable",
+      message: "הפרופיל לא זמין",
+    };
+  }
+  const target = findUserById(db, targetUserId);
+  if (!target || target.deleted_at != null) {
+    return {
+      ok: false,
+      status: 403,
+      code: "profile_unavailable",
+      message: "הפרופיל לא זמין",
+    };
+  }
+
+  const { relation, requestId } = friendshipRelation(db, me.id, target.id);
+  const profile = {
+    userId: target.id,
+    handle: target.handle,
+    avatar: parseAvatar(target.avatar_json),
+  };
+
+  const privacy = ensurePrivacyRow(db, target.id);
+  if (privacy.stats_public !== 1) {
+    return {
+      ok: true,
+      profile,
+      relation,
+      ...(relation === "incoming" && requestId ? { requestId } : {}),
+      statsHidden: true,
+    };
+  }
+
+  const bundle = getStatsBundle(db, target.id);
+  return {
+    ok: true,
+    profile,
+    relation,
+    ...(relation === "incoming" && requestId ? { requestId } : {}),
+    statsHidden: false,
+    stats: {
+      all: bundle.all,
+      multiplayer: bundle.multiplayer,
+      computer: bundle.computer,
+    },
+  };
+}
+
+/** Idempotent boot backfill so every active user has a privacy row (D6). */
+export function backfillUserPrivacyRows(db: SocialDb): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO user_privacy (user_id, stats_public, all_current_streak, all_best_streak, updated_at)
+     SELECT id, 1, 0, 0, CAST(strftime('%s','now') AS INTEGER) * 1000
+     FROM users WHERE deleted_at IS NULL`,
+  ).run();
 }
 
 export function getFriendStats(

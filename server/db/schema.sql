@@ -235,3 +235,51 @@ CREATE TABLE IF NOT EXISTS user_achievements (
 
 CREATE INDEX IF NOT EXISTS ix_ua_unseen
   ON user_achievements(user_id) WHERE seen_at IS NULL;
+
+-- Nine Lock · Daily Challenge (solo 3×3 speedrun) — SQLite WAL migration
+-- Base: main 1.0.65 (f4b719f) server/db/schema.sql = #109 users/friendships/blocks + #111 stats/privacy + #112 achievements.
+-- Run AFTER the existing schema on every boot (same pattern as server/db/index.ts). Idempotent (IF NOT EXISTS only, additive).
+-- Connection pragmas (unchanged): PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+-- Tested on SQLite 3.46.1 stacked on #109 + #111 + #112.
+PRAGMA foreign_keys = ON;
+
+-- 1) One row per player per UTC day. Guests are #109 users rows without a handle, so they play too;
+--    they are simply never listed (leaderboard queries require users.handle IS NOT NULL).
+--    The SECRET daily code is NOT stored: it is derived on demand server-side
+--    (HMAC-SHA256(DAILY_CODE_SECRET, 'nine-lock-daily-v1:' || daily_date) -> deterministic permutation of 1..9).
+CREATE TABLE IF NOT EXISTS daily_attempts (
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  daily_date     TEXT NOT NULL CHECK (daily_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'), -- UTC YYYY-MM-DD, fixed at /start
+  challenge_no   INTEGER NOT NULL CHECK (challenge_no >= 1),      -- days since DAILY_EPOCH (2026-11-12 = #1) + 1
+  status         TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress','solved','gave_up')),
+  started_at     INTEGER NOT NULL,                               -- server unix ms, authoritative, never reset
+  finished_at    INTEGER,                                        -- server unix ms of solve / give-up
+  solve_ms       INTEGER CHECK (solve_ms IS NULL OR solve_ms >= 0), -- finished_at - started_at, server-computed
+  guesses_count  INTEGER NOT NULL DEFAULT 0 CHECK (guesses_count >= 0),
+  guesses_json   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(guesses_json) AND json_type(guesses_json) = 'array'),
+  -- [{"n":1,"kind":"line","axis":"row","index":0,"values":[1,2,3],"gold":1,"silver":1,"at":1798000000000},
+  --  {"n":2,"kind":"solve","grid":[[...]],"correct":false,"at":...}]  -- never contains the secret code
+  reward_base    INTEGER NOT NULL DEFAULT 0 CHECK (reward_base IN (0, 15)), -- 15 only when solved; client clamps to the 100 cap
+  coins_claimed_at INTEGER,                                      -- set once when the client confirms the reward was applied (telemetry)
+  PRIMARY KEY (user_id, daily_date),
+  CHECK (
+    (status = 'in_progress' AND finished_at IS NULL AND solve_ms IS NULL AND reward_base = 0) OR
+    (status = 'solved'      AND finished_at IS NOT NULL AND solve_ms IS NOT NULL AND reward_base = 15) OR
+    (status = 'gave_up'     AND finished_at IS NOT NULL AND solve_ms IS NULL AND reward_base = 0)
+  ),
+  CHECK (finished_at IS NULL OR finished_at >= started_at)
+);
+-- Global leaderboard for a day: WHERE daily_date = ? AND status = 'solved' ORDER BY solve_ms, guesses_count, finished_at
+CREATE INDEX IF NOT EXISTS ix_daily_lb
+  ON daily_attempts(daily_date, solve_ms, guesses_count, finished_at) WHERE status = 'solved';
+
+-- 2) Daily streak per user (separate from #111 game streaks). Updated in the same transaction as solve / give-up.
+--    current_streak counts consecutive UTC days SOLVED. Displayed streak = current_streak if
+--    last_solved_date IN (today_utc, yesterday_utc), else 0 (a missed day breaks it lazily, no cron needed).
+CREATE TABLE IF NOT EXISTS daily_streaks (
+  user_id          TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  current_streak   INTEGER NOT NULL DEFAULT 0 CHECK (current_streak >= 0),
+  best_streak      INTEGER NOT NULL DEFAULT 0 CHECK (best_streak >= 0),
+  last_solved_date TEXT CHECK (last_solved_date IS NULL OR last_solved_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  updated_at       INTEGER NOT NULL
+);

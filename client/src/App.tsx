@@ -123,6 +123,8 @@ import { reportComputerMatchStats } from "./social/computerStats";
 import { bareHandle } from "./social/displayName";
 import DmSheet from "./social/DmSheet";
 import HomeInviteBanner from "./social/HomeInviteBanner";
+import PlayerProfileCard from "./social/PlayerProfileCard";
+import { registerPlayerCardOpener } from "./social/openPlayerCard";
 import { useSocialSurfaceOpen } from "./social/socialGate";
 import { useChatSheetOpen } from "./chatGate";
 import { useConfirmOpen } from "./dialogGate";
@@ -1187,6 +1189,7 @@ function AppShell() {
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
     social.setProfileTarget(null);
+    social.setPlayerCardTarget(null);
     social.setDmFriendId(null);
     setChatOpen(false);
     openedOnResultsRef.current = showResults;
@@ -1203,6 +1206,7 @@ function AppShell() {
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
     social.setProfileTarget(null);
+    social.setPlayerCardTarget(null);
     setChatOpen(false);
     social.setDmFriendId(null);
     setAvatarShop(true);
@@ -1240,19 +1244,20 @@ function AppShell() {
     social.setFriendsOpen(true);
   }
 
-  function openDm(friendUserId: string) {
-    if (socialUiBlocked) return;
+  function openDm(friendUserId: string, opts?: { allowInGame?: boolean }) {
+    if (socialUiBlocked && !opts?.allowInGame) return;
     setSettingsOpen(false);
     setAvatarShop(false);
     setChatOpen(false);
     social.setHandleOpen(false);
     social.setFriendsOpen(false);
     social.setProfileTarget(null);
+    social.setPlayerCardTarget(null);
     social.setDmFriendId(friendUserId);
   }
 
-  function openHandleModal(changing = false) {
-    if (socialUiBlocked) return;
+  function openHandleModal(changing = false, opts?: { allowInGame?: boolean }) {
+    if (socialUiBlocked && !opts?.allowInGame) return;
     setSettingsOpen(false);
     setAvatarShop(false);
     setChatOpen(false);
@@ -1261,6 +1266,31 @@ function AppShell() {
     social.setHandleOpen(true);
     handleChangingRef.current = changing;
   }
+
+  const setPlayerCardTarget = social.setPlayerCardTarget;
+  useEffect(
+    () =>
+      registerPlayerCardOpener((target) => {
+        // D9: never above settlement (#81) or active celebration.
+        if (settlementPopup) return;
+        if (state?.celebration) return;
+        setPlayerCardTarget(target);
+      }),
+    [settlementPopup, state?.celebration, setPlayerCardTarget],
+  );
+
+  const hasRoom = Boolean(state);
+  useEffect(() => {
+    if (!hasRoom) setPlayerCardTarget(null);
+  }, [hasRoom, setPlayerCardTarget]);
+
+  useEffect(() => {
+    if (settlementPopup) setPlayerCardTarget(null);
+  }, [settlementPopup, setPlayerCardTarget]);
+
+  useEffect(() => {
+    if (state?.celebration) setPlayerCardTarget(null);
+  }, [state?.celebration, setPlayerCardTarget]);
 
   function openChat() {
     setSettingsOpen(false);
@@ -1526,7 +1556,8 @@ function AppShell() {
             avatarShopGateOpen ||
             Boolean(confirmRequest) ||
             Boolean(social.dmFriendId) ||
-            Boolean(social.profileTarget)
+            Boolean(social.profileTarget) ||
+            Boolean(social.playerCardTarget)
           }
           currentRoomCode={state?.code ?? null}
           ensureHandle={() => {
@@ -1739,6 +1770,7 @@ function AppShell() {
           online={chat.online}
           rateLimited={chat.rateLimited}
           selfAvatar={avatar}
+          players={state.players}
           onMuteChange={chat.setMuted}
           onDraftChange={chat.setDraft}
           onSendText={chat.sendText}
@@ -1837,7 +1869,18 @@ function AppShell() {
           );
         })()
       ) : null}
-      {social.dmFriendId && !socialUiBlocked ? (
+      {social.playerCardTarget && !settlementPopup && !state?.celebration ? (
+        <PlayerProfileCard
+          target={social.playerCardTarget}
+          onClose={() => social.setPlayerCardTarget(null)}
+          onMessage={(friendUserId) => openDm(friendUserId, { allowInGame: true })}
+          onNeedHandle={(pending) => {
+            social.setPendingAddTarget(pending);
+            openHandleModal(false, { allowInGame: true });
+          }}
+        />
+      ) : null}
+      {social.dmFriendId ? (
         (() => {
           const friend =
             social.friends.find((f) => f.userId === social.dmFriendId) ?? null;
@@ -1851,18 +1894,26 @@ function AppShell() {
               myUserId={social.account.userId}
               onBack={() => {
                 social.setDmFriendId(null);
-                social.setFriendsOpen(true);
+                if (!socialUiBlocked) social.setFriendsOpen(true);
               }}
               onClose={() => social.setDmFriendId(null)}
               onJoinRoom={(roomCode) => {
                 social.setDmFriendId(null);
                 void handleJoin(playIdentity(), roomCode, "join");
               }}
+              onOpenPlayerCard={() => {
+                social.setPlayerCardTarget({
+                  userId: friend.userId,
+                  name: friend.displayName || friend.handle || "?",
+                  handle: friend.handle,
+                  avatar: friend.avatar,
+                });
+              }}
             />
           );
         })()
       ) : null}
-      {social.handleOpen && !socialUiBlocked ? (
+      {social.handleOpen && (!socialUiBlocked || Boolean(social.pendingAddTarget)) ? (
         <HandleModal
           changing={handleChangingRef.current}
           onClose={() => {
@@ -1894,10 +1945,18 @@ function AppShell() {
             }
             const pending = social.pendingAddTarget;
             if (pending) {
-              void sendFriendRequest({ userId: pending.userId }).then(() => {
-                social.setToast(t("friendsRequestSent"));
-                void social.refreshFriends();
-              });
+              void sendFriendRequest({ userId: pending.userId })
+                .then((res) => {
+                  social.setToast(
+                    res.autoAccepted
+                      ? t("friendsMutualAccept", { name: pending.name })
+                      : t("friendsRequestSent"),
+                  );
+                  void social.refreshFriends();
+                })
+                .catch(() => {
+                  social.setToast(t("friendsOffline"));
+                });
               social.setPendingAddTarget(null);
             }
           }}

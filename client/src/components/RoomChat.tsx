@@ -9,7 +9,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { AvatarConfig } from "@shared/avatar";
-import type { ChatMessage, QuickChatId } from "@shared/types";
+import type { ChatMessage, PublicPlayer, QuickChatId } from "@shared/types";
 import { CHAT_MAX_LENGTH } from "@shared/types";
 import { BackPriority, useBackHandler } from "../backStack";
 import { registerChatSheet } from "../chatGate";
@@ -18,6 +18,8 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import type { ChatLocalRow } from "../useRoomChat";
 import { useDialogA11y } from "../useDialogA11y";
+import PlayerAvatarButton from "../social/PlayerAvatarButton";
+import { openPlayerCard } from "../social/openPlayerCard";
 import Avatar from "./Avatar";
 
 const SWIPE_CLOSE_PX = 48;
@@ -100,6 +102,8 @@ type SheetProps = {
   online: boolean;
   rateLimited: boolean;
   selfAvatar: AvatarConfig;
+  /** Current room players — used to map chat sender → social identity (#131). */
+  players: PublicPlayer[];
   onMuteChange: (muted: boolean) => void;
   onDraftChange: (draft: string) => void;
   onSendText: (text: string) => void;
@@ -119,6 +123,7 @@ export default function RoomChatSheet({
   online,
   rateLimited,
   selfAvatar,
+  players,
   onMuteChange,
   onDraftChange,
   onSendText,
@@ -310,6 +315,7 @@ export default function RoomChatSheet({
                 <>
                   {messages.map((msg) => {
                     const mine = msg.playerId === playerId;
+                    const sender = players.find((p) => p.id === msg.playerId) ?? null;
                     return (
                       <ChatRow
                         key={msg.id}
@@ -318,6 +324,7 @@ export default function RoomChatSheet({
                         avatar={mine ? selfAvatar : msg.avatar}
                         time={formatTime(msg.ts)}
                         body={bodyOf(msg)}
+                        sender={sender}
                       />
                     );
                   })}
@@ -329,6 +336,7 @@ export default function RoomChatSheet({
                         avatar={selfAvatar}
                         time={formatTime(row.ts)}
                         body={bodyOf(row)}
+                        sender={null}
                       />
                       {row.status === "failed" ? (
                         <div className="chat-failed">
@@ -407,17 +415,41 @@ function ChatRow({
   avatar,
   time,
   body,
+  sender,
 }: {
   mine: boolean;
   name: string;
   avatar: AvatarConfig;
   time: string;
   body: string;
+  sender: PublicPlayer | null;
 }) {
+  const { t } = useI18n();
+  // Other sender still in room, not a bot — 24px face, ≥44×44 hit target (D5/D4).
+  const clickable = Boolean(sender && !mine && !sender.isBot);
   return (
     <div className={`chat-row${mine ? " chat-row-mine" : ""}`}>
       <div className="chat-row-meta">
-        <Avatar avatar={avatar} name={name} size={24} decorative />
+        {clickable && sender ? (
+          <PlayerAvatarButton
+            avatar={avatar}
+            name={name}
+            size={24}
+            ariaLabel={t("playerCardOpenAria", {
+              handle: sender.handle ? `@${sender.handle}` : sender.name,
+            })}
+            onOpen={() =>
+              openPlayerCard({
+                userId: sender.socialUserId ?? null,
+                name: sender.name,
+                handle: sender.handle ?? null,
+                avatar: sender.avatar ?? avatar,
+              })
+            }
+          />
+        ) : (
+          <Avatar avatar={avatar} name={name} size={24} decorative />
+        )}
         <span className="chat-sender">{name}</span>
         <span className="chat-time" dir="ltr">
           {time}

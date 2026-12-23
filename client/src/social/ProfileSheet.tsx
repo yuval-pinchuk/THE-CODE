@@ -219,48 +219,67 @@ export default function ProfileSheet({
           </button>
         </div>
 
-        <div className="profile-identity">
-          <Avatar avatar={avatar} name={avatarLabel} size={64} decorative />
-          <div className="profile-identity-meta">
-            <div className="nl-name-handle">
-              {shownName ? (
-                <span className="profile-display-name">{shownName}</span>
-              ) : null}
-              {handle ? (
-                <bdi className="nl-handle" dir="ltr">
-                  @{handle}
-                </bdi>
-              ) : !shownName ? (
-                <span className="profile-display-name">—</span>
-              ) : null}
+        {isSelf ? (
+          <div className="profile-identity-card">
+            <Avatar avatar={avatar} name={avatarLabel} size={56} decorative />
+            <div className="profile-identity-meta">
+              <div className="nl-name-handle">
+                {shownName ? (
+                  <span className="profile-display-name">{shownName}</span>
+                ) : null}
+                {handle ? (
+                  <bdi className="nl-handle" dir="ltr">
+                    @{handle}
+                  </bdi>
+                ) : !shownName ? (
+                  <span className="profile-display-name">—</span>
+                ) : null}
+              </div>
             </div>
-            {!isSelf && friendProfile ? (
-              <p className="social-presence">
-                <span
-                  className={`social-presence-dot presence-${friendProfile.presence}`}
-                  aria-hidden="true"
-                />
-                {friendProfile.presence === "online"
-                  ? t("presenceOnline")
-                  : friendProfile.presence === "in_room"
-                    ? t("presenceInRoom")
-                    : t("presenceOffline")}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="profile-hero-actions">
-          {isSelf ? (
             <button
               type="button"
-              className="btn btn-ghost ach-inline-btn"
+              className="btn btn-ghost profile-edit-look-btn"
               onClick={() => onEditLook?.()}
             >
+              <span className="profile-edit-look-icon" aria-hidden="true">
+                ✎
+              </span>
               {t("profileEditLook")}
             </button>
-          ) : (
-            <>
+          </div>
+        ) : (
+          <>
+            <div className="profile-identity">
+              <Avatar avatar={avatar} name={avatarLabel} size={64} decorative />
+              <div className="profile-identity-meta">
+                <div className="nl-name-handle">
+                  {shownName ? (
+                    <span className="profile-display-name">{shownName}</span>
+                  ) : null}
+                  {handle ? (
+                    <bdi className="nl-handle" dir="ltr">
+                      @{handle}
+                    </bdi>
+                  ) : !shownName ? (
+                    <span className="profile-display-name">—</span>
+                  ) : null}
+                </div>
+                {friendProfile ? (
+                  <p className="social-presence">
+                    <span
+                      className={`social-presence-dot presence-${friendProfile.presence}`}
+                      aria-hidden="true"
+                    />
+                    {friendProfile.presence === "online"
+                      ? t("presenceOnline")
+                      : friendProfile.presence === "in_room"
+                        ? t("presenceInRoom")
+                        : t("presenceOffline")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="profile-hero-actions">
               <button
                 type="button"
                 className="btn btn-primary ach-inline-btn"
@@ -281,9 +300,9 @@ export default function ProfileSheet({
                   </bdi>
                 ) : null}
               </button>
-            </>
-          )}
-        </div>
+            </div>
+          </>
+        )}
 
         {isSelf ? (
           <div

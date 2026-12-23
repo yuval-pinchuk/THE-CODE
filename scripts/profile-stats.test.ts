@@ -280,8 +280,8 @@ describe("issue #111 copy + client markup", () => {
     assert.equal(hebrew.profileGoldGuessMedals, "מדליות זהב בניחושים");
     assert.equal(copy.profileSilverGuessMedals, "Silver guess medals");
     assert.equal(hebrew.profileSilverGuessMedals, "מדליות כסף בניחושים");
-    assert.equal(copy.profilePrivacyToggle, "Show my stats to friends");
-    assert.equal(hebrew.profilePrivacyToggle, "הצגת סטטיסטיקות לחברים");
+    assert.equal(copy.profilePrivacyToggle, "Show stats to other players");
+    assert.equal(hebrew.profilePrivacyToggle, "הצגת סטטיסטיקות לשחקנים אחרים");
   });
 
   test("ProfileSheet + Friends entry + polish #118 + #81 wiring present", () => {
@@ -308,6 +308,8 @@ describe("issue #111 copy + client markup", () => {
     assert.match(profile, /lock\.svg/);
     assert.match(profile, /trophy\.svg/);
     assert.match(profile, /stats\.svg/);
+    assert.match(profile, /profile-identity-card/);
+    assert.match(profile, /profile-edit-look-btn/);
     assert.match(friends, /onOpenMyProfile/);
     assert.match(friends, /dir=\{query \? "ltr" : "auto"\}/);
     assert.match(app, /setProfileTarget/);
@@ -317,6 +319,7 @@ describe("issue #111 copy + client markup", () => {
     assert.match(css, /\.social-handle-input[\s\S]*text-align:\s*left/);
     assert.match(css, /\.profile-hero-actions \.btn[\s\S]*width:\s*auto/);
     assert.match(css, /\.profile-hero-actions \.btn[\s\S]*flex:\s*0 0 auto/);
+    assert.match(css, /\.profile-edit-look-btn[\s\S]*width:\s*auto/);
     assert.match(css, /handle-pill-profile/);
     assert.ok(handleModal.includes("social-handle-input"));
   });

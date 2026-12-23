@@ -381,6 +381,28 @@ export function fetchFriendStats(friendId: string): Promise<FriendProfileRespons
   return socialFetch(`/api/stats/friends/${encodeURIComponent(friendId)}`);
 }
 
+export type PublicProfileRelation = "none" | "friend" | "outgoing" | "incoming";
+
+export type PublicProfileResponse = {
+  profile: {
+    userId: string;
+    handle: string | null;
+    avatar: unknown | null;
+  };
+  relation: PublicProfileRelation;
+  requestId?: string;
+  statsHidden: boolean;
+  stats?: {
+    all: ModeStats;
+    multiplayer: ModeStats;
+    computer: ModeStats;
+  };
+};
+
+export function fetchPublicProfile(userId: string): Promise<PublicProfileResponse> {
+  return socialFetch(`/api/users/${encodeURIComponent(userId)}/public-profile`);
+}
+
 export function putStatsPrivacy(statsPublic: boolean): Promise<{ statsPublic: boolean }> {
   return socialFetch("/api/account/privacy", {
     method: "PUT",

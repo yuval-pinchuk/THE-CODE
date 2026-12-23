@@ -7,6 +7,8 @@ import { displayedAvatar } from "../avatar/display";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../copy";
 import { playerPresenceLabel } from "../playerPresence";
+import PlayerAvatarButton from "../social/PlayerAvatarButton";
+import { openPlayerCard } from "../social/openPlayerCard";
 
 const PRESENCE_KEY: Record<string, MessageKey> = {
   "Waiting in lobby": "presenceLobby",
@@ -59,21 +61,38 @@ export default function RoomRoster({ state, playerId }: Props) {
               const presenceKey = PRESENCE_KEY[raw];
               const label = presenceKey ? t(presenceKey) : raw;
               const away = !player.connected && !player.isBot;
+              const face = displayedAvatar({
+                player,
+                selfId: playerId,
+                selfAvatar: avatarApi?.avatar ?? null,
+              });
+              const mine = player.id === playerId;
+              const clickable = !mine && !player.isBot;
               return (
                 <li key={player.id} className="roster-row">
-                  <Avatar
-                    avatar={displayedAvatar({
-                      player,
-                      selfId: playerId,
-                      selfAvatar: avatarApi?.avatar ?? null,
-                    })}
-                    name={player.name}
-                    size={38}
-                    decorative
-                  />
+                  {clickable ? (
+                    <PlayerAvatarButton
+                      avatar={face}
+                      name={player.name}
+                      size={38}
+                      ariaLabel={t("playerCardOpenAria", {
+                        handle: player.handle ? `@${player.handle}` : player.name,
+                      })}
+                      onOpen={() =>
+                        openPlayerCard({
+                          userId: player.socialUserId ?? null,
+                          name: player.name,
+                          handle: player.handle ?? null,
+                          avatar: player.avatar ?? face,
+                        })
+                      }
+                    />
+                  ) : (
+                    <Avatar avatar={face} name={player.name} size={38} decorative />
+                  )}
                   <span>
                     <PlayerName name={player.name} bot={player.isBot} />
-                    {player.id === playerId ? t("youParen") : ""}
+                    {mine ? t("youParen") : ""}
                   </span>
                   <span className="roster-state">
                     {label}

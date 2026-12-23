@@ -64,7 +64,7 @@
     {
       "id": "first_mp_win",
       "tier": 1,
-      "metric": "mp_gold_guess_medals",
+      "metric": "mp_first_place_wins",
       "target": 1,
       "rewardItemId": null,
       "he": {

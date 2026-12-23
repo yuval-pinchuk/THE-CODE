@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS match_stat_events (
   guesses INTEGER CHECK (guesses IS NULL OR guesses >= 0),
   gold_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (gold_guess_medals >= 0),
   silver_guess_medals INTEGER NOT NULL DEFAULT 0 CHECK (silver_guess_medals >= 0),
+  -- 1-based podium place for multiplayer solves; NULL otherwise.
+  rank INTEGER CHECK (rank IS NULL OR rank >= 1),
   started_at INTEGER NOT NULL,
   ended_at INTEGER,
   applied_at INTEGER,

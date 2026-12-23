@@ -442,6 +442,11 @@ function maybeRecordMultiplayerStats(
   if (!room.roundId) return;
   if (room.phase !== "playing" && room.phase !== "setup") return;
   const medals = sumPlayerGuessMedals(room, player.id);
+  let rank: number | null = null;
+  if (outcome === "solved") {
+    const order = correctSolves(room).findIndex((entry) => entry.playerId === player.id);
+    if (order >= 0) rank = order + 1;
+  }
   try {
     const db = getSocialDb();
     const applied = recordMatchStats(db, room.roundId, player.socialUserId, {
@@ -451,6 +456,7 @@ function maybeRecordMultiplayerStats(
       guesses: medals.guesses,
       goldGuessMedals: medals.gold,
       silverGuessMedals: medals.silver,
+      rank,
       startedAt: room.createdAt,
       endedAt: Date.now(),
     });

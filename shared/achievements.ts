@@ -3,7 +3,7 @@
  * Progress is computed from #111 user_stats / match_stat_events and #109 friendships.
  *
  * Product override (#111): gold_10 uses SUM(gold_guess_medals) across both modes ≥ 50
- * (guess medals, not podium medals). first_mp_win uses multiplayer gold_guess_medals ≥ 1.
+ * (guess medals, not podium medals). first_mp_win uses multiplayer 1st-place finishes (rank = 1).
  */
 
 export const ACHIEVEMENT_IDS = [
@@ -31,7 +31,7 @@ export type ExclusiveItemId = (typeof EXCLUSIVE_ITEM_IDS)[number];
 
 export type AchievementMetric =
   | "solved_total"
-  | "mp_gold_guess_medals"
+  | "mp_first_place_wins"
   | "gold_guess_medals_total"
   | "accepted_friends"
   | "computer_wins_hard"
@@ -98,7 +98,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "first_mp_win",
     tier: 1,
-    metric: "mp_gold_guess_medals",
+    metric: "mp_first_place_wins",
     target: 1,
     rewardItemId: null,
     he: {

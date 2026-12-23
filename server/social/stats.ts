@@ -14,6 +14,8 @@ export type MatchStatsPayload = {
   guesses?: number | null;
   goldGuessMedals?: number;
   silverGuessMedals?: number;
+  /** 1-based podium place (multiplayer solve order). Null when unsolved/abandoned/computer. */
+  rank?: number | null;
   startedAt: number;
   endedAt?: number | null;
 };
@@ -188,6 +190,11 @@ export function recordMatchStats(
     payload.guesses == null ? null : clampNonNeg(payload.guesses);
   const gold = clampNonNeg(payload.goldGuessMedals);
   const silver = clampNonNeg(payload.silverGuessMedals);
+  const rankRaw = payload.rank;
+  const rank =
+    typeof rankRaw === "number" && Number.isFinite(rankRaw) && Math.floor(rankRaw) >= 1
+      ? Math.floor(rankRaw)
+      : null;
   const startedAt = clampNonNeg(payload.startedAt, now);
   const endedAt =
     payload.endedAt == null ? now : clampNonNeg(payload.endedAt, now);
@@ -197,8 +204,8 @@ export function recordMatchStats(
       .prepare(
         `INSERT INTO match_stat_events(
            match_id, user_id, mode, difficulty, outcome, guesses,
-           gold_guess_medals, silver_guess_medals, started_at, ended_at, applied_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           gold_guess_medals, silver_guess_medals, rank, started_at, ended_at, applied_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(match_id, user_id) DO NOTHING`,
       )
       .run(
@@ -210,6 +217,7 @@ export function recordMatchStats(
         guesses,
         gold,
         silver,
+        rank,
         startedAt,
         endedAt,
         now,

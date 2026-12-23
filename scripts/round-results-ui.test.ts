@@ -699,6 +699,9 @@ test("results colors and tap sizes meet the spec", () => {
   assert.match(css, /\.results-history-link\s*\{[^}]*color:\s*#0b3d4a/s);
   assert.match(css, /\.results-history-link\s*\{[^}]*min-height:\s*48px/s);
   assert.match(css, /\.podium-step\s*\{[^}]*animation:\s*none/s);
+  assert.match(css, /\.podium-step\s*\{[^}]*cursor:\s*default/s);
+  assert.match(css, /\.podium-step:focus\s*\{[^}]*outline:\s*none/s);
+  assert.match(css, /\.podium-step:focus-visible\s*\{[^}]*outline:\s*3px solid #0b3d4a/s);
 });
 
 function seat(
@@ -780,7 +783,8 @@ test("podium is 2-1-3 in the DOM as 1-2-3, and the full ranking has no manager o
     const places = [...view.host.querySelectorAll(".podium-step")].map((step) => step.getAttribute("data-place"));
     assert.deepEqual(places, ["1", "2", "3"]);
     for (const step of view.host.querySelectorAll(".podium-step")) {
-      assert.equal(step.getAttribute("tabindex"), "0");
+      assert.equal(step.getAttribute("tabindex"), null, "podium steps are not focusable");
+      assert.ok(step.getAttribute("aria-label"));
       assert.ok(step.querySelector(".podium-medal"));
       assert.ok(step.querySelector(".podium-name"));
       assert.equal(step.querySelector(".results-badge"), null);

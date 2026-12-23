@@ -44,7 +44,7 @@ export type EvaluateResult = {
 
 type MetricSnapshot = {
   solved_total: number;
-  mp_gold_guess_medals: number;
+  mp_first_place_wins: number;
   gold_guess_medals_total: number;
   accepted_friends: number;
   computer_wins_hard: number;
@@ -103,9 +103,18 @@ function readMetrics(db: SocialDb, userId: string): MetricSnapshot {
 
   const mpGold = mp?.gold_guess_medals ?? 0;
   const cpGold = cp?.gold_guess_medals ?? 0;
+  const firstPlaces = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM match_stat_events
+       WHERE user_id = ?
+         AND mode = 'multiplayer'
+         AND outcome = 'solved'
+         AND rank = 1`,
+    )
+    .get(userId) as { n: number };
   return {
     solved_total: (mp?.solved ?? 0) + (cp?.solved ?? 0),
-    mp_gold_guess_medals: mpGold,
+    mp_first_place_wins: firstPlaces.n,
     gold_guess_medals_total: mpGold + cpGold,
     accepted_friends: friendsCount(db, userId),
     computer_wins_hard: cp?.wins_hard ?? 0,

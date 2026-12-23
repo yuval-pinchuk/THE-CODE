@@ -423,7 +423,6 @@ function PodiumStep({
     <li
       className={`podium-step podium-place-${place}`}
       data-place={place}
-      tabIndex={0}
       aria-label={label}
     >
       <Avatar

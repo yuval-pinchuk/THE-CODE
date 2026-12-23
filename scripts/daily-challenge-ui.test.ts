@@ -232,3 +232,59 @@ describe("daily challenge markup", () => {
     assert.match(lobby, /id="code"/);
   });
 });
+
+describe("daily guess-result medal popup", () => {
+  const play = read("client/src/daily/DailyPlayScreen.tsx");
+  const game = read("client/src/screens/Game.tsx");
+
+  test("submitLine opens the same guess-result modal as Game (line, digits, medals)", () => {
+    // Popup is set (replaced) after a successful line guess — never queued/duplicated.
+    assert.match(play, /setGuessPopup\(entry\)/);
+    assert.match(play, /setGuessPopup\(null\)/);
+    assert.doesNotMatch(play, /setGuessPopups/);
+    assert.match(play, /guessVisible\s*&&\s*guessPopup/);
+    assert.match(play, /className="modal guess-result-modal"/);
+    assert.match(play, /t\("yourGuess"\)/);
+    assert.match(play, /t\("lineLabel",\s*\{\s*label:\s*lineLabel\(guessPopup\.axis,\s*guessPopup\.index\)\s*\}\)/);
+    assert.match(play, /className="guess-result-digits"/);
+    assert.match(play, /guessPopup\.values\.map/);
+    assert.match(
+      play,
+      /<Coins\s+decorative\s+gold=\{guessPopup\.gold\}\s+silver=\{guessPopup\.silver\}\s*\/>/,
+    );
+    assert.match(play, /RichText id="goldCount"/);
+    assert.match(play, /RichText id="silverCount"/);
+    // Same modal shell as regular play.
+    assert.match(game, /className="modal guess-result-modal"/);
+    assert.match(game, /className="guess-result-digits"/);
+  });
+
+  test("popup dismisses via continue, backdrop, Escape/a11y, and hardware Back", () => {
+    assert.match(play, /useDialogA11y\(guessVisible,\s*\(\)\s*=>\s*setGuessPopup\(null\)/);
+    assert.match(
+      play,
+      /useBackHandler\(\s*\(\)\s*=>\s*setGuessPopup\(null\),\s*guessVisible,\s*BackPriority\.guessResult/,
+    );
+    assert.match(play, /onClick=\{\(\)\s*=>\s*setGuessPopup\(null\)\}/);
+    assert.match(
+      play,
+      /className="btn btn-primary"\s+onClick=\{\(\)\s*=>\s*setGuessPopup\(null\)\}/,
+    );
+    // Cleared before leaving play so a solve/give-up never sticks behind the modal.
+    assert.match(play, /setGuessPopup\(null\);\s*onFinished\(/s);
+    assert.match(play, /setGiveUpOpen\(false\);\s*setGuessPopup\(null\);/s);
+  });
+
+  test("gold === 3 still marks solvedLines from guesses (popup is orthogonal)", () => {
+    assert.match(
+      play,
+      /g\.kind === "line" && g\.gold === 3/,
+    );
+    assert.match(play, /id:\s*`daily-\$\{g\.n\}`/);
+    assert.match(play, /solvedLines=\{solvedLines\}/);
+    // Appending the line guess (which feeds solvedLines) happens before the popup.
+    const appendAt = play.indexOf("setGuesses((prev) => [...prev, entry])");
+    const popupAt = play.indexOf("setGuessPopup(entry)");
+    assert.ok(appendAt > 0 && popupAt > appendAt, "guesses update before popup open");
+  });
+});

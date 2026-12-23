@@ -62,11 +62,16 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   const [selected, setSelected] = useState<{ row: number; col: number } | null>({ row: 0, col: 0 });
   const [giveUpOpen, setGiveUpOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
+  /** Single guess-result popup — replace, never queue, so no duplicate modals. */
+  const [guessPopup, setGuessPopup] = useState<Extract<DailyGuess, { kind: "line" }> | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const receivedAt = useRef(Date.now());
   const notesKey = notesStorageKey("daily", "self", attempt.dailyDate);
   const [crossed, setCrossed] = useState<boolean[][][] | null>(null);
+  const guessVisible =
+    Boolean(guessPopup) && !solveOpen && !giveUpOpen && !exitOpen;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
+  const guessDialogRef = useDialogA11y(guessVisible, () => setGuessPopup(null), guessPopup?.n ?? null);
 
   const n = challengeNumberLabel(attempt.challengeNo);
   const elapsedMs = Math.max(0, attempt.serverNow - attempt.startedAt + (now - receivedAt.current));
@@ -82,7 +87,12 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   }, []);
 
   useBackHandler(() => setSolveOpen(false), solveOpen, BackPriority.solve);
-  useBackHandler(() => setExitOpen(true), !solveOpen && !giveUpOpen && !exitOpen, BackPriority.screen);
+  useBackHandler(() => setGuessPopup(null), guessVisible, BackPriority.guessResult);
+  useBackHandler(
+    () => setExitOpen(true),
+    !solveOpen && !giveUpOpen && !exitOpen && !guessVisible,
+    BackPriority.screen,
+  );
 
   const solvedLines = useMemo<SolvedLine[]>(
     () =>
@@ -129,7 +139,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
         index,
         values,
       });
-      const entry: DailyGuess = {
+      const entry: Extract<DailyGuess, { kind: "line" }> = {
         n: res.n,
         kind: "line",
         axis,
@@ -140,6 +150,8 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       };
       setGuesses((prev) => [...prev, entry]);
       setGuessesCount(res.guessesCount);
+      // One popup only — set (replace), never append a second modal.
+      setGuessPopup(entry);
     } catch (err) {
       if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
@@ -166,6 +178,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
         grid,
       });
       if (res.status === "solved") {
+        setGuessPopup(null);
         onFinished({
           ...attempt,
           status: "solved",
@@ -201,6 +214,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
 
   async function confirmGiveUp() {
     setGiveUpOpen(false);
+    setGuessPopup(null);
     setBusy(true);
     try {
       const res = await giveUpDaily(attempt.dailyDate);
@@ -341,6 +355,64 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
           setSolveOpen(true);
         }}
       />
+
+      {guessVisible && guessPopup ? (
+        <div
+          key={guessPopup.n}
+          ref={guessDialogRef}
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guess-result-title"
+          onClick={() => setGuessPopup(null)}
+        >
+          <div className="modal guess-result-modal" onClick={(e) => e.stopPropagation()}>
+            <p className="guess-result-kicker">{t("yourGuess")}</p>
+            <h2
+              id="guess-result-title"
+              className="guess-result-title"
+              tabIndex={-1}
+              data-dialog-initial-focus=""
+            >
+              <span dir="ltr">
+                {t("lineLabel", { label: lineLabel(guessPopup.axis, guessPopup.index) })}
+              </span>
+            </h2>
+            <div
+              className="guess-result-digits"
+              dir="ltr"
+              aria-label={t("guessDigits", { digits: guessPopup.values.join(" ") })}
+            >
+              {guessPopup.values.map((v, i) => (
+                <span key={i} className="guess-result-digit">
+                  {v}
+                </span>
+              ))}
+            </div>
+            <div className="guess-result-coins">
+              <Coins decorative gold={guessPopup.gold} silver={guessPopup.silver} />
+            </div>
+            <p className="guess-result-summary">
+              {guessPopup.gold <= 0 && guessPopup.silver <= 0 ? (
+                t("miss")
+              ) : (
+                <>
+                  {guessPopup.gold > 0 ? (
+                    <RichText id="goldCount" values={{ gold: guessPopup.gold }} />
+                  ) : null}
+                  {guessPopup.gold > 0 && guessPopup.silver > 0 ? " · " : null}
+                  {guessPopup.silver > 0 ? (
+                    <RichText id="silverCount" values={{ silver: guessPopup.silver }} />
+                  ) : null}
+                </>
+              )}
+            </p>
+            <button type="button" className="btn btn-primary" onClick={() => setGuessPopup(null)}>
+              {t("continue")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {solveOpen ? (
         <div

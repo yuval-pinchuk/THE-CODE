@@ -272,6 +272,9 @@ test("Settings and native Android sources are wired for #86", () => {
   assert.match(service, /CHANNEL_ID = "turn"/);
   assert.match(service, /Your turn in Nine Lock/);
   assert.match(service, /תורך ב-Nine Lock/);
+  assert.match(service, /"room_join"/);
+  assert.match(service, /Someone joined Nine Lock/);
+  assert.match(service, /מישהו הצטרף ב-Nine Lock/);
   assert.match(service, /isActivityVisible/);
   assert.match(service, /ninelock:\/\/room\//);
 

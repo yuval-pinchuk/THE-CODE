@@ -24,10 +24,17 @@ interface PushEntry {
 const entries = new Map<string, PushEntry>();
 
 const TURN_PUSH_TTL_SECONDS = 60 * 60;
+/** Room-join alerts are timely; shorter than turn so stale invites do not linger. */
+const JOIN_PUSH_TTL_SECONDS = 10 * 60;
+/** Dedup window so a rapid reconnect of the same joiner does not flood recipients. */
+const JOIN_PUSH_DEDUP_MS = 30_000;
 /** FCM registration tokens are opaque; keep a tight charset and length band. */
 const FCM_TOKEN_MIN = 100;
 const FCM_TOKEN_MAX = 4096;
 const FCM_TOKEN_RE = /^[A-Za-z0-9_\-:]+$/;
+
+/** Keys: `${roomCode}:${recipientId}:${joinerId}` → expiry epoch ms. */
+const joinPushDedup = new Map<string, number>();
 
 let publicKey = "";
 let fcmWarnedMissing = false;
@@ -48,6 +55,14 @@ let fcmAccount: FcmServiceAccount | null = null;
 let fcmAccess: FcmAccessCache | null = null;
 /** Injected in tests; production uses global fetch. */
 let fcmFetch: typeof fetch = globalThis.fetch.bind(globalThis);
+/** Injected in tests; production uses web-push. */
+type WebPushSend = (
+  subscription: PushSubscriptionData,
+  payload: string,
+  options?: { TTL?: number },
+) => Promise<unknown>;
+let webPushSend: WebPushSend = (subscription, payload, options) =>
+  webpush.sendNotification(subscription, payload, options);
 
 function initVapid(): void {
   const subject = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
@@ -124,8 +139,16 @@ export function setFcmFetchForTests(next: typeof fetch): void {
 
 export function resetPushStateForTests(): void {
   entries.clear();
+  joinPushDedup.clear();
   fcmAccess = null;
   fcmFetch = globalThis.fetch.bind(globalThis);
+  webPushSend = (subscription, payload, options) =>
+    webpush.sendNotification(subscription, payload, options);
+}
+
+/** Test seam: swap Web Push sender. */
+export function setWebPushSendForTests(next: WebPushSend): void {
+  webPushSend = next;
 }
 
 const ALLOWED_PUSH_HOSTS = [
@@ -240,6 +263,15 @@ export function dropRoomSubscriptions(roomCode: string): void {
   for (const [playerId, entry] of entries) {
     if (entry.roomCode === roomCode) entries.delete(playerId);
   }
+  clearJoinPushDedupForRoom(roomCode);
+}
+
+/** Drop join-push dedup keys for a closed room. */
+export function clearJoinPushDedupForRoom(roomCode: string): void {
+  const prefix = `${roomCode}:`;
+  for (const key of joinPushDedup.keys()) {
+    if (key.startsWith(prefix)) joinPushDedup.delete(key);
+  }
 }
 
 export function getPushEntryForTests(playerId: string): PushEntry | undefined {
@@ -289,6 +321,67 @@ export function buildFcmTurnMessage(token: string, roomCode: string): object {
   };
 }
 
+/** Strip control chars from a display name before putting it in a push payload. */
+export function sanitizePushDisplayName(name: string): string {
+  return name.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 20);
+}
+
+/** HE + EN tray copy for room-join alerts (Android renders from locale prefs). */
+export function roomJoinPushCopy(
+  roomCode: string,
+  joinerName: string,
+  locale: "he" | "en",
+): { title: string; body: string } {
+  const name = sanitizePushDisplayName(joinerName) || (locale === "he" ? "שחקן" : "A player");
+  if (locale === "he") {
+    return {
+      title: "מישהו הצטרף ב-Nine Lock",
+      body: `חדר ${roomCode}: ${name} הצטרף.`,
+    };
+  }
+  return {
+    title: "Someone joined Nine Lock",
+    body: `Room ${roomCode}: ${name} joined.`,
+  };
+}
+
+/** Web Push payload for a room join — tone matches turn alerts, deep-links into the room. */
+export function buildRoomJoinWebPayload(
+  roomCode: string,
+  joinerName: string,
+  locale: "he" | "en" = "en",
+): { title: string; body: string; tag: string; url: string } {
+  const copy = roomJoinPushCopy(roomCode, joinerName, locale);
+  return {
+    title: "Nine Lock",
+    body: copy.body,
+    tag: `join-${roomCode}`,
+    url: `/?room=${roomCode}`,
+  };
+}
+
+/** Data-only FCM body for room-join; Android builds HE/EN tray copy + deep-link. */
+export function buildFcmRoomJoinMessage(
+  token: string,
+  roomCode: string,
+  joinerName: string,
+): object {
+  return {
+    message: {
+      token,
+      data: {
+        type: "room_join",
+        room: roomCode,
+        joiner: sanitizePushDisplayName(joinerName),
+      },
+      android: {
+        priority: "HIGH",
+        ttl: `${JOIN_PUSH_TTL_SECONDS}s`,
+      },
+    },
+  };
+}
+
 async function getFcmAccessToken(): Promise<string | null> {
   if (!fcmAccount) return null;
   const now = Math.floor(Date.now() / 1000);
@@ -330,11 +423,16 @@ function fcmErrorMeansUnregistered(status: number, bodyText: string): boolean {
   );
 }
 
-async function sendWeb(playerId: string, entry: PushEntry, payload: object): Promise<void> {
+async function sendWeb(
+  playerId: string,
+  entry: PushEntry,
+  payload: object,
+  ttlSeconds = TURN_PUSH_TTL_SECONDS,
+): Promise<void> {
   if (!entry.subscription) return;
   try {
-    await webpush.sendNotification(entry.subscription, JSON.stringify(payload), {
-      TTL: TURN_PUSH_TTL_SECONDS,
+    await webPushSend(entry.subscription, JSON.stringify(payload), {
+      TTL: ttlSeconds,
     });
   } catch (err) {
     const status = (err as { statusCode?: number }).statusCode;
@@ -393,6 +491,95 @@ async function sendFcm(playerId: string, entry: PushEntry, roomCode: string): Pr
     entry.fcmToken = null;
     if (!entry.subscription) entries.delete(playerId);
   });
+}
+
+async function sendFcmRoomJoin(
+  playerId: string,
+  entry: PushEntry,
+  roomCode: string,
+  joinerName: string,
+): Promise<void> {
+  if (!entry.fcmToken) return;
+  const payload = buildFcmRoomJoinMessage(entry.fcmToken, roomCode, joinerName);
+  await sendFcmDataMessage(playerId, entry.fcmToken, payload, () => {
+    entry.fcmToken = null;
+    if (!entry.subscription) entries.delete(playerId);
+  });
+}
+
+function pruneJoinPushDedup(now = Date.now()): void {
+  for (const [key, expiresAt] of joinPushDedup) {
+    if (expiresAt <= now) joinPushDedup.delete(key);
+  }
+}
+
+function joinPushDedupKey(roomCode: string, recipientId: string, joinerId: string): string {
+  return `${roomCode}:${recipientId}:${joinerId}`;
+}
+
+/**
+ * Ping every other human already in the room who is disconnected (no active
+ * socket) and has a Web Push / FCM registration. Used for code join and
+ * matchmaking. Never notifies the joiner or anyone with `connected === true`.
+ * Errors are swallowed so join flow is never blocked.
+ */
+export function notifyRoomJoinPlayers(room: Room, joinerId: string): void {
+  try {
+    const joiner = room.players.find((p) => p.id === joinerId);
+    if (!joiner || joiner.isBot) return;
+    const joinerName = sanitizePushDisplayName(joiner.name);
+    if (!joinerName) return;
+
+    // Drop stale room-scoped subscriptions for players who already left.
+    for (const [playerId, entry] of entries) {
+      if (entry.roomCode === room.code && !room.players.some((p) => p.id === playerId)) {
+        entries.delete(playerId);
+      }
+    }
+
+    const now = Date.now();
+    pruneJoinPushDedup(now);
+
+    for (const player of room.players) {
+      if (player.id === joinerId || player.isBot || player.connected) continue;
+
+      const entry = entries.get(player.id);
+      if (!entry || entry.roomCode !== room.code) continue;
+      if (!entry.subscription && !entry.fcmToken) {
+        entries.delete(player.id);
+        continue;
+      }
+
+      const key = joinPushDedupKey(room.code, player.id, joinerId);
+      const until = joinPushDedup.get(key);
+      if (until !== undefined && until > now) continue;
+      joinPushDedup.set(key, now + JOIN_PUSH_DEDUP_MS);
+
+      if (entry.subscription) {
+        void sendWeb(
+          player.id,
+          entry,
+          buildRoomJoinWebPayload(room.code, joinerName, "en"),
+          JOIN_PUSH_TTL_SECONDS,
+        );
+      }
+      if (entry.fcmToken) {
+        void sendFcmRoomJoin(player.id, entry, room.code, joinerName);
+      }
+    }
+  } catch (err) {
+    console.warn("[push] room join notify failed", err);
+  }
+}
+
+/** Test seam: inspect join-push dedup map size / presence. */
+export function joinPushDedupHasForTests(
+  roomCode: string,
+  recipientId: string,
+  joinerId: string,
+): boolean {
+  const until = joinPushDedup.get(joinPushDedupKey(roomCode, recipientId, joinerId));
+  return until !== undefined && until > Date.now();
 }
 
 /**

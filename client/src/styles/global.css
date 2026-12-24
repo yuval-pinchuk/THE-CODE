@@ -249,6 +249,8 @@ button {
 .field.field-code {
   /* Tighter horizontal padding keeps long HE placeholder unclipped at 320px. */
   padding-inline: 0.65rem;
+  /* ~2.4px less than .field — clears the 2px EN overflow at 360×800. */
+  margin-bottom: 0.7rem;
 }
 
 .btn {
@@ -6448,3 +6450,137 @@ html[dir="rtl"] .chat-send svg {
 .wfl-status { margin: 0; text-align: center; font-weight: 700; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { .wfl-row { transition: none; } }
+
+/* —— History line-letter filter (Prodmon, 2026-12-24) —— */
+.nl-history-filter {
+  display: flex;
+  flex-wrap: nowrap;            /* single row at 320–430px */
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;             /* vertical hit area */
+  margin: 0 0 0.6rem;
+  direction: ltr;               /* letters always read A B C | X Y Z left-to-right */
+}
+/* In Hebrew the "All" chip sits on the right (reading start). */
+[dir="rtl"] .nl-history-filter { flex-direction: row-reverse; }
+
+.nl-history-filter__group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+  flex: 0 0 auto;
+  padding: 3px 4px;
+  border-radius: 999px;
+}
+/* Group tint = row/column cue: columns A B C teal wash, rows X Y Z warm sand wash. */
+.nl-history-filter__group--cols { background: rgba(26, 127, 110, 0.10); }
+.nl-history-filter__group--rows { background: rgba(196, 146, 58, 0.18); }
+
+.nl-history-filter__chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 36px;                 /* visual pill */
+  min-width: 32px;
+  /* Override global .btn width:100% if .btn is ever composed here. */
+  width: 32px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1.5px solid rgba(26, 127, 110, 0.28);
+  border-radius: 999px;
+  background: rgba(26, 127, 110, 0.10);
+  color: var(--navy, #0b3d4a);
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Expand the hit area vertically to 44px without growing the pill. */
+.nl-history-filter__chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.nl-history-filter__chip--all {
+  width: auto;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  min-width: 46px;
+  padding: 0 8px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.nl-history-filter__chip[aria-pressed="true"] {
+  background: #1a7f6e;
+  border-color: #1a7f6e;
+  color: #fff;
+}
+
+/* Line with 0 guesses so far (still tappable; shows the empty message). */
+.nl-history-filter__chip.is-empty:not([aria-pressed="true"]) {
+  opacity: 0.45;
+}
+
+.nl-history-filter__chip:focus-visible {
+  outline: 3px solid rgba(45, 184, 162, 0.55);
+  outline-offset: 2px;
+}
+
+
+.nl-history-filter__sep {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 22px;
+  background: rgba(11, 61, 74, 0.16);
+}
+
+.nl-history-filter__empty {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  color: var(--muted, #5b7280);
+  font-weight: 700;
+}
+.nl-history-filter__show-all {
+  display: block;
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0.5rem auto 0;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1.5px solid #1a7f6e;
+  background: transparent;
+  color: #1a7f6e;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/*
+ * ≤360px: compact single row.
+ * GitHub Ubuntu CI uses wider fallback fonts (DejaVu/Noto) than Heebo; without
+ * this breakpoint the HE "הכול" chip clips at ~289px panel inner width.
+ * Sizes stay close to Prodmon tokens (32→30 letter chips, All stays readable).
+ */
+@media (max-width: 360px) {
+  .nl-history-filter { gap: 2px; }
+  .nl-history-filter__group { gap: 3px; padding: 2px 3px; }
+  .nl-history-filter__chip { width: 30px; min-width: 30px; font-size: 0.9rem; }
+  .nl-history-filter__chip--all { min-width: 44px; padding: 0 7px; font-size: 0.82rem; }
+}
+
+/* ≤320px: tighten further for ~249px panel inner. */
+@media (max-width: 320px) {
+  .nl-history-filter { gap: 2px; }
+  .nl-history-filter__group { gap: 2px; padding: 2px; }
+  .nl-history-filter__chip { width: 28px; min-width: 28px; }
+  .nl-history-filter__chip--all { min-width: 40px; padding: 0 5px; font-size: 0.8rem; }
+}

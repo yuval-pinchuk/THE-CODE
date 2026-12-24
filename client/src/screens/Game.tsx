@@ -27,6 +27,12 @@ import DigitTray from "../components/DigitTray";
 import GuessPanel, { type QueuedGuess } from "../components/GuessPanel";
 import HistAttemptMini from "../components/HistAttemptMini";
 import HistoryCoinMarksModal from "../components/HistoryCoinMarksModal";
+import HistoryLineFilter from "../components/HistoryLineFilter";
+import {
+  countLineGuesses,
+  filterHistoryByLine,
+  type LineKey,
+} from "@shared/historyLineFilter";
 import LabeledGrid from "../components/LabeledGrid";
 import SolveCelebration from "../components/SolveCelebration";
 import {
@@ -145,6 +151,7 @@ export default function Game({
   const [wrongSolveFlash, setWrongSolveFlash] = useState(false);
   const [dismissedCelebrationKey, setDismissedCelebrationKey] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState<string>("all");
+  const [lineFilter, setLineFilter] = useState<LineKey>("all");
   const [coinMarks, setCoinMarks] = useState<CoinMarksMap>({});
   const [markingGuess, setMarkingGuess] = useState<
     (GuessHistoryEntry & { kind: "guess" }) | null
@@ -268,11 +275,21 @@ export default function Game({
     }
   }, [notesKey, solvedLines, view, tour]);
 
-  const filteredHistory = useMemo(() => {
+  const playerFilteredHistory = useMemo(() => {
     const list = [...state.history].reverse();
     if (historyFilter === "all") return list;
     return list.filter((e) => e.playerId === historyFilter);
   }, [state.history, historyFilter]);
+
+  const lineCounts = useMemo(
+    () => countLineGuesses(playerFilteredHistory),
+    [playerFilteredHistory],
+  );
+
+  const filteredHistory = useMemo(
+    () => filterHistoryByLine(playerFilteredHistory, lineFilter),
+    [playerFilteredHistory, lineFilter],
+  );
 
   const coinMarksKey = coinMarksStorageKey(
     state.code,
@@ -360,6 +377,11 @@ export default function Game({
   useEffect(() => {
     setQueuedGuess(null);
   }, [state.roundId]);
+
+  // Reset line filter on new round / new target (leaving the screen unmounts state).
+  useEffect(() => {
+    setLineFilter("all");
+  }, [state.roundId, state.yourTargetId]);
 
   useEffect(() => {
     if (hasSolved || state.phase !== "playing") setQueuedGuess(null);
@@ -617,10 +639,17 @@ export default function Game({
                     </button>
                   ))}
                 </div>
+                <HistoryLineFilter
+                  value={lineFilter}
+                  counts={lineCounts}
+                  onChange={setLineFilter}
+                />
                 {filteredHistory.length === 0 ? (
-                  <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
-                    {t("noMovesFilter")}
-                  </p>
+                  lineFilter === "all" ? (
+                    <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
+                      {t("noMovesFilter")}
+                    </p>
+                  ) : null
                 ) : (
                   historyList(filteredHistory, "history")
                 )}

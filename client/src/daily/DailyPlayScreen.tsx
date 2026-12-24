@@ -8,6 +8,12 @@ import DeductionMatrix, { type SolvedLine } from "../components/DeductionMatrix"
 import DigitTray from "../components/DigitTray";
 import GuessPanel from "../components/GuessPanel";
 import HistAttemptMini from "../components/HistAttemptMini";
+import HistoryLineFilter from "../components/HistoryLineFilter";
+import {
+  countLineGuesses,
+  filterHistoryByLine,
+  type LineKey,
+} from "@shared/historyLineFilter";
 import LabeledGrid from "../components/LabeledGrid";
 import { notesStorageKey } from "../notesStorage";
 import { useI18n } from "../i18n/I18nProvider";
@@ -57,6 +63,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   const [guessesCount, setGuessesCount] = useState(attempt.guessesCount);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"notes" | "history">("notes");
+  const [lineFilter, setLineFilter] = useState<LineKey>("all");
   const [wrongSolve, setWrongSolve] = useState(false);
   const [solveOpen, setSolveOpen] = useState(false);
   const [solveGrid, setSolveGrid] = useState<(number | null)[][]>(emptyGrid);
@@ -82,6 +89,11 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
     receivedAt.current = Date.now();
   }, [attempt.startedAt, attempt.serverNow]);
 
+  // Reset line filter on new day / new attempt session.
+  useEffect(() => {
+    setLineFilter("all");
+  }, [attempt.dailyDate, attempt.challengeNo, attempt.startedAt]);
+
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
@@ -106,6 +118,13 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
           values: g.values,
         })),
     [guesses],
+  );
+
+  const historyNewestFirst = useMemo(() => [...guesses].reverse(), [guesses]);
+  const lineCounts = useMemo(() => countLineGuesses(historyNewestFirst), [historyNewestFirst]);
+  const filteredGuesses = useMemo(
+    () => filterHistoryByLine(historyNewestFirst, lineFilter),
+    [historyNewestFirst, lineFilter],
   );
 
   const used = useMemo(() => {
@@ -319,28 +338,37 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
             {guesses.length === 0 ? (
               <p className="daily-empty">{t("noGuesses")}</p>
             ) : (
-              <ul className="history" aria-label={t("history")}>
-                {[...guesses].reverse().map((entry) =>
-                  entry.kind === "line" ? (
-                    <li key={entry.n}>
-                      <span dir="ltr">
-                        {lineLabel(entry.axis, entry.index)}: {entry.values.join(" ")}
-                      </span>{" "}
-                      <Coins gold={entry.gold} silver={entry.silver} />
-                    </li>
-                  ) : (
-                    <li
-                      key={entry.n}
-                      className={!entry.correct && entry.grid ? "solve-wrong" : undefined}
-                    >
-                      {entry.correct ? t("correctBang") : t("dailyWrongSolve")}
-                      {!entry.correct && entry.grid ? (
-                        <HistAttemptMini grid={entry.grid} />
-                      ) : null}
-                    </li>
-                  ),
-                )}
-              </ul>
+              <>
+                <HistoryLineFilter
+                  value={lineFilter}
+                  counts={lineCounts}
+                  onChange={setLineFilter}
+                />
+                {filteredGuesses.length > 0 ? (
+                  <ul className="history" aria-label={t("history")}>
+                    {filteredGuesses.map((entry) =>
+                      entry.kind === "line" ? (
+                        <li key={entry.n}>
+                          <span dir="ltr">
+                            {lineLabel(entry.axis, entry.index)}: {entry.values.join(" ")}
+                          </span>{" "}
+                          <Coins gold={entry.gold} silver={entry.silver} />
+                        </li>
+                      ) : (
+                        <li
+                          key={entry.n}
+                          className={!entry.correct && entry.grid ? "solve-wrong" : undefined}
+                        >
+                          {entry.correct ? t("correctBang") : t("dailyWrongSolve")}
+                          {!entry.correct && entry.grid ? (
+                            <HistAttemptMini grid={entry.grid} />
+                          ) : null}
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                ) : null}
+              </>
             )}
           </>
         )}

@@ -1,0 +1,5 @@
+PASS static gates: shared filter, copy, parity hooks, smoke untouched
+PASS C2 filter correctness: {"all":3,"b":1,"counts":{"A":0,"B":1,"C":0,"X":0,"Y":1,"Z":0},"meB":1}
+PASS C1: 360px HE RTL + EN LTR one-row screenshots (also 320px); empty + filtered B captured
+PASS C3: toggle-to-All, round/target reset, player×line AND composition
+PASS C4: Daily parity; medals/wrong-solve/Back hooks intact; filter only when history ≥ 1

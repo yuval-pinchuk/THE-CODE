@@ -283,3 +283,18 @@ CREATE TABLE IF NOT EXISTS daily_streaks (
   last_solved_date TEXT CHECK (last_solved_date IS NULL OR last_solved_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
   updated_at       INTEGER NOT NULL
 );
+
+-- Nine Lock · Weekly Friends Leaderboard (דירוג שבועי לחברים) — SQLite migration
+-- Base: main ec14b8f (#137). Additive + idempotent (IF NOT EXISTS only). No new table:
+-- weekly wins are computed on read from #111 match_stat_events; the daily tie-breaker
+-- reads #132 daily_attempts. Run AFTER server/db/schema.sql on every boot (server/db/index.ts pattern).
+-- Connection pragmas unchanged: PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+PRAGMA foreign_keys = ON;
+
+-- Week-window scan per member: WHERE user_id = ? AND ended_at >= ? AND ended_at < ?
+CREATE INDEX IF NOT EXISTS ix_mse_user_ended
+  ON match_stat_events(user_id, ended_at);
+
+-- Daily tie-breaker: best (lowest) solve_ms among this week's solved dailies.
+CREATE INDEX IF NOT EXISTS ix_daily_user_date
+  ON daily_attempts(user_id, daily_date) WHERE status = 'solved';

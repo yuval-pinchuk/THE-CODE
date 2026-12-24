@@ -45,6 +45,7 @@ import {
 } from "./invites.js";
 import { createAbuseReport } from "./reports.js";
 import { allowFriendRequest, allowHandleSearch } from "./rateLimit.js";
+import { getFriendsWeeklyLeaderboard } from "./leaderboard.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
 import {
   getFriendStats,
@@ -247,6 +248,22 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
       pendingInvites: badge.pendingInvites,
       pendingRoomInvites: listPendingInvitesForUser(db, me.id),
     });
+  });
+
+  app.get("/api/friends/leaderboard", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.socialUser!;
+    const periodRaw = req.query.period;
+    const period =
+      periodRaw == null || periodRaw === ""
+        ? "weekly"
+        : typeof periodRaw === "string"
+          ? periodRaw
+          : null;
+    if (period !== "weekly") {
+      res.status(400).json({ code: "invalid" });
+      return;
+    }
+    res.json(getFriendsWeeklyLeaderboard(getSocialDb(), me));
   });
 
   app.get("/api/friends/search", requireAuth, (req: AuthedRequest, res) => {

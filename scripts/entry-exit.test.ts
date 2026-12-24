@@ -504,7 +504,11 @@ test("home form distinguishes create from join and describes inline errors", asy
     assert.equal(code.hasAttribute("required"), false);
     assert.equal(code.hasAttribute("pattern"), false);
     assert.equal(host.querySelector("#name"), null, "Home no longer has a display-name field");
-    assert.equal(host.querySelector("#code-hint")?.textContent?.trim(), "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.");
+    assert.equal(host.querySelector("#code-hint"), null, "code-hint removed to shorten Home");
+    assert.equal(host.querySelector("label[for='code']"), null, "visible Room code label removed");
+    assert.equal(code.getAttribute("aria-label"), "Room code");
+    assert.equal(code.getAttribute("placeholder"), "Enter 4-digit code");
+    assert.equal(code.getAttribute("dir"), "auto");
     assert.equal(host.querySelector(".legal-links"), null);
     assert.equal(host.querySelector(".lang-picker"), null);
     assert.equal(host.querySelector("a[href='/privacy']"), null);
@@ -518,9 +522,10 @@ test("home form distinguishes create from join and describes inline errors", asy
 
     await typeInto("#code", "12ab");
     assert.equal((host.querySelector("#code") as HTMLInputElement).value, "12ab");
+    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "ltr");
     await click("Join with code");
     assert.equal(calls.length, 1);
-    assert.equal(host.querySelector("#code")?.getAttribute("aria-describedby"), "code-hint code-error");
+    assert.equal(host.querySelector("#code")?.getAttribute("aria-describedby"), "code-error");
     assert.match(host.querySelector("#code-error")?.textContent ?? "", /4 digits/);
 
     await typeInto("#code", "1234");
@@ -655,7 +660,7 @@ test("an expired invite offers a new room, and a taken code says the room exists
       false,
     );
     assert.equal(host.querySelector("#code")?.getAttribute("aria-invalid"), "true");
-    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "ltr");
+    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "auto");
 
     await act(async () => {
       root.render(createElement(BundleI18n, { initial: "he" }, createElement("div", null,
@@ -711,7 +716,7 @@ test("an expired invite offers a new room, and a taken code says the room exists
       }))));
     });
     assert.equal(host.querySelector("#code-error")?.textContent, hebrew.roomExists);
-    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "ltr");
+    assert.equal(host.querySelector("#code")?.getAttribute("dir"), "auto");
     assert.equal(win.document.documentElement.dir, "rtl");
     assert.equal(host.querySelector("#invite-room-missing"), null);
   });
@@ -788,7 +793,9 @@ test("client source has no window confirm or alert, and Android Back closes the 
   assert.match(restart, /restart-btn/);
   const strings = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
   assert.doesNotMatch(strings, /Everyone needs to agree\./);
-  assert.match(strings, /Leave the code empty to create a new room/);
+  assert.doesNotMatch(strings, /Leave the code empty to create a new room/);
+  assert.doesNotMatch(strings, /codeHint:/);
+  assert.match(strings, /roomCodePlaceholder: "Enter 4-digit code"/);
   const celebration = readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8");
   const celebrationActions = celebration.slice(
     celebration.indexOf('className="celebration-actions"'),

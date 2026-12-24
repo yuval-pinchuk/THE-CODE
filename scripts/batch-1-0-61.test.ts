@@ -216,7 +216,7 @@ test("#102: typing or pasting 4 digits never auto-joins; Join with code submits 
     const code = dom.host.querySelector("#code") as HTMLInputElement;
     assert.equal(code.getAttribute("enterkeyhint"), "go");
     assert.equal(code.getAttribute("inputmode"), "numeric");
-    assert.equal(code.getAttribute("dir"), "ltr");
+    assert.equal(code.getAttribute("dir"), "auto");
     assert.equal(code.getAttribute("maxlength"), "4");
     await dom.type("#code", "1");
     await dom.type("#code", "12");

@@ -486,7 +486,8 @@ describe("issue #112 copy keys exist in EN+HE", () => {
     assert.match(css, /\.ach-inline-btn/);
     assert.match(css, /width:\s*auto\s*!important/);
     assert.match(css, /\.ach-banner/);
-    assert.match(css, /\.exclusive-badge/);
+    assert.match(css, /\.exclusive-trophy/);
+    assert.doesNotMatch(css, /\.exclusive-badge\s*\{/);
     assert.match(css, /unicode-bidi:\s*isolate/);
   });
 

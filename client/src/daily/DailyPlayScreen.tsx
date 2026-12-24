@@ -7,6 +7,7 @@ import Coins from "../components/Coins";
 import DeductionMatrix, { type SolvedLine } from "../components/DeductionMatrix";
 import DigitTray from "../components/DigitTray";
 import GuessPanel from "../components/GuessPanel";
+import HistAttemptMini from "../components/HistAttemptMini";
 import LabeledGrid from "../components/LabeledGrid";
 import { notesStorageKey } from "../notesStorage";
 import { useI18n } from "../i18n/I18nProvider";
@@ -183,7 +184,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
           ...attempt,
           status: "solved",
           guessesCount: res.guessesCount,
-          guesses: res.guesses ?? [...guesses, { n: res.n, kind: "solve", grid, correct: true }],
+          guesses: res.guesses ?? [...guesses, { n: res.n, kind: "solve", correct: true }],
           solveMs: res.solveMs,
           finishedAt: res.finishedAt,
           code: res.code,
@@ -328,8 +329,14 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
                       <Coins gold={entry.gold} silver={entry.silver} />
                     </li>
                   ) : (
-                    <li key={entry.n}>
+                    <li
+                      key={entry.n}
+                      className={!entry.correct && entry.grid ? "solve-wrong" : undefined}
+                    >
                       {entry.correct ? t("correctBang") : t("dailyWrongSolve")}
+                      {!entry.correct && entry.grid ? (
+                        <HistAttemptMini grid={entry.grid} />
+                      ) : null}
                     </li>
                   ),
                 )}

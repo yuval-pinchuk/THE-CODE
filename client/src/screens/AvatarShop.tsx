@@ -87,6 +87,28 @@ function LockGlyph() {
   );
 }
 
+function TrophyGlyph({ small = false }: { small?: boolean }) {
+  return (
+    <svg
+      className={small ? "exclusive-trophy-inline" : undefined}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M8 4h8v3a4 4 0 0 1-8 0V4z" />
+      <path d="M8 5H5.5a2.5 2.5 0 0 0 0 5H8" />
+      <path d="M16 5h2.5a2.5 2.5 0 0 1 0 5H16" />
+      <path d="M12 11v3" />
+      <path d="M9 20h6" />
+      <path d="M10 17h4v3h-4z" />
+    </svg>
+  );
+}
+
 function BackIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="settings-back-icon">
@@ -475,11 +497,7 @@ function ShopTile({
     const achievementTitle = t(
       `achTitle_${exclusiveMeta?.achievementId || exclusiveItemDef(item.id)?.unlockedBy || "hard_ai_win"}` as MessageKey,
     );
-    const stateText = equipped
-      ? t("shopExclusiveEquipped")
-      : owned
-        ? t("shopExclusiveUnlocked")
-        : t("shopExclusiveLocked");
+    const stateText = equipped ? t("shopExclusiveEquipped") : t("shopExclusiveState");
     const aria = owned
       ? t("shopExclusiveAriaUnlocked", { item: name })
       : t("shopExclusiveAriaLocked", {
@@ -502,13 +520,15 @@ function ShopTile({
           else onTry();
         }}
       >
-        <span className="exclusive-badge">{t("shopExclusiveBadge")}</span>
+        <span className="exclusive-trophy" aria-hidden="true">
+          <TrophyGlyph />
+        </span>
         <Avatar avatar={applyOption(avatar, { [item.slot]: item.id })} name={playerName} size={72} decorative />
         <span className="avatar-tile-name">{name}</span>
         <span className="avatar-tile-state">
-          {equipped ? <CheckGlyph /> : null}
-          {!owned ? <LockGlyph /> : null}
+          {equipped ? <CheckGlyph /> : <TrophyGlyph small />}
           {stateText}
+          {!owned && !equipped ? <LockGlyph /> : null}
         </span>
       </button>
     );

@@ -103,7 +103,10 @@ export function publicGuesses(guesses: DailyGuess[]): DailyGuess[] {
         silver: g.silver,
       };
     }
-    return { n: g.n, kind: "solve", grid: g.grid, correct: g.correct };
+    // Privacy: never expose the winning/secret grid on a correct solve.
+    return g.correct
+      ? { n: g.n, kind: "solve", correct: g.correct }
+      : { n: g.n, kind: "solve", grid: g.grid, correct: g.correct };
   });
 }
 
@@ -428,9 +431,10 @@ export function submitDailyGuess(
     const entry: DailyGuess = {
       n,
       kind: "solve",
-      grid: grid!,
       correct,
       at: nowMs,
+      // Privacy: never persist the winning/secret grid on a correct solve.
+      ...(correct ? {} : { grid: grid! }),
     };
     guesses.push(entry);
 

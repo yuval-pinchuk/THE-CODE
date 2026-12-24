@@ -6510,9 +6510,11 @@ html[dir="rtl"] .chat-send svg {
 .nl-history-filter__chip--all {
   width: auto;
   flex: 0 0 auto;
-  min-width: 50px;
-  padding: 0 10px;
+  flex-shrink: 0;
+  min-width: 46px;
+  padding: 0 8px;
   font-size: 0.88rem;
+  white-space: nowrap;
 }
 
 .nl-history-filter__chip[aria-pressed="true"] {
@@ -6561,10 +6563,23 @@ html[dir="rtl"] .chat-send svg {
   cursor: pointer;
 }
 
-/* ≤340px phones: tighten spacing, keep one row (~249px panel inner at 320px). */
-@media (max-width: 340px) {
+/*
+ * ≤360px: compact single row.
+ * GitHub Ubuntu CI uses wider fallback fonts (DejaVu/Noto) than Heebo; without
+ * this breakpoint the HE "הכול" chip clips at ~289px panel inner width.
+ * Sizes stay close to Prodmon tokens (32→30 letter chips, All stays readable).
+ */
+@media (max-width: 360px) {
+  .nl-history-filter { gap: 2px; }
+  .nl-history-filter__group { gap: 3px; padding: 2px 3px; }
+  .nl-history-filter__chip { width: 30px; min-width: 30px; font-size: 0.9rem; }
+  .nl-history-filter__chip--all { min-width: 44px; padding: 0 7px; font-size: 0.82rem; }
+}
+
+/* ≤320px: tighten further for ~249px panel inner. */
+@media (max-width: 320px) {
   .nl-history-filter { gap: 2px; }
   .nl-history-filter__group { gap: 2px; padding: 2px; }
   .nl-history-filter__chip { width: 28px; min-width: 28px; }
-  .nl-history-filter__chip--all { min-width: 42px; padding: 0 6px; font-size: 0.82rem; }
+  .nl-history-filter__chip--all { min-width: 40px; padding: 0 5px; font-size: 0.8rem; }
 }

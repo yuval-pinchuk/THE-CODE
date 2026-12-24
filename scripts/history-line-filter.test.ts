@@ -411,18 +411,30 @@ describe("HistoryLineFilter 360px single-row layout (puppeteer)", { concurrency:
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
   });
 
-  async function measure(locale: "he" | "en", width: number) {
+  async function measure(
+    locale: "he" | "en",
+    width: number,
+    opts: { wideFont?: boolean } = {},
+  ) {
     assert.ok(browser, "browser");
     const page = await browser!.newPage();
     await page.setViewport({ width, height: 740, deviceScaleFactor: 1 });
     const dir = locale === "he" ? "rtl" : "ltr";
     const allLabel = locale === "he" ? "הכול" : "All";
+    // Stress: Ubuntu CI fallback fonts are wider than Heebo; letter-spacing adds a few more px.
+    const fontStack = opts.wideFont
+      ? '"DejaVu Sans", "Noto Sans", "Liberation Sans", Arial, sans-serif'
+      : "Heebo, system-ui, sans-serif";
+    const tracking = opts.wideFont ? "letter-spacing: 0.03em;" : "";
     await page.setContent(
       `<!doctype html><html lang="${locale}" dir="${dir}"><head>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="http://127.0.0.1:${port}/global.css"/>
-        <style>body { margin: 0; background: #e8f0ea; }</style>
+        <style>
+          body { margin: 0; background: #e8f0ea; font-family: ${fontStack}; ${tracking} }
+          .nl-history-filter, .nl-history-filter__chip { font-family: inherit; }
+        </style>
       </head><body>
         <div class="app-shell">
           <div class="panel">
@@ -490,19 +502,36 @@ describe("HistoryLineFilter 360px single-row layout (puppeteer)", { concurrency:
     return result;
   }
 
+  function assertFits(label: string, m: Awaited<ReturnType<typeof measure>>) {
+    assert.equal(m.tops.length, 1, `${label}: one row, tops=${JSON.stringify(m.tops)}`);
+    assert.equal(m.overlap, false, `${label}: no overlap`);
+    assert.equal(m.overflow, false, `${label}: no scroll overflow (barWidth=${m.barWidth})`);
+    assert.equal(m.clipped, false, `${label}: no clip outside bar (barWidth=${m.barWidth})`);
+  }
+
   test("360px HE RTL: one row, no wrap/overlap/clip; within-group LTR; הכול on the right", async () => {
     if (!browser) return;
     const he = await measure("he", 360);
     assert.equal(he.flexWrap, "nowrap");
     assert.equal(he.flexDirection, "row-reverse");
     assert.equal(he.chipCount, 7);
-    assert.equal(he.tops.length, 1, `expected one row, tops=${JSON.stringify(he.tops)}`);
-    assert.equal(he.overlap, false);
-    assert.equal(he.overflow, false);
-    assert.equal(he.clipped, false);
+    assertFits("360 HE", he);
     // row-reverse + DOM(All, ABC, XYZ) → visual LTR: XYZ | ABC | הכול (approved preview).
     assert.deepEqual(he.letterOrder, ["X", "Y", "Z", "A", "B", "C"]);
     assert.ok(he.allLeft > he.firstLetterLeft, "הכול should sit to the right of letter groups in RTL");
+  });
+
+  test("360px HE RTL stress: wider CI fallback fonts still fit without clip", async () => {
+    if (!browser) return;
+    const he = await measure("he", 360, { wideFont: true });
+    assertFits("360 HE wide-font", he);
+    assert.deepEqual(he.letterOrder, ["X", "Y", "Z", "A", "B", "C"]);
+  });
+
+  test("340px HE RTL stress: narrower panel + wide font still one row", async () => {
+    if (!browser) return;
+    const he = await measure("he", 340, { wideFont: true });
+    assertFits("340 HE wide-font", he);
   });
 
   test("360px EN LTR: one row; All on the left; letters A–C then X–Z", async () => {
@@ -510,20 +539,14 @@ describe("HistoryLineFilter 360px single-row layout (puppeteer)", { concurrency:
     const en = await measure("en", 360);
     assert.equal(en.flexWrap, "nowrap");
     assert.equal(en.flexDirection, "row");
-    assert.equal(en.tops.length, 1);
-    assert.equal(en.overlap, false);
-    assert.equal(en.overflow, false);
-    assert.equal(en.clipped, false);
+    assertFits("360 EN", en);
     assert.deepEqual(en.letterOrder, ["A", "B", "C", "X", "Y", "Z"]);
     assert.ok(en.allLeft < en.firstLetterLeft, "All should sit left of letters in LTR");
   });
 
   test("320px HE still fits one row without clip", async () => {
     if (!browser) return;
-    const he = await measure("he", 320);
-    assert.equal(he.tops.length, 1);
-    assert.equal(he.overlap, false);
-    assert.equal(he.clipped, false);
-    assert.equal(he.overflow, false);
+    const he = await measure("he", 320, { wideFont: true });
+    assertFits("320 HE wide-font", he);
   });
 });

@@ -6,6 +6,7 @@ import { displayedAvatar } from "../avatar/display";
 import { defaultEconomy, describeReward, localDateString, toRewardInput } from "../avatar/economy";
 import Avatar from "../components/Avatar";
 import Coins from "../components/Coins";
+import HistAttemptMini from "../components/HistAttemptMini";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import RewardLine from "../components/RewardLine";
 import { ConfettiBurst } from "../components/SolveCelebration";
@@ -567,8 +568,9 @@ function RankRow({
 function HistoryRow({ entry }: { entry: HistoryEntry }) {
   const { t } = useI18n();
   if (entry.kind !== "guess") {
+    const attemptGrid = !entry.correct ? entry.grid : undefined;
     return (
-      <li>
+      <li className={attemptGrid ? "solve-wrong" : undefined}>
         <RichText
           id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
           values={{
@@ -577,6 +579,7 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
             result: entry.correct ? t("correctBang") : t("wrong"),
           }}
         />
+        {attemptGrid ? <HistAttemptMini grid={attemptGrid} /> : null}
       </li>
     );
   }

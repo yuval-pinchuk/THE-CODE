@@ -153,10 +153,10 @@ SELECT e.user_id, e.handle, e.visible,
   LEFT JOIN wk ON wk.user_id = e.user_id
   LEFT JOIN dl ON dl.user_id = e.user_id
  ORDER BY e.visible DESC,
-          COALESCE(wk.wins, 0) DESC,
-          COALESCE(wk.games, 0) ASC,
-          (dl.best_daily_ms IS NULL) ASC,
-          dl.best_daily_ms ASC,
+          CASE WHEN e.visible = 1 THEN COALESCE(wk.wins, 0) ELSE 0 END DESC,
+          CASE WHEN e.visible = 1 THEN COALESCE(wk.games, 0) ELSE 0 END ASC,
+          CASE WHEN e.visible = 1 THEN (dl.best_daily_ms IS NULL) ELSE 0 END ASC,
+          CASE WHEN e.visible = 1 THEN dl.best_daily_ms END ASC,
           e.handle ASC
 """
 

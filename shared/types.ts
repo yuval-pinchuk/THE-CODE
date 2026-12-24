@@ -90,6 +90,11 @@ export interface SolveHistoryEntry {
   targetId: string;
   targetName: string;
   correct: boolean;
+  /**
+   * Attempted 3×3 — present ONLY when `correct === false`.
+   * Never attach the winning/secret grid on a correct solve.
+   */
+  grid?: Grid;
 }
 
 export type HistoryEntry =

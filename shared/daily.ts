@@ -23,7 +23,8 @@ export type DailyLineGuess = {
 export type DailySolveGuess = {
   n: number;
   kind: "solve";
-  grid: Grid;
+  /** Present ONLY when `correct === false`. Never attach the winning/secret grid. */
+  grid?: Grid;
   correct: boolean;
   at?: number;
 };

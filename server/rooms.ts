@@ -1588,6 +1588,9 @@ function rehydrateVsComputerRoom(
           silver,
         });
       } else if (entry.kind === "solve" && typeof entry.correct === "boolean") {
+        const rawGrid = (entry as { grid?: unknown }).grid;
+        const restoreGrid =
+          !entry.correct && isValidCode(rawGrid) ? cloneGrid(rawGrid as Grid) : undefined;
         restoredHistory.push({
           id: typeof entry.id === "string" && entry.id ? entry.id : randomUUID(),
           kind: "solve",
@@ -1596,6 +1599,7 @@ function rehydrateVsComputerRoom(
           targetId: isBotGuess ? humanId : botId,
           targetName: isBotGuess ? name : "Computer",
           correct: entry.correct,
+          ...(restoreGrid ? { grid: restoreGrid } : {}),
         });
       }
     }
@@ -2417,6 +2421,8 @@ export function solve(
     targetId: target.id,
     targetName: target.name,
     correct,
+    // Privacy / integrity: never attach the winning (secret) grid on a correct solve.
+    ...(correct ? {} : { grid: cloneGrid(grid) }),
   });
 
   if (correct) {

@@ -737,6 +737,52 @@ button {
   font-size: 0.92rem;
 }
 
+.history li.solve-wrong,
+.hist-solve-wrong {
+  border-inline-start: 3px solid #d9534f;
+}
+
+.hist-attempt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hist-x {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fbe3e1;
+  color: #c0392b;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.hist-mini {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 22px);
+  gap: 3px;
+  direction: ltr;
+}
+
+.hist-mini > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1.5px solid #e3a9a5;
+  color: #9e2f2a;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 .history-row-btn {
   display: block;
   width: 100%;
@@ -4157,14 +4203,10 @@ html[dir="rtl"] .chat-send svg {
   --ach-progress-fill: #1a7f6e;
   --ach-progress-fill-done: #d9a60b;
   --ach-progress-text-font: 13px;
-  --exclusive-badge-bg: linear-gradient(135deg, #6d3fa8, #4b2a7a);
-  --exclusive-badge-fg: #ffe27a;
-  --exclusive-badge-border: 1px solid #d9a60b;
-  --exclusive-badge-font: 11.5px;
-  --exclusive-badge-radius: 999px;
-  --exclusive-tile-locked-bg: #f6f1fb;
-  --exclusive-tile-locked-border: 2px dashed #b9a3d6;
-  --exclusive-tile-unlocked-border: 2px solid #d9a60b;
+  --face-mint: #8ff3e6;
+  --exclusive-trophy: #d9a60b;
+  --exclusive-trophy-dark: #b3860a;
+  --exclusive-trophy-size: 17px;
   --exclusive-lock-icon: #4b2a7a;
   --exclusive-hint-bg: #f6f1fb;
   --exclusive-hint-border: 1.5px solid #d8c9ec;
@@ -4403,33 +4445,45 @@ html[dir="rtl"] .chat-send svg {
   padding: 0.25rem 0 0.5rem;
 }
 
-.exclusive-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: flex-start;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--exclusive-badge-radius);
-  border: var(--exclusive-badge-border);
-  background: var(--exclusive-badge-bg);
-  color: var(--exclusive-badge-fg);
-  font-size: var(--exclusive-badge-font);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
 .avatar-tile.exclusive-tile {
   position: relative;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
-.avatar-tile.is-exclusive-locked {
-  background: var(--exclusive-tile-locked-bg);
-  border: var(--exclusive-tile-locked-border);
-}
-
+.avatar-tile.is-exclusive-locked,
 .avatar-tile.is-exclusive-unlocked {
-  border: var(--exclusive-tile-unlocked-border);
+  background: #fff;
+  border: 2px solid #c8bba8;
+}
+
+.avatar-tile.exclusive-tile.is-equipped,
+.avatar-tile.exclusive-tile[data-state="equipped"] {
+  background: #e7f6f2;
+  border-color: #1a7f6e;
+}
+
+.exclusive-trophy {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: var(--exclusive-trophy-size);
+  height: var(--exclusive-trophy-size);
+  color: var(--exclusive-trophy);
+  pointer-events: none;
+}
+
+.exclusive-trophy svg,
+.avatar-tile-state .exclusive-trophy-inline {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-tile-state .exclusive-trophy-inline {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--exclusive-trophy);
 }
 
 .avatar-tile.is-exclusive-locked .avatar-lock {

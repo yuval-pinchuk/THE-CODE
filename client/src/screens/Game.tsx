@@ -25,6 +25,7 @@ import DeductionMatrix, {
 } from "../components/DeductionMatrix";
 import DigitTray from "../components/DigitTray";
 import GuessPanel, { type QueuedGuess } from "../components/GuessPanel";
+import HistAttemptMini from "../components/HistAttemptMini";
 import HistoryCoinMarksModal from "../components/HistoryCoinMarksModal";
 import LabeledGrid from "../components/LabeledGrid";
 import SolveCelebration from "../components/SolveCelebration";
@@ -415,8 +416,12 @@ export default function Game({
       <ul className={className} aria-label={t("history")}>
         {entries.map((entry) => {
           if (entry.kind !== "guess") {
+            const attemptGrid = !entry.correct ? entry.grid : undefined;
             return (
-              <li key={entry.id}>
+              <li
+                key={entry.id}
+                className={attemptGrid ? "solve-wrong" : undefined}
+              >
                 <RichText
                   id={isComputerName(entry.targetName) ? "triedSolveTargetBot" : "triedSolve"}
                   values={{
@@ -425,6 +430,7 @@ export default function Game({
                     result: entry.correct ? t("correctBang") : t("wrong"),
                   }}
                 />
+                {attemptGrid ? <HistAttemptMini grid={attemptGrid} /> : null}
               </li>
             );
           }

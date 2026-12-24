@@ -7,8 +7,6 @@ export const copy = {
   createRoom: "Create room",
   joinWithCode: "Join with code",
   joinRoom: "Join room",
-  codeHint:
-    "Leave the code empty to create a new room, or enter a 4-digit code and tap Join with code.",
   restart: "Restart",
   leave: "Leave",
   /** Vs-computer leave/exit control — no "room" wording. */
@@ -25,7 +23,7 @@ export const copy = {
   displayName: "Display name",
   yourName: "Your name",
   roomCode: "Room code",
-  roomCodePlaceholder: "Enter room number",
+  roomCodePlaceholder: "Enter 4-digit code",
   vsComputer: "VS Computer",
   joinRandom: "Join random game",
   howToPlay: "How to play",

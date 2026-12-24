@@ -469,17 +469,11 @@ export default function Lobby({
             <input type="hidden" name="room" value={roomCode} />
           ) : (
             <>
-              <label className="label" htmlFor="code">
-                {t("roomCode")}
-              </label>
-              <p id="code-hint" className="field-hint">
-                {t("codeHint")}
-              </p>
               <input
                 id="code"
                 ref={codeInputRef}
                 className="field field-code"
-                dir="ltr"
+                dir={roomCode ? "ltr" : "auto"}
                 value={roomCode}
                 inputMode="numeric"
                 enterKeyHint="go"
@@ -487,8 +481,9 @@ export default function Lobby({
                 onChange={(e) => handleCodeChange(e.target.value)}
                 placeholder={t("roomCodePlaceholder")}
                 autoComplete="off"
+                aria-label={t("roomCode")}
                 aria-invalid={shownCode ? true : undefined}
-                aria-describedby={shownCode ? "code-hint code-error" : "code-hint"}
+                aria-describedby={shownCode ? "code-error" : undefined}
               />
             </>
           )}

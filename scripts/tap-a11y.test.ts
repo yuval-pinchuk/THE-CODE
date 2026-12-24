@@ -240,7 +240,7 @@ describe("tap targets, overflow, and axe", { skip: browserMode === "skip" ? "SKI
         try {
           if (screen === "home") {
             const placeholder = await page.$eval("#code", (node) => node.getAttribute("placeholder"));
-            assert.equal(placeholder, "Enter room number");
+            assert.equal(placeholder, "Enter 4-digit code");
           }
           if (screen === "game") {
             await page.waitForSelector("[data-cell='A-X'] .deduction-mini-digit");

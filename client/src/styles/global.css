@@ -239,10 +239,18 @@ button {
 
 .field-code::placeholder {
   font-family: var(--font-body);
-  font-size: 0.875rem;
+  /* Slightly smaller than body so HE/EN placeholders fit at 320px under CI fonts. */
+  font-size: 0.8125rem;
   font-weight: 500;
   letter-spacing: normal;
   text-align: center;
+}
+
+.field.field-code {
+  /* Tighter horizontal padding keeps long HE placeholder unclipped at 320px. */
+  padding-inline: 0.65rem;
+  /* ~2.4px less than .field — clears the 2px EN overflow at 360×800. */
+  margin-bottom: 0.7rem;
 }
 
 .btn {
@@ -2075,13 +2083,6 @@ button {
 input[type="range"] {
   min-height: 44px;
   height: 44px;
-}
-
-.field-hint {
-  margin: -0.15rem 0 0.45rem;
-  color: var(--muted);
-  font-weight: 700;
-  font-size: 0.85rem;
 }
 
 .field-error {

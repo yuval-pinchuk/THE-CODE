@@ -146,9 +146,13 @@ test("Hebrew player copy has no slash or bracket gender forms", () => {
 });
 
 test("the room code field uses the placeholder key", () => {
-  assert.equal(hebrew.roomCodePlaceholder, "הזנת מספר חדר");
+  assert.equal(hebrew.roomCodePlaceholder, "הזינו קוד בן 4 ספרות");
   const lobby = readFileSync(path.join(import.meta.dirname, "../client/src/screens/Lobby.tsx"), "utf8");
   assert.match(lobby, /placeholder=\{t\("roomCodePlaceholder"\)\}/);
+  assert.match(lobby, /aria-label=\{t\("roomCode"\)\}/);
+  assert.match(lobby, /dir=\{roomCode \? "ltr" : "auto"\}/);
+  assert.doesNotMatch(lobby, /id="code-hint"/);
+  assert.doesNotMatch(lobby, /htmlFor="code"/);
   assert.doesNotMatch(lobby, /placeholder="1234"/);
 });
 

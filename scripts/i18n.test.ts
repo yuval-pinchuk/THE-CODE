@@ -73,8 +73,8 @@ test("Hebrew catalog matches every English key and the results spec strings", ()
   assert.equal(hebrew.lockRemoved, "הנעילה הוסרה מתא {cell}");
   assert.equal(copy.crossedLive, "{digit} crossed out in {cell}");
   assert.equal(hebrew.crossedLive, "{digit} נמחק בתא {cell}");
-  assert.equal(copy.roomCodePlaceholder, "Enter room number");
-  assert.equal(hebrew.roomCodePlaceholder, "הזנת מספר חדר");
+  assert.equal(copy.roomCodePlaceholder, "Enter 4-digit code");
+  assert.equal(hebrew.roomCodePlaceholder, "הזינו קוד בן 4 ספרות");
   assert.equal(hebrew.manager, "מנהל");
   assert.equal(copy.manager, "Manager");
   assert.equal(hebrew.turnManagerOnly, "קביעת זמן התור שמורה למנהל החדר.");

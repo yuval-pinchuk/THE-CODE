@@ -238,6 +238,35 @@ export function listFriends(): Promise<{
   return socialFetch("/api/friends");
 }
 
+export type FriendsLeaderboardRow = {
+  rank: number | null;
+  userId: string;
+  handle: string;
+  avatar: unknown | null;
+  wins: number | null;
+  games: number | null;
+  isMe: boolean;
+  statsHidden: boolean;
+};
+
+export type FriendsLeaderboardResponse = {
+  period: "weekly";
+  weekStart: string;
+  weekEnd: string;
+  resetsInMs: number;
+  rows: FriendsLeaderboardRow[];
+  friendCount: number;
+  viewerHasHandle: boolean;
+};
+
+export function getFriendsLeaderboard(
+  period: "weekly" = "weekly",
+): Promise<FriendsLeaderboardResponse> {
+  return socialFetch(
+    `/api/friends/leaderboard?period=${encodeURIComponent(period)}`,
+  );
+}
+
 export function fetchDmThread(
   friendId: string,
   opts?: { before?: number; limit?: number },

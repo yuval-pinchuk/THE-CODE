@@ -6299,3 +6299,99 @@ html[dir="rtl"] .chat-send svg {
 @media (prefers-reduced-motion: reduce) {
   .msg-tab, .msg-tab-badge, .chat-badge { transition: none !important; animation: none !important; }
 }
+
+/* Nine Lock · Weekly Friends Leaderboard — production tokens & classes
+   Uses existing :root tokens from client/src/styles/global.css:
+   --navy #0b3d4a · --teal #1a7f6e · --coral #ff6b4a · --gold #f5c518 · --silver #c5d0d8 · --cream #fff8ef · --ink #12323c · --muted #3a5862
+   Scope: client/src/social/FriendsSheet.tsx (new "rank" tab). Logical properties only (RTL + LTR). */
+
+:root {
+  --wfl-teal-deep: #0f4c43;
+  --wfl-gold: #f5c518;
+  --wfl-gold-ink: #5a4300;
+  --wfl-silver: #c5d0d8;
+  --wfl-silver-ink: #2f3e46;
+  --wfl-bronze: #d08a4e;
+  --wfl-bronze-ink: #4a2610;
+  --wfl-me-bg: rgba(26, 127, 110, 0.12);
+  --wfl-me-border: #1a7f6e;
+  --wfl-row-bg: rgba(255, 255, 255, 0.72);
+  --wfl-row-border: rgba(11, 61, 74, 0.10);
+  --wfl-hidden-opacity: 0.78;
+}
+
+/* Third tab fits at 360px: slightly tighter inline padding, still >= 44px tall. */
+.social-tabs.wfl-tabs button { padding-inline: 0.4rem; font-size: 0.95rem; }
+
+.wfl-body { display: flex; flex-direction: column; gap: 0.6rem; }
+
+.wfl-head {
+  display: flex; flex-direction: column; gap: 0.35rem;
+  padding: 0.7rem 0.85rem; border-radius: 14px;
+  background: rgba(26, 127, 110, 0.08);
+}
+.wfl-title { margin: 0; font-weight: 800; font-size: 1.05rem; color: var(--navy); }
+.wfl-rule { margin: 0; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.wfl-countdown {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 0.35rem;
+  min-height: 28px; padding: 0.15rem 0.65rem; border-radius: 999px;
+  background: var(--cream); border: 1.5px solid rgba(15, 76, 67, 0.25);
+  color: var(--wfl-teal-deep); font-size: 0.82rem; font-weight: 800;
+}
+
+.wfl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.wfl-row {
+  display: flex; align-items: center; gap: 0.6rem;
+  min-height: 60px; padding: 0.4rem 0.6rem;
+  border-radius: 14px; background: var(--wfl-row-bg);
+  border: 2px solid var(--wfl-row-border);
+}
+.wfl-row.is-me { background: var(--wfl-me-bg); border-color: var(--wfl-me-border); }
+.wfl-row.is-hidden { opacity: var(--wfl-hidden-opacity); }
+
+.wfl-rank {
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 0.9rem;
+}
+.wfl-rank.wfl-gold { background: var(--wfl-gold); color: var(--wfl-gold-ink); box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
+.wfl-rank.wfl-silver { background: var(--wfl-silver); color: var(--wfl-silver-ink); box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
+.wfl-rank.wfl-bronze { background: var(--wfl-bronze); color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
+.wfl-rank.wfl-plain { background: rgba(11, 61, 74, 0.07); color: var(--navy); }
+
+.wfl-avatar-btn {
+  flex: none; display: inline-flex; padding: 0; border-radius: 50%;
+  background: transparent; min-width: 44px; min-height: 44px;
+  align-items: center; justify-content: center;
+  width: auto;
+}
+.wfl-avatar-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+
+.wfl-meta { flex: 1; min-width: 0; }
+.wfl-handle { margin: 0; display: flex; align-items: center; gap: 0.4rem; font-weight: 800; min-width: 0; }
+.wfl-handle .nl-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wfl-me-chip {
+  flex: none; padding: 0 0.45rem; border-radius: 999px; background: var(--teal);
+  color: #fff; font-size: 0.72rem; font-weight: 800; line-height: 1.5;
+}
+.wfl-sub { margin: 0.1rem 0 0; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.wfl-locked { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+.wfl-wins { flex: none; display: flex; flex-direction: column; align-items: center; min-width: 52px; line-height: 1.1; }
+.wfl-wins bdi { font-weight: 800; font-size: 1.2rem; color: var(--wfl-teal-deep); }
+.wfl-wins span { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+
+/* Pinned self row when the viewer is outside the visible Top N (optional, see spec D3). */
+.wfl-pinned { position: sticky; bottom: 0; margin-top: 0.25rem; box-shadow: 0 -6px 14px rgba(11, 61, 74, 0.08); }
+
+.wfl-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.5rem; padding: 1.1rem 0.75rem 0.5rem; }
+.wfl-empty-art { display: flex; gap: 0; }
+.wfl-empty-art > * + * { margin-inline-start: -14px; }
+.wfl-empty-title { margin: 0.25rem 0 0; font-weight: 800; font-size: 1.05rem; color: var(--navy); }
+.wfl-empty-text { margin: 0; font-weight: 700; color: var(--muted); font-size: 0.9rem; }
+.wfl-invite-btn { width: 100%; margin-top: 0.35rem; }
+.wfl-search-btn { min-height: 44px; width: auto; flex: 0 0 auto; }
+
+.wfl-status { margin: 0; text-align: center; font-weight: 700; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { .wfl-row { transition: none; } }

@@ -1,0 +1,12 @@
+Chrome: /usr/local/bin/google-chrome
+DB: /tmp/nine-lock-prepr-wfl-30233.sqlite
+Server ready.
+PASS 1 Ranking + weekly window: order dana_12, omer_756, yuval, hani, noa_k, hidden_guy; D2 fewer-games tie-break
+PASS 2 Privacy: hidden_guy last unranked with null wins/games; no leak in API payload
+PASS 3/4 HE 360 active ranking screenshot → /opt/cursor/artifacts/wfl-he-360-active-ranking.png
+PASS 3 #131 card opens from ranking avatar
+PASS 4 EN 360 active ranking screenshot
+PASS 4 HE 390 active ranking screenshot
+PASS 3 empty state: self + share/find CTAs
+PASS 5 No coin drift: balance unchanged after opening/using Ranking tab
+ALL 5 mandatory Pre-PR checks PASS

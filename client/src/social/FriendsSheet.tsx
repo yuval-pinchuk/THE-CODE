@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Avatar from "../components/Avatar";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { BackPriority, useBackHandler } from "../backStack";
@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { copyText } from "./copyText";
 import { distinctDisplayName } from "./displayName";
+import FriendsLeaderboard from "./FriendsLeaderboard";
 import { CopyIcon, DmIcon, FriendsIcon } from "./icons";
 import { openPlayerCard } from "./openPlayerCard";
 import PlayerAvatarButton from "./PlayerAvatarButton";
@@ -74,17 +75,23 @@ export default function FriendsSheet({
     void refreshFriends();
   }, [refreshFriends]);
 
-  const [tab, setTab] = useState<"friends" | "requests">("friends");
+  const [tab, setTab] = useState<"friends" | "requests" | "rank">("friends");
   const [query, setQuery] = useState("");
   const [searchResult, setSearchResult] = useState<SearchCard | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [rankRefreshKey, setRankRefreshKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [confirm, setConfirm] = useState<null | {
     message: string;
     confirmLabel: string;
     onConfirm: () => void;
   }>(null);
+
+  useEffect(() => {
+    if (tab === "rank") setRankRefreshKey((n) => n + 1);
+  }, [tab]);
 
   // Keep search-card relation in sync after accept/decline/remove so "ממתינה"
   // never sticks above a card that is already a friend.
@@ -215,7 +222,7 @@ export default function FriendsSheet({
           </button>
         </div>
 
-        {account?.handle ? (
+        {tab !== "rank" && account?.handle ? (
           <div className="profile-friends-entry">
             <button
               type="button"
@@ -227,39 +234,42 @@ export default function FriendsSheet({
           </div>
         ) : null}
 
-        <div className="social-my-handle">
-          <div>
-            <p className="social-my-handle-label">{t("yourHandle")}</p>
+        {tab !== "rank" ? (
+          <div className="social-my-handle">
+            <div>
+              <p className="social-my-handle-label">{t("yourHandle")}</p>
+              {account?.handle ? (
+                <p className="social-my-handle-value">
+                  <bdi className="nl-handle" dir="ltr">
+                    @{account.handle}
+                  </bdi>
+                </p>
+              ) : (
+                <button type="button" className="btn btn-ghost" onClick={onNeedHandle}>
+                  {t("handlePillChoose")}
+                </button>
+              )}
+            </div>
             {account?.handle ? (
-              <p className="social-my-handle-value">
-                <bdi className="nl-handle" dir="ltr">
-                  @{account.handle}
-                </bdi>
-              </p>
-            ) : (
-              <button type="button" className="btn btn-ghost" onClick={onNeedHandle}>
-                {t("handlePillChoose")}
+              <button
+                type="button"
+                className="social-icon-btn"
+                aria-label={t("copyHandle")}
+                onClick={() => {
+                  void copyText(`@${account.handle}`).then((ok) => {
+                    if (ok) setToast(t("handleCopied"));
+                  });
+                }}
+              >
+                <CopyIcon />
               </button>
-            )}
+            ) : null}
           </div>
-          {account?.handle ? (
-            <button
-              type="button"
-              className="social-icon-btn"
-              aria-label={t("copyHandle")}
-              onClick={() => {
-                void copyText(`@${account.handle}`).then((ok) => {
-                  if (ok) setToast(t("handleCopied"));
-                });
-              }}
-            >
-              <CopyIcon />
-            </button>
-          ) : null}
-        </div>
+        ) : null}
 
         <div className="social-search-row">
           <input
+            ref={searchInputRef}
             className="social-search-input"
             dir={query ? "ltr" : "auto"}
             placeholder={t("friendsSearchPlaceholder")}
@@ -356,7 +366,7 @@ export default function FriendsSheet({
           </div>
         ) : null}
 
-        <div className="social-tabs" role="tablist">
+        <div className="social-tabs wfl-tabs" role="tablist">
           <button
             type="button"
             role="tab"
@@ -380,10 +390,28 @@ export default function FriendsSheet({
               </bdi>
             ) : null}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "rank"}
+            className={tab === "rank" ? "is-active" : undefined}
+            onClick={() => setTab("rank")}
+          >
+            {t("friendsTabRank")}
+          </button>
         </div>
 
         <div className="social-friends-body">
-          {tab === "friends" ? (
+          {tab === "rank" ? (
+            <FriendsLeaderboard
+              refreshKey={rankRefreshKey}
+              onNeedHandle={onNeedHandle}
+              onFocusSearch={() => {
+                searchInputRef.current?.focus();
+                searchInputRef.current?.scrollIntoView({ block: "nearest" });
+              }}
+            />
+          ) : tab === "friends" ? (
             friends.length === 0 ? (
               <p className="social-empty">{t("friendsEmpty")}</p>
             ) : (

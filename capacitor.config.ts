@@ -2,6 +2,9 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 // Set only by the emulator smoke job. Release sync keeps the default https scheme.
 const emulatorSmoke = process.env.ANDROID_EMULATOR_SMOKE === "1";
+// Tutorial smoke debug APK. Release sync leaves WebView debugging at the
+// debuggable-build default and does not change the server scheme.
+const guideSmoke = process.env.ANDROID_GUIDE_SMOKE === "1";
 
 const config: CapacitorConfig = {
   // Approved Android and iOS id. It cannot change after the first store upload.
@@ -20,6 +23,7 @@ const config: CapacitorConfig = {
   ...(emulatorSmoke
     ? { server: { androidScheme: "http", cleartext: true } }
     : {}),
+  ...(guideSmoke ? { android: { webContentsDebuggingEnabled: true } } : {}),
 };
 
 export default config;

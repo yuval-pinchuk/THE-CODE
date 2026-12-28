@@ -87,6 +87,7 @@ import {
   ackPendingSettlements,
   listPendingSettlements,
   storePendingSettlement,
+  verifySettlementSession,
 } from "./settlements.js";
 import { chatHistoryForRoom, sendChatMessage } from "./chat.js";
 import type { ChatSendPayload } from "../shared/chat.js";
@@ -95,6 +96,30 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable("x-powered-by");
+
+/** Lightweight CSP compatible with the Vite SPA, Socket.IO, and Capacitor WebView. */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: wss: https: http:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  next();
+});
+
 const httpServer = createServer(app);
 
 // capacitor.config.ts leaves androidScheme unset, so the release WebView
@@ -975,7 +1000,7 @@ app.use("/api", (req, res, next) => {
     );
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization",
+      "Content-Type, Authorization, X-Session-Token",
     );
   }
   if (req.method === "OPTIONS") {
@@ -1020,13 +1045,42 @@ mountDailyRoutes(app);
 
 // Hourly DM / invite retention cleanup (issue #110).
 const DM_CLEANUP_MS = 60 * 60 * 1000;
-setInterval(() => {
+const dmCleanupTimer = setInterval(() => {
   try {
     runDmInviteCleanup(getSocialDb());
   } catch (err) {
     console.warn("[social] dm/invite cleanup failed", err);
   }
-}, DM_CLEANUP_MS).unref?.();
+}, DM_CLEANUP_MS);
+dmCleanupTimer.unref?.();
+
+function settlementSessionFromRequest(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (typeof header === "string") {
+    const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+    if (match?.[1]) return match[1].trim();
+  }
+  const alt = req.headers["x-session-token"];
+  if (typeof alt === "string" && alt.trim()) return alt.trim();
+  return null;
+}
+
+function requireSettlementAuth(
+  req: express.Request,
+  res: express.Response,
+  playerId: string,
+): boolean {
+  const verdict = verifySettlementSession(playerId, settlementSessionFromRequest(req));
+  if (verdict === "missing") {
+    res.status(401).json({ ok: false, error: "Unauthorized" });
+    return false;
+  }
+  if (verdict === "mismatch") {
+    res.status(403).json({ ok: false, error: "Forbidden" });
+    return false;
+  }
+  return true;
+}
 
 app.get("/api/settlements/:playerId", (req, res) => {
   const playerId = String(req.params.playerId ?? "").trim();
@@ -1034,6 +1088,7 @@ app.get("/api/settlements/:playerId", (req, res) => {
     res.status(400).json({ ok: false, error: "Invalid player id" });
     return;
   }
+  if (!requireSettlementAuth(req, res, playerId)) return;
   const settlements = listPendingSettlements(playerId).map((item) => ({
     roundId: item.roundId,
     coins: item.coins,
@@ -1049,6 +1104,7 @@ app.post("/api/settlements/:playerId/ack", (req, res) => {
     res.status(400).json({ ok: false, error: "Invalid player id" });
     return;
   }
+  if (!requireSettlementAuth(req, res, playerId)) return;
   const raw = req.body?.roundIds;
   const roundIds = Array.isArray(raw)
     ? raw.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length < 80)
@@ -1136,6 +1192,47 @@ if (
   graceOverride >= 0
 ) {
   setReconnectGraceForTests(graceOverride);
+}
+
+const SHUTDOWN_FORCE_MS = 8_000;
+let shuttingDown = false;
+
+function logUnhandledRejection(reason: unknown): void {
+  const message =
+    reason instanceof Error
+      ? reason.message
+      : typeof reason === "string"
+        ? reason
+        : "unknown";
+  console.error("[unhandledRejection]", message);
+}
+
+function gracefulShutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] ${signal} received — closing connections`);
+  clearInterval(dmCleanupTimer);
+
+  const forceTimer = setTimeout(() => {
+    console.error("[shutdown] forced exit after timeout");
+    process.exit(1);
+  }, SHUTDOWN_FORCE_MS);
+  forceTimer.unref?.();
+
+  // Socket.IO close also shuts the underlying HTTP server — do not double-close.
+  io.close(() => {
+    clearTimeout(forceTimer);
+    process.exit(0);
+  });
+}
+
+// This module always listens, so register process handlers here.
+// Unit tests import rooms/settlements/routes — not this file. Set
+// NINE_LOCK_DISABLE_PROCESS_HANDLERS=1 only for rare harness imports.
+if (process.env.NINE_LOCK_DISABLE_PROCESS_HANDLERS !== "1") {
+  process.on("unhandledRejection", logUnhandledRejection);
+  process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+  process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 }
 
 httpServer.listen(PORT, () => {

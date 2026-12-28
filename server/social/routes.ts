@@ -44,7 +44,12 @@ import {
   markInvitePushSent,
 } from "./invites.js";
 import { createAbuseReport } from "./reports.js";
-import { allowFriendRequest, allowHandleSearch } from "./rateLimit.js";
+import {
+  allowAccountBootstrap,
+  allowAccountRecover,
+  allowFriendRequest,
+  allowHandleSearch,
+} from "./rateLimit.js";
 import { getFriendsWeeklyLeaderboard } from "./leaderboard.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
 import {
@@ -149,8 +154,26 @@ function emitInviteExpired(
   }
 }
 
+function clientIp(req: Request): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0]!.trim();
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+function sendRateLimited(res: Response, retryAfterSec: number): void {
+  res.setHeader("Retry-After", String(retryAfterSec));
+  res.status(429).json({ code: "rate_limited", retryAfterSec });
+}
+
 export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): void {
   app.post("/api/account/bootstrap", (req, res) => {
+    const limited = allowAccountBootstrap(clientIp(req));
+    if (!limited.ok) {
+      sendRateLimited(res, limited.retryAfterSec);
+      return;
+    }
     const body = req.body ?? {};
     const deviceToken =
       typeof body.deviceToken === "string" ? body.deviceToken : undefined;
@@ -203,6 +226,11 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
   });
 
   app.post("/api/account/recover", (req, res) => {
+    const limited = allowAccountRecover(clientIp(req));
+    if (!limited.ok) {
+      sendRateLimited(res, limited.retryAfterSec);
+      return;
+    }
     const code = typeof req.body?.code === "string" ? req.body.code : "";
     const result = recoverAccount(getSocialDb(), code);
     if (!result.ok) {

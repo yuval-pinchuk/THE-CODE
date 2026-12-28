@@ -28,7 +28,16 @@ import {
   isDailyDateString,
   nextUtcMidnightMs,
   utcDateString,
+  utcDayStartMs,
 } from "./code.js";
+import {
+  clearBridge,
+  consumeItem,
+  ensureConsumablesRow,
+  getBridgeDate,
+  getInventory,
+  setBridgeAndNotice,
+} from "../shop/consumables.js";
 
 export type DailyOk<T> = { ok: true; data: T };
 export type DailyErr = {
@@ -149,7 +158,14 @@ function loadStreak(db: SocialDb, userId: string): StreakRow | undefined {
     .get(userId) as StreakRow | undefined;
 }
 
-/** Displayed streak: current if last_solved_date is today or yesterday UTC, else 0. */
+function utcDayGap(later: string, earlier: string): number {
+  return Math.round((utcDayStartMs(later) - utcDayStartMs(earlier)) / 86_400_000);
+}
+
+/**
+ * Displayed streak: current if last_solved_date is today or yesterday UTC,
+ * or a live streak-freeze bridge covers yesterday.
+ */
 export function displayedStreak(
   db: SocialDb,
   userId: string,
@@ -158,12 +174,46 @@ export function displayedStreak(
   const row = loadStreak(db, userId);
   if (!row) return { current: 0, best: 0 };
   const yesterday = addUtcDays(todayUtc, -1);
-  const live =
+  let live =
     row.last_solved_date === todayUtc || row.last_solved_date === yesterday;
+  if (!live) {
+    const bridge = getBridgeDate(db, userId);
+    if (
+      bridge === yesterday &&
+      row.last_solved_date === addUtcDays(bridge, -1)
+    ) {
+      live = true;
+    }
+  }
   return {
     current: live ? row.current_streak : 0,
     best: row.best_streak,
   };
+}
+
+/**
+ * Lazy streak-freeze evaluation (no cron). Applies only for exactly one missed day
+ * (gap === 2). Returns whether a freeze was consumed this call.
+ */
+export function evaluateStreakFreeze(
+  db: SocialDb,
+  userId: string,
+  todayUtc: string,
+  nowMs: number,
+): boolean {
+  const streak = loadStreak(db, userId);
+  if (!streak?.last_solved_date || streak.current_streak < 1) return false;
+  const gap = utcDayGap(todayUtc, streak.last_solved_date);
+  if (gap !== 2) return false;
+  const yesterday = addUtcDays(todayUtc, -1);
+  const cons = ensureConsumablesRow(db, userId, nowMs);
+  if (cons.bridge_date === yesterday) return false;
+  if (cons.streak_freeze < 1) return false;
+  if (!consumeItem(db, userId, "streak_freeze", nowMs, `freeze:${yesterday}`)) {
+    return false;
+  }
+  setBridgeAndNotice(db, userId, yesterday, nowMs);
+  return true;
 }
 
 function applySolveStreak(
@@ -174,12 +224,16 @@ function applySolveStreak(
 ): DailyStreakView {
   const existing = loadStreak(db, userId);
   const yesterday = addUtcDays(dailyDate, -1);
+  const bridge = getBridgeDate(db, userId);
+  const bridgeLive =
+    bridge === yesterday &&
+    existing?.last_solved_date === addUtcDays(bridge, -1);
   let current: number;
   if (!existing) {
     current = 1;
   } else if (existing.last_solved_date === dailyDate) {
     current = existing.current_streak;
-  } else if (existing.last_solved_date === yesterday) {
+  } else if (existing.last_solved_date === yesterday || bridgeLive) {
     current = existing.current_streak + 1;
   } else {
     current = 1;
@@ -194,6 +248,7 @@ function applySolveStreak(
        last_solved_date = excluded.last_solved_date,
        updated_at = excluded.updated_at`,
   ).run(userId, current, best, dailyDate, nowMs);
+  if (bridge) clearBridge(db, userId, nowMs);
   return { current, best };
 }
 
@@ -211,6 +266,7 @@ function applyGiveUpStreak(
        current_streak = 0,
        updated_at = excluded.updated_at`,
   ).run(userId, best, existing?.last_solved_date ?? null, nowMs);
+  clearBridge(db, userId, nowMs);
   return { current: 0, best };
 }
 
@@ -266,24 +322,24 @@ export function getDailyStatus(
   if (isErr(secret)) return secret;
 
   const today = utcDateString(nowMs);
-  const openPrev = loadOpenPrevious(db, userId, today);
-  const todayRow = loadAttempt(db, userId, today);
-  const active = openPrev ?? todayRow;
-  const dailyDate = active?.daily_date ?? today;
-  const challengeNo = active?.challenge_no ?? challengeNoForDate(today);
-  const status = active ? active.status : "unplayed";
-  const result =
-    active && active.status !== "in_progress"
-      ? {
-          solveMs: active.solve_ms,
-          guessesCount: active.guesses_count,
-          rewardBase: active.reward_base,
-        }
-      : null;
-
-  return {
-    ok: true,
-    data: {
+  const run = db.transaction(() => {
+    evaluateStreakFreeze(db, userId, today, nowMs);
+    const openPrev = loadOpenPrevious(db, userId, today);
+    const todayRow = loadAttempt(db, userId, today);
+    const active = openPrev ?? todayRow;
+    const dailyDate = active?.daily_date ?? today;
+    const challengeNo = active?.challenge_no ?? challengeNoForDate(today);
+    const status = active ? active.status : "unplayed";
+    const result =
+      active && active.status !== "in_progress"
+        ? {
+            solveMs: active.solve_ms,
+            guessesCount: active.guesses_count,
+            rewardBase: active.reward_base,
+          }
+        : null;
+    const inventory = getInventory(db, userId, nowMs);
+    return {
       dailyDate,
       challengeNo,
       status,
@@ -291,8 +347,12 @@ export function getDailyStatus(
       serverNow: nowMs,
       streak: displayedStreak(db, userId, today),
       result,
-    },
-  };
+      streakFreeze: inventory.streakFreeze,
+      freezeNotice: inventory.freezeNotice,
+    } satisfies DailyStatusResponse;
+  });
+
+  return { ok: true, data: run() };
 }
 
 export function startDaily(
@@ -304,29 +364,28 @@ export function startDaily(
   if (isErr(secret)) return secret;
 
   const today = utcDateString(nowMs);
-  const openPrev = loadOpenPrevious(db, userId, today);
-  if (openPrev) {
-    return {
-      ok: true,
-      data: startPayload(secret, openPrev, true, nowMs, db, userId),
-    };
-  }
+  const run = db.transaction(() => {
+    evaluateStreakFreeze(db, userId, today, nowMs);
+    const openPrev = loadOpenPrevious(db, userId, today);
+    if (openPrev) {
+      return startPayload(secret, openPrev, true, nowMs, db, userId);
+    }
 
-  const challengeNo = challengeNoForDate(today);
-  db.prepare(
-    `INSERT INTO daily_attempts (user_id, daily_date, challenge_no, started_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT (user_id, daily_date) DO NOTHING`,
-  ).run(userId, today, challengeNo, nowMs);
+    const challengeNo = challengeNoForDate(today);
+    db.prepare(
+      `INSERT INTO daily_attempts (user_id, daily_date, challenge_no, started_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, daily_date) DO NOTHING`,
+    ).run(userId, today, challengeNo, nowMs);
 
-  const row = loadAttempt(db, userId, today);
-  if (!row) {
-    return { ok: false, status: 500, code: "invalid" };
-  }
-  return {
-    ok: true,
-    data: startPayload(secret, row, false, nowMs, db, userId),
-  };
+    const row = loadAttempt(db, userId, today);
+    if (!row) return null;
+    return startPayload(secret, row, false, nowMs, db, userId);
+  });
+
+  const data = run();
+  if (!data) return { ok: false, status: 500, code: "invalid" };
+  return { ok: true, data };
 }
 
 function parseLineGuess(body: Record<string, unknown>): {

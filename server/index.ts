@@ -63,6 +63,10 @@ import {
 } from "./social/presence.js";
 import { mountSocialRoutes } from "./social/routes.js";
 import { mountDailyRoutes } from "./daily/routes.js";
+import { mountShopRoutes } from "./shop/routes.js";
+import { mountWeekendRoutes } from "./weekend/routes.js";
+import { applyVaultHint } from "./hint.js";
+import { findRoomByPlayerId } from "./rooms.js";
 import { socialBadgeFor } from "./social/dms.js";
 import {
   cancelPendingInvitesForRoom,
@@ -1042,6 +1046,22 @@ mountSocialRoutes(app, {
   onAchievementsEvaluated: emitAchievementUnlocked,
 });
 mountDailyRoutes(app);
+mountShopRoutes(app);
+mountWeekendRoutes(app);
+
+app.post("/api/game/hint", (req, res) => {
+  const result = applyVaultHint(
+    getSocialDb(),
+    { findRoomByPlayerId },
+    req.body ?? {},
+    Date.now(),
+  );
+  if (!result.ok) {
+    res.status(result.status).json({ code: result.code });
+    return;
+  }
+  res.json(result.data);
+});
 
 // Hourly DM / invite retention cleanup (issue #110).
 const DM_CLEANUP_MS = 60 * 60 * 1000;

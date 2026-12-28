@@ -9,6 +9,12 @@ import {
   submitDailyGuess,
   type DailyErr,
 } from "./service.js";
+import {
+  giveUpArchive,
+  listArchiveDates,
+  startArchive,
+  submitArchiveGuess,
+} from "./archive.js";
 
 type AuthedRequest = Request & { socialUser?: UserRow };
 
@@ -96,6 +102,53 @@ export function mountDailyRoutes(app: Express): void {
       { id: me.id, handle: me.handle },
       req.query.scope,
       req.query.date,
+      Date.now(),
+    );
+    if (!result.ok) {
+      sendErr(res, result);
+      return;
+    }
+    res.json(result.data);
+  });
+
+  app.get("/api/daily/archive/list", requireAuth, (req: AuthedRequest, res) => {
+    const dates = listArchiveDates(getSocialDb(), req.socialUser!.id, Date.now());
+    res.json({ dates });
+  });
+
+  app.post("/api/daily/archive/start", requireAuth, (req: AuthedRequest, res) => {
+    const result = startArchive(
+      getSocialDb(),
+      req.socialUser!.id,
+      req.body?.date,
+      Date.now(),
+    );
+    if (!result.ok) {
+      sendErr(res, result);
+      return;
+    }
+    res.json(result.data);
+  });
+
+  app.post("/api/daily/archive/guess", requireAuth, (req: AuthedRequest, res) => {
+    const result = submitArchiveGuess(
+      getSocialDb(),
+      req.socialUser!.id,
+      req.body ?? {},
+      Date.now(),
+    );
+    if (!result.ok) {
+      sendErr(res, result);
+      return;
+    }
+    res.json(result.data);
+  });
+
+  app.post("/api/daily/archive/give-up", requireAuth, (req: AuthedRequest, res) => {
+    const result = giveUpArchive(
+      getSocialDb(),
+      req.socialUser!.id,
+      req.body?.dailyDate,
       Date.now(),
     );
     if (!result.ok) {

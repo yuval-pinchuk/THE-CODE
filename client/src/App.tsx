@@ -67,6 +67,7 @@ import { AvatarProvider, useAvatar } from "./avatar/AvatarContext";
 import { displayedAvatar } from "./avatar/display";
 import { formatPrice } from "./avatar/economy";
 import { preloadAvatar } from "./avatar/layers";
+import { boardThemeAttrFor } from "../../shared/cosmetics";
 import Avatar from "./components/Avatar";
 import SettlementPopup from "./components/SettlementPopup";
 import AvatarShop from "./screens/AvatarShop";
@@ -168,7 +169,7 @@ function hasSavedSession(): boolean {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const { avatar, economy, commitReward, commitSettlement, grantExclusives } = useAvatar();
+  const { avatar, economy, commitReward, commitSettlement, grantExclusives, equippedThemeId } = useAvatar();
   const social = useSocial();
   const confirmOpen = useConfirmOpen();
   const avatarShopGateOpen = useAvatarShopOpen();
@@ -206,6 +207,9 @@ function AppShell() {
   const [learnPrompt, setLearnPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [avatarShop, setAvatarShop] = useState(false);
+  const [avatarShopTab, setAvatarShopTab] = useState<
+    "color" | "themes" | "effects" | "stickers"
+  >("color");
   const [chatOpen, setChatOpen] = useState(false);
   const [messagesTab, setMessagesTab] = useState<MessagesTab>("room");
   const [dmReturnTo, setDmReturnTo] = useState<"chatFriendsTab" | null>(null);
@@ -1213,7 +1217,7 @@ function AppShell() {
     setSettingsOpen(false);
   }
 
-  function openAvatarShop() {
+  function openAvatarShop(tab: "color" | "themes" | "effects" | "stickers" = "color") {
     setSettingsOpen(false);
     social.setFriendsOpen(false);
     social.setHandleOpen(false);
@@ -1221,6 +1225,7 @@ function AppShell() {
     social.setPlayerCardTarget(null);
     setChatOpen(false);
     social.setDmFriendId(null);
+    setAvatarShopTab(tab);
     setAvatarShop(true);
   }
 
@@ -1517,7 +1522,16 @@ function AppShell() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <div className={`app-shell${showResults ? " results-open" : ""}${dailyActive ? " daily-session" : ""}`}>
+      <div
+        className={`app-shell${showResults ? " results-open" : ""}${dailyActive ? " daily-session" : ""}`}
+        {...(() => {
+          // Board themes apply on play surfaces only (Game / Daily play). Results & home stay Classic.
+          const playSurface =
+            (inGame && !showResults) || (dailyActive && !showResults);
+          const attr = playSurface ? boardThemeAttrFor(equippedThemeId) : null;
+          return attr ? { "data-board-theme": attr } : {};
+        })()}
+      >
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {showHeaderTools ? (
@@ -1527,7 +1541,7 @@ function AppShell() {
                   type="button"
                   className="avatar-home-entry"
                   aria-label={t("avatarHomeEntryAria", { n: economy.coins })}
-                  onClick={openAvatarShop}
+                  onClick={() => openAvatarShop()}
                 >
                   <Avatar avatar={avatar} name={shopName} size={44} decorative />
                   <span className="avatar-coin-pill">
@@ -1703,7 +1717,7 @@ function AppShell() {
           onSetTurnLimit={handleSetTurnLimit}
           onHowToPlay={openGuide}
           onEditAvatar={
-            state && phase === "lobby" ? openAvatarShop : undefined
+            state && phase === "lobby" ? () => openAvatarShop() : undefined
           }
           playerHandle={social.account?.handle ?? null}
           onNeedHandle={() => openHandleModal(false)}
@@ -1806,7 +1820,11 @@ function AppShell() {
       {avatarShop ? (
         <AvatarShop
           playerName={shopName}
-          onClose={() => setAvatarShop(false)}
+          initialTab={avatarShopTab}
+          onClose={() => {
+            setAvatarShop(false);
+            setAvatarShopTab("color");
+          }}
           onOpenAchievements={() => openMyProfile("achievements")}
         />
       ) : null}
@@ -1827,6 +1845,8 @@ function AppShell() {
           onDraftChange={chat.setDraft}
           onSendText={chat.sendText}
           onSendQuick={chat.sendQuick}
+          onSendSticker={chat.sendSticker}
+          onOpenStickerShop={() => openAvatarShop("stickers")}
           onRetry={chat.retryLocal}
           onClose={closeChat}
           mode={state.vsComputer ? "vsComputer" : "multiplayer"}
@@ -1896,7 +1916,7 @@ function AppShell() {
                 onClose={() => social.setProfileTarget(null)}
                 onEditLook={() => {
                   social.setProfileTarget(null);
-                  setAvatarShop(true);
+                  openAvatarShop("color");
                 }}
                 onChooseHandle={() => {
                   social.setProfileTarget(null);
@@ -1973,6 +1993,7 @@ function AppShell() {
                 setDmReturnTo(null);
                 void handleJoin(playIdentity(), roomCode, "join");
               }}
+              onOpenStickerShop={() => openAvatarShop("stickers")}
               onOpenPlayerCard={() => {
                 social.setPlayerCardTarget({
                   userId: friend.userId,

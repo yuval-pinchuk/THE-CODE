@@ -594,6 +594,7 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
     const result = sendDmText(getSocialDb(), me, friendId, {
       body: req.body?.body,
       clientMsgId: req.body?.clientMsgId,
+      stickerId: req.body?.stickerId,
     });
     if (!result.ok) {
       res.status(result.status).json({ code: result.code });

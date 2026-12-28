@@ -9,22 +9,33 @@ import {
   applyReward,
   applySettlementCoins,
   describeReward,
+  equipCosmetic,
   grantExclusiveItems,
   localDateString,
   purchase,
+  purchaseCosmetic,
+  resolveEquippedFxId,
+  resolveEquippedThemeId,
   toRewardInput,
   type EconomyState,
   type RewardView,
 } from "./economy";
 import { loadAvatar, loadEconomy, saveAvatar, saveEconomy } from "./storage";
 import { equipSlot, shopItem, type ShopSlot } from "../../../shared/avatar";
+import type { FxId, ThemeId } from "../../../shared/cosmetics";
 
 type AvatarApi = {
   avatar: AvatarConfig;
   economy: EconomyState;
   storageError: boolean;
+  equippedThemeId: ThemeId;
+  equippedFxId: FxId;
   setAvatar: (next: AvatarConfig) => void;
   buyAndEquip: (itemId: string) => boolean;
+  /** Buy (if needed) and equip a Wave 2 cosmetic (theme / FX / sticker pack). */
+  buyCosmetic: (itemId: string) => boolean;
+  /** Equip an already-owned theme or FX. */
+  equipCosmeticItem: (itemId: string) => boolean;
   /** Grant exclusive unlocks into ownedItemIds (no coins). */
   grantExclusives: (itemIds: string[]) => void;
   /** Equip an owned exclusive (or any owned shop item) and persist. */
@@ -71,6 +82,24 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     setAvatarState(result.avatar);
     setEconomy(result.economy);
     noteFailure(saveAvatar(result.avatar));
+    noteFailure(saveEconomy(result.economy));
+    return true;
+  }, [noteFailure]);
+
+  const buyCosmetic = useCallback((itemId: string) => {
+    const result = purchaseCosmetic(economyRef.current, itemId);
+    if (!result.ok) return false;
+    economyRef.current = result.economy;
+    setEconomy(result.economy);
+    noteFailure(saveEconomy(result.economy));
+    return true;
+  }, [noteFailure]);
+
+  const equipCosmeticItem = useCallback((itemId: string) => {
+    const result = equipCosmetic(economyRef.current, itemId);
+    if (!result.ok) return false;
+    economyRef.current = result.economy;
+    setEconomy(result.economy);
     noteFailure(saveEconomy(result.economy));
     return true;
   }, [noteFailure]);
@@ -139,13 +168,20 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return { awarded: result.awarded, capped: result.capped, duplicate: result.duplicate };
   }, [noteFailure]);
 
+  const equippedThemeId = resolveEquippedThemeId(economy);
+  const equippedFxId = resolveEquippedFxId(economy);
+
   const api = useMemo<AvatarApi>(
     () => ({
       avatar,
       economy,
       storageError,
+      equippedThemeId,
+      equippedFxId,
       setAvatar,
       buyAndEquip,
+      buyCosmetic,
+      equipCosmeticItem,
       grantExclusives,
       equipItem,
       previewReward,
@@ -157,8 +193,12 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       avatar,
       economy,
       storageError,
+      equippedThemeId,
+      equippedFxId,
       setAvatar,
       buyAndEquip,
+      buyCosmetic,
+      equipCosmeticItem,
       grantExclusives,
       equipItem,
       previewReward,

@@ -6,11 +6,13 @@ import {
   DM_RATE_WINDOW_MAX,
   DM_RATE_WINDOW_MS,
   DM_RETENTION_MS,
+  DM_STICKER_RATE_GAP_MS,
   sanitizeDmText,
   type DmKind,
   type InviteLiveState,
   type SocialBadge,
 } from "../../shared/dm.js";
+import { isStickerId, stickerFallbackHe, type StickerId } from "../../shared/cosmetics.js";
 import { findUserById, type UserRow } from "./account.js";
 import { isBlockedEitherWay, pendingIncomingCount } from "./friends.js";
 import { resolveInviteLiveState, type InviteRow } from "./inviteState.js";
@@ -20,6 +22,7 @@ export type DmMessageDto = {
   senderId: string;
   kind: DmKind;
   body?: string;
+  stickerId?: StickerId;
   invite?: {
     id: string;
     roomCode: string;
@@ -41,6 +44,7 @@ type DmRow = {
   body: string | null;
   invite_id: string | null;
   client_msg_id: string | null;
+  sticker_id: string | null;
   created_at: number;
   expires_at: number;
 };
@@ -53,7 +57,7 @@ type MuteRow = {
   updated_at: number;
 };
 
-type RateBucket = { lastSentAt: number; recentTs: number[] };
+type RateBucket = { lastSentAt: number; lastStickerAt: number; recentTs: number[] };
 const dmRateBuckets = new Map<string, RateBucket>();
 
 export function resetDmRateLimitsForTests(): void {
@@ -162,11 +166,13 @@ export function socialBadgeFor(
   };
 }
 
-function allowDmSend(userId: string, now: number): boolean {
+function allowDmSend(userId: string, now: number, opts?: { sticker?: boolean }): boolean {
   let bucket = dmRateBuckets.get(userId);
   if (!bucket) {
-    bucket = { lastSentAt: 0, recentTs: [] };
+    bucket = { lastSentAt: 0, lastStickerAt: 0, recentTs: [] };
     dmRateBuckets.set(userId, bucket);
+  } else if (typeof bucket.lastStickerAt !== "number") {
+    bucket.lastStickerAt = 0;
   }
   bucket.recentTs = bucket.recentTs.filter((ts) => now - ts < DM_RATE_WINDOW_MS);
   if (
@@ -175,7 +181,15 @@ function allowDmSend(userId: string, now: number): boolean {
   ) {
     return false;
   }
+  if (
+    opts?.sticker &&
+    bucket.lastStickerAt > 0 &&
+    now - bucket.lastStickerAt < DM_STICKER_RATE_GAP_MS
+  ) {
+    return false;
+  }
   bucket.lastSentAt = now;
+  if (opts?.sticker) bucket.lastStickerAt = now;
   bucket.recentTs.push(now);
   return true;
 }
@@ -193,6 +207,9 @@ function rowToDto(
     createdAt: row.created_at,
   };
   if (row.body != null) dto.body = row.body;
+  if (row.kind === "sticker" && row.sticker_id && isStickerId(row.sticker_id)) {
+    dto.stickerId = row.sticker_id;
+  }
   if (row.invite_id) {
     const invite = db
       .prepare(`SELECT * FROM room_invites WHERE id = ?`)
@@ -279,14 +296,14 @@ export type SendDmResult =
   | {
       ok: false;
       status: 400 | 403 | 413 | 429;
-      code: "empty" | "not_friends" | "blocked" | "too_long" | "rate_limited";
+      code: "empty" | "not_friends" | "blocked" | "too_long" | "rate_limited" | "invalid_sticker";
     };
 
 export function sendDmText(
   db: SocialDb,
   me: UserRow,
   friendId: string,
-  input: { body?: unknown; clientMsgId?: unknown },
+  input: { body?: unknown; clientMsgId?: unknown; stickerId?: unknown },
   now = Date.now(),
 ): SendDmResult {
   const other = findUserById(db, friendId);
@@ -320,14 +337,33 @@ export function sendDmText(
     };
   }
 
-  const rawBody = typeof input.body === "string" ? input.body : "";
-  const body = sanitizeDmText(rawBody);
-  if (!body) return { ok: false, status: 400, code: "empty" };
-  if (body.length > DM_MAX_LENGTH) {
-    return { ok: false, status: 413, code: "too_long" };
+  const hasSticker = input.stickerId !== undefined && input.stickerId !== null && input.stickerId !== "";
+  const hasBody = typeof input.body === "string" && input.body.length > 0;
+  if (hasSticker && hasBody) {
+    return { ok: false, status: 400, code: "empty" };
   }
 
-  if (!allowDmSend(me.id, now)) {
+  let kind: DmKind = "text";
+  let body: string;
+  let stickerId: StickerId | null = null;
+
+  if (hasSticker) {
+    if (!isStickerId(input.stickerId)) {
+      return { ok: false, status: 400, code: "invalid_sticker" };
+    }
+    stickerId = input.stickerId;
+    kind = "sticker";
+    body = stickerFallbackHe(stickerId);
+  } else {
+    const rawBody = typeof input.body === "string" ? input.body : "";
+    body = sanitizeDmText(rawBody);
+    if (!body) return { ok: false, status: 400, code: "empty" };
+    if (body.length > DM_MAX_LENGTH) {
+      return { ok: false, status: 413, code: "too_long" };
+    }
+  }
+
+  if (!allowDmSend(me.id, now, { sticker: Boolean(stickerId) })) {
     return { ok: false, status: 429, code: "rate_limited" };
   }
 
@@ -335,9 +371,9 @@ export function sendDmText(
   const expiresAt = now + DM_RETENTION_MS;
   db.prepare(
     `INSERT INTO direct_messages (
-       id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, created_at, expires_at
-     ) VALUES (?, ?, ?, 'text', ?, NULL, ?, ?, ?)`,
-  ).run(id, me.id, other.id, body, clientMsgId, now, expiresAt);
+       id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, sticker_id, created_at, expires_at
+     ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+  ).run(id, me.id, other.id, kind, body, clientMsgId, stickerId, now, expiresAt);
 
   ensureMuteRow(db, me.id, other.id, now);
   ensureMuteRow(db, other.id, me.id, now);
@@ -402,8 +438,8 @@ export function insertInviteDm(
   const expiresAt = now + DM_RETENTION_MS;
   db.prepare(
     `INSERT INTO direct_messages (
-       id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, created_at, expires_at
-     ) VALUES (?, ?, ?, 'invite', NULL, ?, NULL, ?, ?)`,
+       id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, sticker_id, created_at, expires_at
+     ) VALUES (?, ?, ?, 'invite', NULL, ?, NULL, NULL, ?, ?)`,
   ).run(id, senderId, recipientId, inviteId, now, expiresAt);
   ensureMuteRow(db, senderId, recipientId, now);
   ensureMuteRow(db, recipientId, senderId, now);

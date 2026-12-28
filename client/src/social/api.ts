@@ -1,5 +1,6 @@
 import { readDeviceToken } from "./storage";
 import { socialServerUrl } from "./serverUrl";
+import type { StickerId } from "../../../shared/cosmetics";
 
 export type AccountSnapshot = {
   userId: string;
@@ -56,7 +57,8 @@ export type DmInviteCard = {
 export type DmMessage = {
   id: string;
   senderId: string;
-  kind: "text" | "invite" | "system";
+  kind: "text" | "invite" | "system" | "sticker";
+  stickerId?: string;
   body?: string;
   invite?: DmInviteCard;
   createdAt: number;
@@ -282,10 +284,15 @@ export function sendDm(
   friendId: string,
   body: string,
   clientMsgId: string,
+  stickerId?: string,
 ): Promise<{ message: DmMessage }> {
   return socialFetch(`/api/dms/${encodeURIComponent(friendId)}`, {
     method: "POST",
-    body: JSON.stringify({ body, clientMsgId }),
+    body: JSON.stringify(
+      stickerId
+        ? { stickerId, clientMsgId }
+        : { body, clientMsgId },
+    ),
   });
 }
 

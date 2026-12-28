@@ -21,6 +21,8 @@ export const BackPriority = {
   avatarShop: 42,
   friends: 43,
   chat: 44,
+  /** Sticker tray sits above chat/DM composers; closes before the sheet. */
+  stickerTray: 44.5,
   settings: 45,
   social: 46,
   socialNested: 47,

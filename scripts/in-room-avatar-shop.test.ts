@@ -140,7 +140,7 @@ describe("issue #107 in-room Avatar & Shop", { concurrency: false }, () => {
 
   test("Settings and Avatar & Shop mutually exclude; popups defer while the shop is open", () => {
     assert.match(appSource, /function openSettings\(\) \{\s*setAvatarShop\(false\);/);
-    assert.match(appSource, /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);/);
+    assert.match(appSource, /function openAvatarShop\([^)]*\) \{\s*setSettingsOpen\(false\);/);
     assert.match(appSource, /social\.setFriendsOpen\(false\)/);
     assert.match(appSource, /setChatOpen\(false\)/);
     assert.match(appSource, /settlementPopup && playerId && !avatarShop/);

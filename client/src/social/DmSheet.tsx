@@ -8,10 +8,17 @@ import {
 } from "react";
 import Avatar from "../components/Avatar";
 import ConfirmDialog from "../components/ConfirmDialog";
+import {
+  StickerBubble,
+  StickerPickerButton,
+  StickerTray,
+  STICKER_ALT_KEYS,
+} from "../components/StickerTray";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDialogA11y } from "../useDialogA11y";
 import { DM_MAX_LENGTH } from "../../../shared/dm";
+import { isStickerId, stickerFallbackHe, type StickerId } from "../../../shared/cosmetics";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import {
   acceptRoomInvite,
@@ -64,6 +71,7 @@ type Props = {
   onClose: () => void;
   onJoinRoom: (roomCode: string) => void;
   onOpenPlayerCard?: () => void;
+  onOpenStickerShop?: () => void;
 };
 
 export default function DmSheet({
@@ -74,6 +82,7 @@ export default function DmSheet({
   onClose: _onClose,
   onJoinRoom,
   onOpenPlayerCard,
+  onOpenStickerShop,
 }: Props) {
   void _onClose;
   const { t, locale } = useI18n();
@@ -90,6 +99,7 @@ export default function DmSheet({
   const [canSend, setCanSend] = useState(true);
   const [closeReason, setCloseReason] = useState<"unfriended" | "blocked" | null>(null);
   const [draft, setDraft] = useState("");
+  const [trayOpen, setTrayOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -195,14 +205,15 @@ export default function DmSheet({
   const trimmed = draft.trim();
   const tooLong = trimmed.length > DM_MAX_LENGTH;
 
-  async function doSend(clientMsgId: string, body: string) {
+  async function doSend(clientMsgId: string, body: string, stickerId?: StickerId) {
     setBusy(true);
     setError(null);
     const optimistic: DmMessage = {
       id: `local-${clientMsgId}`,
       senderId: myUserId,
-      kind: "text",
-      body,
+      kind: stickerId ? "sticker" : "text",
+      body: stickerId ? stickerFallbackHe(stickerId) : body,
+      stickerId,
       createdAt: Date.now(),
       localStatus: "pending",
       clientMsgId,
@@ -212,7 +223,7 @@ export default function DmSheet({
       return [...without, optimistic];
     });
     try {
-      const res = await sendDm(friend.userId, body, clientMsgId);
+      const res = await sendDm(friend.userId, body, clientMsgId, stickerId);
       setMessages((prev) => {
         const without = prev.filter((m) => m.clientMsgId !== clientMsgId && m.id !== res.message.id);
         return [...without, res.message];
@@ -226,7 +237,9 @@ export default function DmSheet({
       );
       if (err instanceof SocialApiError) {
         if (err.code === "too_long") setError(t("dmTooLong"));
-        else if (err.code === "rate_limited") setError(t("dmRateLimited"));
+        else if (err.code === "rate_limited") {
+          setError(stickerId ? t("stickerRateLimited") : t("dmRateLimited"));
+        }
         else if (err.code === "not_friends" || err.code === "blocked") {
           setCanSend(false);
           setCloseReason(err.code === "blocked" ? "blocked" : "unfriended");
@@ -245,6 +258,13 @@ export default function DmSheet({
     pendingClientIds.current.set(clientMsgId, trimmed);
     setDraft("");
     void doSend(clientMsgId, trimmed);
+  }
+
+  function sendSticker(stickerId: StickerId) {
+    if (!canSend || busy) return;
+    const clientMsgId = newClientMsgId();
+    pendingClientIds.current.set(clientMsgId, stickerFallbackHe(stickerId));
+    void doSend(clientMsgId, "", stickerId);
   }
 
   async function toggleMute() {
@@ -496,13 +516,27 @@ export default function DmSheet({
                       />
                     ) : (
                       <div className={`dm-bubble-row${mine ? " is-mine" : ""}`}>
-                        <div
-                          className={`dm-bubble${mine ? " is-mine" : ""}`}
-                          dir="auto"
-                          style={{ unicodeBidi: "plaintext" }}
-                        >
-                          {msg.body}
-                        </div>
+                        {msg.kind === "sticker" || isStickerId(msg.stickerId) ? (
+                          <StickerBubble
+                            stickerId={
+                              isStickerId(msg.stickerId) ? msg.stickerId : "sticker_gg"
+                            }
+                            alt={
+                              isStickerId(msg.stickerId)
+                                ? t(STICKER_ALT_KEYS[msg.stickerId])
+                                : msg.body || ""
+                            }
+                            fallback={msg.body || ""}
+                          />
+                        ) : (
+                          <div
+                            className={`dm-bubble${mine ? " is-mine" : ""}`}
+                            dir="auto"
+                            style={{ unicodeBidi: "plaintext" }}
+                          >
+                            {msg.body}
+                          </div>
+                        )}
                         <div className="dm-bubble-meta">
                           <span>{formatTime(msg.createdAt)}</span>
                           {msg.localStatus === "failed" ? (
@@ -510,7 +544,11 @@ export default function DmSheet({
                               type="button"
                               className="dm-retry"
                               onClick={() =>
-                                void doSend(msg.clientMsgId || newClientMsgId(), msg.body || "")
+                                void doSend(
+                                  msg.clientMsgId || newClientMsgId(),
+                                  msg.body || "",
+                                  isStickerId(msg.stickerId) ? msg.stickerId : undefined,
+                                )
                               }
                             >
                               {t("dmRetry")}
@@ -541,25 +579,41 @@ export default function DmSheet({
               {composerDisabledReason}
             </p>
           ) : (
-            <form className="dm-composer-form" onSubmit={onSubmit}>
-              <input
-                className="dm-composer-input"
-                value={draft}
-                maxLength={DM_MAX_LENGTH + 20}
-                placeholder={placeholder}
-                aria-label={placeholder}
+            <>
+              <StickerTray
+                open={trayOpen}
                 disabled={!canSend || busy}
-                onChange={(event) => setDraft(event.target.value)}
+                onClose={() => setTrayOpen(false)}
+                onSend={sendSticker}
+                onOpenShop={onOpenStickerShop}
+                backPriority={BackPriority.stickerTray}
               />
-              <button
-                type="submit"
-                className="social-icon-btn dm-send-btn"
-                aria-label={t("dmSend")}
-                disabled={!canSend || busy || !trimmed || tooLong}
-              >
-                <SendIcon />
-              </button>
-            </form>
+              <form className="dm-composer-form" onSubmit={onSubmit}>
+                <StickerPickerButton
+                  open={trayOpen}
+                  disabled={!canSend || busy}
+                  onToggle={() => setTrayOpen((v) => !v)}
+                />
+                <input
+                  className="dm-composer-input"
+                  value={draft}
+                  maxLength={DM_MAX_LENGTH + 20}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                  disabled={!canSend || busy}
+                  onChange={(event) => setDraft(event.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="social-icon-btn dm-send-btn"
+                  aria-label={t("dmSend")}
+                  disabled={!canSend || busy || !trimmed || tooLong}
+                  style={{ width: "auto", flex: "0 0 auto" }}
+                >
+                  <SendIcon />
+                </button>
+              </form>
+            </>
           )}
           {tooLong ? (
             <p className="dm-composer-hint" role="status">

@@ -201,7 +201,14 @@ export default function RoundResults({
       </p>
       <div className="results-scroll">
         <div className="banner win results-banner">
-          {viewerWon && !reduced && !replay ? <ConfettiBurst burstKey={results.roundId} /> : null}
+          {viewerWon && !replay ? (
+            <ConfettiBurst
+              burstKey={results.roundId}
+              themeId={avatarApi?.equippedThemeId ?? "theme_classic"}
+              fxId={avatarApi?.equippedFxId ?? "fx_classic"}
+              active={viewerWon}
+            />
+          ) : null}
           <span className="results-trophy" aria-hidden="true">
             🏆
           </span>

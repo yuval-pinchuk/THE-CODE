@@ -737,7 +737,9 @@ describe("room avatar sync", { concurrency: false }, () => {
 
 describe("webp budget", () => {
   test("every layer is within 15 KB and a full composite is within 80 KB", () => {
-    const files = walkWebp(assetRoot);
+    const files = walkWebp(assetRoot).filter(
+      (file) => !file.replaceAll("\\", "/").includes("/stickers/"),
+    );
     assert.equal(files.length, 35);
     let min = Infinity;
     let max = 0;

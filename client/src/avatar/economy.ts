@@ -1,5 +1,15 @@
 import type { Difficulty } from "@shared/types";
 import { STARTER_ITEM_IDS, equipSlot, shopItem, type AvatarConfig, type ShopSlot } from "../../../shared/avatar";
+import {
+  DEFAULT_FX_ID,
+  DEFAULT_THEME_ID,
+  STICKER_PACK_ID,
+  cosmeticItem,
+  isFxId,
+  isThemeId,
+  type FxId,
+  type ThemeId,
+} from "../../../shared/cosmetics";
 
 export const AVATAR_STORAGE_KEY = "ofiny_avatar_v1";
 export const ECONOMY_STORAGE_KEY = "ofiny_economy_v1";
@@ -18,6 +28,10 @@ export interface EconomyState {
   lastAwardCapped: boolean;
   /** Round ids that already received coins (results or pending settlement). */
   settledRoundIds?: string[];
+  /** Equipped board theme (Wave 2). Defaults to Classic. */
+  equippedThemeId?: ThemeId;
+  /** Equipped victory FX (Wave 2). Defaults to Classic. */
+  equippedFxId?: FxId;
 }
 
 export type RewardKind = "none" | "plus" | "plus-cap" | "cap" | "zero";
@@ -55,7 +69,77 @@ export function defaultEconomy(): EconomyState {
     lastAwardedCoins: null,
     lastAwardCapped: false,
     settledRoundIds: [],
+    equippedThemeId: DEFAULT_THEME_ID,
+    equippedFxId: DEFAULT_FX_ID,
   };
+}
+
+export function ownsCosmetic(economy: EconomyState, itemId: string): boolean {
+  const item = cosmeticItem(itemId);
+  if (!item) return false;
+  if (item.price === 0) return true;
+  return economy.ownedItemIds.includes(itemId);
+}
+
+export function resolveEquippedThemeId(economy: EconomyState): ThemeId {
+  const id = economy.equippedThemeId;
+  if (isThemeId(id) && ownsCosmetic(economy, id)) return id;
+  return DEFAULT_THEME_ID;
+}
+
+export function resolveEquippedFxId(economy: EconomyState): FxId {
+  const id = economy.equippedFxId;
+  if (isFxId(id) && ownsCosmetic(economy, id)) return id;
+  return DEFAULT_FX_ID;
+}
+
+export interface CosmeticPurchaseResult {
+  ok: boolean;
+  economy: EconomyState;
+  code?: "unknown_item" | "not_enough";
+}
+
+/** Buy (if needed) and equip a theme, FX, or sticker pack. Atomic coin debit. */
+export function purchaseCosmetic(economy: EconomyState, itemId: string): CosmeticPurchaseResult {
+  const item = cosmeticItem(itemId);
+  if (!item) return { ok: false, economy, code: "unknown_item" };
+  const already = ownsCosmetic(economy, itemId);
+  if (!already && economy.coins < item.price) {
+    return { ok: false, economy, code: "not_enough" };
+  }
+  let next: EconomyState = already
+    ? { ...economy }
+    : {
+        ...economy,
+        coins: economy.coins - item.price,
+        ownedItemIds: economy.ownedItemIds.includes(itemId)
+          ? economy.ownedItemIds
+          : [...economy.ownedItemIds, itemId],
+      };
+  if (item.kind === "theme" && isThemeId(item.id)) {
+    next = { ...next, equippedThemeId: item.id };
+  } else if (item.kind === "fx" && isFxId(item.id)) {
+    next = { ...next, equippedFxId: item.id };
+  } else if (item.kind === "sticker_pack") {
+    // Pack unlock only — no equipped field.
+    if (!next.ownedItemIds.includes(STICKER_PACK_ID)) {
+      next = { ...next, ownedItemIds: [...next.ownedItemIds, STICKER_PACK_ID] };
+    }
+  }
+  return { ok: true, economy: next };
+}
+
+export function equipCosmetic(economy: EconomyState, itemId: string): CosmeticPurchaseResult {
+  const item = cosmeticItem(itemId);
+  if (!item) return { ok: false, economy, code: "unknown_item" };
+  if (!ownsCosmetic(economy, itemId)) return { ok: false, economy, code: "not_enough" };
+  if (item.kind === "theme" && isThemeId(item.id)) {
+    return { ok: true, economy: { ...economy, equippedThemeId: item.id } };
+  }
+  if (item.kind === "fx" && isFxId(item.id)) {
+    return { ok: true, economy: { ...economy, equippedFxId: item.id } };
+  }
+  return { ok: true, economy };
 }
 
 function rememberSettledRound(economy: EconomyState, roundId: string): string[] {

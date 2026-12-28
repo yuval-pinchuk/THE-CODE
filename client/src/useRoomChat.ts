@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatErrorPayload, ChatMessage, QuickChatId } from "@shared/types";
+import type { StickerId } from "../../shared/cosmetics";
+import { stickerFallbackHe } from "../../shared/cosmetics";
 import {
   onChatError,
   onChatHistory,
@@ -16,6 +18,7 @@ export type ChatLocalRow = {
   status: "pending" | "failed";
   text?: string;
   quickId?: QuickChatId;
+  stickerId?: StickerId;
   ts: number;
 };
 
@@ -116,9 +119,10 @@ export function useRoomChat(opts: {
       setSession((prev) => {
         const locals = prev.locals.filter((row) => {
           if (!mine || row.status === "failed") return true;
+          const sameSticker = Boolean(row.stickerId && row.stickerId === msg.stickerId);
           const sameQuick = Boolean(row.quickId && row.quickId === msg.quickId);
-          const sameText = Boolean(row.text && row.text === msg.text);
-          return !(sameQuick || sameText);
+          const sameText = Boolean(row.text && !row.stickerId && row.text === msg.text);
+          return !(sameSticker || sameQuick || sameText);
         });
         const canUnread = enabledRef.current && !mine && !roomVisibleRef.current && !prev.muted;
         const unreadBump = canUnread ? prev.unread + 1 : prev.unread;
@@ -183,15 +187,22 @@ export function useRoomChat(opts: {
   }, []);
 
   const dispatchSend = useCallback(
-    (opts: { text?: string; quickId?: QuickChatId; retryLocalId?: string; clearDraft?: boolean }) => {
+    (opts: {
+      text?: string;
+      quickId?: QuickChatId;
+      stickerId?: StickerId;
+      retryLocalId?: string;
+      clearDraft?: boolean;
+    }) => {
       const clientMsgId = newClientMsgId();
       const localId = opts.retryLocalId ?? newClientMsgId();
       const row: ChatLocalRow = {
         localId,
         clientMsgId,
         status: online ? "pending" : "failed",
-        text: opts.text,
+        text: opts.stickerId ? stickerFallbackHe(opts.stickerId) : opts.text,
         quickId: opts.quickId,
+        stickerId: opts.stickerId,
         ts: Date.now(),
       };
       setSession((prev) => ({
@@ -202,7 +213,11 @@ export function useRoomChat(opts: {
       if (!online) return;
       const ok = sendChat({
         clientMsgId,
-        ...(opts.quickId ? { quickId: opts.quickId } : { text: opts.text }),
+        ...(opts.stickerId
+          ? { stickerId: opts.stickerId }
+          : opts.quickId
+            ? { quickId: opts.quickId }
+            : { text: opts.text }),
       });
       if (!ok) {
         setSession((prev) => ({
@@ -233,9 +248,21 @@ export function useRoomChat(opts: {
     [dispatchSend],
   );
 
+  const sendSticker = useCallback(
+    (stickerId: StickerId) => {
+      dispatchSend({ stickerId });
+    },
+    [dispatchSend],
+  );
+
   const retryLocal = useCallback(
     (row: ChatLocalRow) => {
-      dispatchSend({ text: row.text, quickId: row.quickId, retryLocalId: row.localId });
+      dispatchSend({
+        text: row.text,
+        quickId: row.quickId,
+        stickerId: row.stickerId,
+        retryLocalId: row.localId,
+      });
     },
     [dispatchSend],
   );
@@ -248,6 +275,7 @@ export function useRoomChat(opts: {
     setDraft,
     sendText,
     sendQuick,
+    sendSticker,
     retryLocal,
   };
 }

@@ -237,7 +237,7 @@ describe("issue #108 room chat", { concurrency: false }, () => {
     );
     assert.match(
       appSource,
-      /function openAvatarShop\(\) \{\s*setSettingsOpen\(false\);[\s\S]*?setChatOpen\(false\);/,
+      /function openAvatarShop\([^)]*\) \{\s*setSettingsOpen\(false\);[\s\S]*?setChatOpen\(false\);/,
     );
     assert.match(appSource, /if \(showResults\) setChatOpen\(false\)/);
     assert.match(appSource, /if \(settlementPopup\) setChatOpen\(false\)/);

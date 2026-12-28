@@ -4,6 +4,7 @@ import LabeledGrid from "../components/LabeledGrid";
 import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
+import { VictoryFxLayer } from "../components/VictoryParticles";
 import { playSound } from "../audio/soundEngine";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { useI18n } from "../i18n/I18nProvider";
@@ -76,7 +77,7 @@ export default function DailyResultScreen({
   onArchive,
 }: Props) {
   const { t, locale } = useI18n();
-  const { avatar, commitDailyReward } = useAvatar();
+  const { avatar, commitDailyReward, equippedThemeId, equippedFxId } = useAvatar();
   const social = useSocial();
   const solved = result.status === "solved";
   const n = challengeNumberLabel(result.challengeNo);
@@ -219,8 +220,16 @@ export default function DailyResultScreen({
     !board.rows.some((row) => row.isMe);
 
   return (
-    <section className="daily-result">
-      <div className="daily-result-hero">
+    <section className="daily-result" style={{ position: "relative" }}>
+      {solved ? (
+        <VictoryFxLayer
+          burstKey={`daily-${result.dailyDate}`}
+          themeId={equippedThemeId}
+          fxId={equippedFxId}
+          active
+        />
+      ) : null}
+      <div className="daily-result-hero" style={{ position: "relative", zIndex: 2 }}>
         <Avatar avatar={avatar} name={social.account?.handle ?? "me"} size={64} decorative />
         <div className="daily-result-title-row">
           <h2 className="daily-result-title">

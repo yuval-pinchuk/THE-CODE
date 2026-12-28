@@ -12,7 +12,9 @@ export const INVITE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const REPORT_DAILY_LIMIT = 10;
 export const REPORT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export type DmKind = "text" | "invite" | "system";
+export type DmKind = "text" | "invite" | "system" | "sticker";
+
+export const DM_STICKER_RATE_GAP_MS = 2_000;
 
 export type InviteStatus =
   | "pending"

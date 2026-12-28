@@ -4,11 +4,21 @@ import {
   shopItem,
   type AvatarConfig,
 } from "../../../shared/avatar";
+import {
+  DEFAULT_FX_ID,
+  DEFAULT_THEME_ID,
+  cosmeticItem,
+  isFxId,
+  isThemeId,
+  type FxId,
+  type ThemeId,
+} from "../../../shared/cosmetics";
 import { safeLocalStorage } from "../safeStorage";
 import {
   AVATAR_STORAGE_KEY,
   ECONOMY_STORAGE_KEY,
   defaultEconomy,
+  ownsCosmetic,
   type EconomyState,
 } from "./economy";
 
@@ -72,11 +82,38 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
   return next;
 }
 
+/**
+ * Keep avatar shop items AND Wave 2 cosmetics (themes, FX, sticker_pack_1).
+ * Unknown ids are dropped.
+ */
 function normalizeOwned(value: unknown): string[] {
-  const list = Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.length <= 64 && Boolean(shopItem(item))) : [];
+  const list = Array.isArray(value)
+    ? value.filter(
+        (item) =>
+          typeof item === "string" &&
+          item.length <= 64 &&
+          (Boolean(shopItem(item)) || Boolean(cosmeticItem(item))),
+      )
+    : [];
   const ids = new Set(list);
   for (const starter of STARTER_ITEM_IDS) ids.add(starter);
   return [...ids];
+}
+
+function resolveTheme(raw: unknown, owned: string[]): ThemeId {
+  if (isThemeId(raw) && (raw === DEFAULT_THEME_ID || owned.includes(raw) || cosmeticItem(raw)?.price === 0)) {
+    const probe: EconomyState = { ...defaultEconomy(), ownedItemIds: owned, equippedThemeId: raw };
+    if (ownsCosmetic(probe, raw)) return raw;
+  }
+  return DEFAULT_THEME_ID;
+}
+
+function resolveFx(raw: unknown, owned: string[]): FxId {
+  if (isFxId(raw) && (raw === DEFAULT_FX_ID || owned.includes(raw) || cosmeticItem(raw)?.price === 0)) {
+    const probe: EconomyState = { ...defaultEconomy(), ownedItemIds: owned, equippedFxId: raw };
+    if (ownsCosmetic(probe, raw)) return raw;
+  }
+  return DEFAULT_FX_ID;
 }
 
 export function loadEconomy(): LoadResult<EconomyState> {
@@ -110,11 +147,14 @@ export function loadEconomy(): LoadResult<EconomyState> {
     typeof record.lastAwardedCoins === "number" && Number.isFinite(record.lastAwardedCoins)
       ? Math.max(0, Math.floor(record.lastAwardedCoins))
       : null;
+  const ownedItemIds = normalizeOwned(record.ownedItemIds);
+  const equippedThemeId = resolveTheme(record.equippedThemeId, ownedItemIds);
+  const equippedFxId = resolveFx(record.equippedFxId, ownedItemIds);
   return {
     value: {
       v: 1,
       coins: asInt(record.coins, 0, 0, 1_000_000_000),
-      ownedItemIds: normalizeOwned(record.ownedItemIds),
+      ownedItemIds,
       dailyVsComputerDate: date,
       dailyVsComputerEarned: asInt(record.dailyVsComputerEarned, 0, 0, 100),
       lastAwardedRoundId: roundId,
@@ -123,24 +163,31 @@ export function loadEconomy(): LoadResult<EconomyState> {
       settledRoundIds: Array.isArray(record.settledRoundIds)
         ? record.settledRoundIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80).slice(-80)
         : [],
+      equippedThemeId,
+      equippedFxId,
     },
     preserve: false,
   };
 }
 
 export function saveEconomy(economy: EconomyState, preserve = false): boolean {
+  const ownedItemIds = normalizeOwned(economy.ownedItemIds);
+  const equippedThemeId = resolveTheme(economy.equippedThemeId, ownedItemIds);
+  const equippedFxId = resolveFx(economy.equippedFxId, ownedItemIds);
   return persist(
     ECONOMY_STORAGE_KEY,
     {
       v: 1,
       coins: economy.coins,
-      ownedItemIds: normalizeOwned(economy.ownedItemIds),
+      ownedItemIds,
       dailyVsComputerDate: economy.dailyVsComputerDate,
       dailyVsComputerEarned: economy.dailyVsComputerEarned,
       lastAwardedRoundId: economy.lastAwardedRoundId,
       lastAwardedCoins: economy.lastAwardedCoins,
       lastAwardCapped: economy.lastAwardCapped,
       settledRoundIds: economy.settledRoundIds ?? [],
+      equippedThemeId,
+      equippedFxId,
     },
     preserve,
   );

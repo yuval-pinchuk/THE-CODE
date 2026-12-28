@@ -11,6 +11,7 @@ import {
 import type { AvatarConfig } from "@shared/avatar";
 import type { ChatMessage, PublicPlayer, QuickChatId } from "@shared/types";
 import { CHAT_MAX_LENGTH } from "@shared/types";
+import type { StickerId } from "../../../shared/cosmetics";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { BackPriority, useBackHandler } from "../backStack";
 import { registerChatSheet } from "../chatGate";
@@ -24,6 +25,12 @@ import PlayerAvatarButton from "../social/PlayerAvatarButton";
 import type { ChatLocalRow } from "../useRoomChat";
 import { useDialogA11y } from "../useDialogA11y";
 import Avatar from "./Avatar";
+import {
+  StickerBubble,
+  StickerPickerButton,
+  StickerTray,
+  STICKER_ALT_KEYS,
+} from "./StickerTray";
 
 const SWIPE_CLOSE_PX = 48;
 
@@ -137,6 +144,8 @@ type SheetProps = {
   locals: ChatLocalRow[];
   online: boolean;
   rateLimited: boolean;
+  /** Which rate-limit banner to show — never both. */
+  rateLimitKind?: "chat" | "sticker" | null;
   selfAvatar: AvatarConfig;
   /** Current room players — used to map chat sender → social identity (#131). */
   players: PublicPlayer[];
@@ -144,6 +153,8 @@ type SheetProps = {
   onDraftChange: (draft: string) => void;
   onSendText: (text: string) => void;
   onSendQuick: (id: QuickChatId) => void;
+  onSendSticker?: (id: StickerId) => void;
+  onOpenStickerShop?: () => void;
   onRetry: (row: ChatLocalRow) => void;
   onClose: () => void;
   /** Multiplayer shows both tabs; vs-computer shows friends list only. */
@@ -170,12 +181,15 @@ export default function RoomChatSheet({
   locals,
   online,
   rateLimited,
+  rateLimitKind = null,
   selfAvatar,
   players,
   onMuteChange,
   onDraftChange,
   onSendText,
   onSendQuick,
+  onSendSticker,
+  onOpenStickerShop,
   onRetry,
   onClose,
   mode = "multiplayer",
@@ -198,6 +212,7 @@ export default function RoomChatSheet({
   const drag = useRef<{ y: number; pointerId: number } | null>(null);
   const stickBottom = useRef(true);
   const [showNewPill, setShowNewPill] = useState(false);
+  const [trayOpen, setTrayOpen] = useState(false);
   const friendsOnly = mode === "vsComputer";
   const tab: MessagesTab = friendsOnly ? "friends" : activeTab;
   const showRoom = !friendsOnly && tab === "room";
@@ -465,6 +480,7 @@ export default function RoomChatSheet({
                             avatar={mine ? selfAvatar : msg.avatar}
                             time={formatTime(msg.ts)}
                             body={bodyOf(msg)}
+                            stickerId={msg.stickerId}
                             sender={sender}
                           />
                         );
@@ -477,6 +493,7 @@ export default function RoomChatSheet({
                             avatar={selfAvatar}
                             time={formatTime(row.ts)}
                             body={bodyOf(row)}
+                            stickerId={row.stickerId}
                             sender={null}
                           />
                           {row.status === "failed" ? (
@@ -507,7 +524,7 @@ export default function RoomChatSheet({
             ) : null}
             {rateLimited ? (
               <div className="chat-rate" role="status">
-                {t("chatRateLimited")}
+                {rateLimitKind === "sticker" ? t("stickerRateLimited") : t("chatRateLimited")}
               </div>
             ) : null}
 
@@ -525,7 +542,20 @@ export default function RoomChatSheet({
               ))}
             </div>
 
+            <StickerTray
+              open={trayOpen}
+              disabled={!online || rateLimited}
+              onClose={() => setTrayOpen(false)}
+              onSend={(id) => onSendSticker?.(id)}
+              onOpenShop={onOpenStickerShop}
+            />
+
             <form className="chat-composer" onSubmit={sendDraft}>
+              <StickerPickerButton
+                open={trayOpen}
+                disabled={!online || rateLimited || !onSendSticker}
+                onToggle={() => setTrayOpen((open) => !open)}
+              />
               <textarea
                 className="chat-input"
                 rows={1}
@@ -670,6 +700,7 @@ function ChatRow({
   avatar,
   time,
   body,
+  stickerId,
   sender,
 }: {
   mine: boolean;
@@ -677,6 +708,7 @@ function ChatRow({
   avatar: AvatarConfig;
   time: string;
   body: string;
+  stickerId?: StickerId;
   sender: PublicPlayer | null;
 }) {
   const { t } = useI18n();
@@ -710,10 +742,18 @@ function ChatRow({
           {time}
         </span>
       </div>
-      {/* Plain text only — React escapes; never dangerouslySetInnerHTML. */}
-      <div className={`chat-bubble${mine ? " chat-bubble-mine" : ""}`} dir="auto">
-        {body}
-      </div>
+      {stickerId ? (
+        <StickerBubble
+          stickerId={stickerId}
+          alt={t(STICKER_ALT_KEYS[stickerId])}
+          fallback={body}
+        />
+      ) : (
+        /* Plain text only — React escapes; never dangerouslySetInnerHTML. */
+        <div className={`chat-bubble${mine ? " chat-bubble-mine" : ""}`} dir="auto">
+          {body}
+        </div>
+      )}
     </div>
   );
 }

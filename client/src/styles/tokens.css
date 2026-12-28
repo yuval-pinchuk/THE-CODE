@@ -1,0 +1,265 @@
+/* Nine Lock — Wave 2 (2026-12-28): Board Themes + Victory FX tokens.
+   Apply by setting data-board-theme="classic|vault|blueprint|obsidian" on .app-shell of the play screen
+   (Game.tsx room + Vs Computer, DailyPlayScreen, Weekend play). Classic = no attribute (today's look, unchanged).
+   Themes only re-map play-surface tokens; shop, settings, chat and social sheets stay Classic. */
+
+:root {
+  /* Classic (free, default) — mirrors current global.css values */
+  --bt-canvas: transparent;            /* app background gradient stays as today */
+  --bt-panel: rgba(255, 248, 239, 0.92);
+  --bt-panel-border: rgba(255, 255, 255, 0.65);
+  --bt-ink: #12323c;
+  --bt-muted: #3a5862;
+  --bt-label: #0b3d4a;
+  --bt-cell-bg: #ffffff;
+  --bt-cell-border: rgba(11, 61, 74, 0.12);
+  --bt-cell-filled-bg: linear-gradient(160deg, #dff7f2, #ffffff);
+  --bt-cell-digit: #0b3d4a;
+  --bt-cell-active-bg: #fff4d6;
+  --bt-cell-active-border: #0b3d4a;
+  --bt-cell-active-ring: #b3322e;
+  --bt-key-bg: #0b3d4a;
+  --bt-key-fg: #ffffff;
+  --bt-key-shadow: #07262e;
+  --bt-key-disabled-bg: #d5e0e4;
+  --bt-key-disabled-fg: #3a5862;
+  --bt-grid-lines: none;
+  --bt-wrong: #c8391c;
+  --bt-toggle-bg: rgba(11, 61, 74, 0.08);
+  --bt-toggle-active-bg: #ffffff;
+  --bt-toggle-active-fg: #0b3d4a;
+  --bt-chip-bg: #ffffff;
+  --bt-chip-fg: #0b3d4a;
+  --bt-history-row-bg: #ffffff;
+
+  /* Victory FX */
+  --vfx-duration: 1600ms;
+  --vfx-gold: #f5c518;
+  --vfx-gold-hi: #ffe56a;
+  --vfx-coral: #ff6b4a;
+  --vfx-teal: #2db8a2;
+  --vfx-mint: #5ce1cf;
+  --vfx-champagne: #e8c56e;
+}
+
+/* כספת לילה — Vault Dark (750) */
+[data-board-theme="vault"] {
+  --bt-canvas: #131b22;
+  --bt-canvas-bg: #131b22;
+  --bt-panel: rgba(24, 36, 44, 0.96);
+  --bt-panel-border: rgba(92, 225, 207, 0.22);
+  --bt-ink: #eef6f6;
+  --bt-muted: #b7c9cd;            /* 9.4:1 on panel */
+  --bt-label: #d6e4e6;
+  --bt-cell-bg: #1e3a40;
+  --bt-cell-border: rgba(92, 225, 207, 0.35);
+  --bt-cell-filled-bg: linear-gradient(160deg, #24505a, #1e3a40);
+  --bt-cell-digit: #ffffff;       /* 12.1:1 on tile */
+  --bt-cell-active-bg: #274b52;
+  --bt-cell-active-border: #5ce1cf;
+  --bt-cell-active-ring: #ffb199; /* light coral, 3:1+ vs tile */
+  --bt-key-bg: #1f6f66;
+  --bt-key-fg: #ffffff;
+  --bt-key-shadow: #0d3a35;
+  --bt-key-disabled-bg: #2a3a41;
+  --bt-key-disabled-fg: #9fb3b9;  /* >= 4.5:1, still struck through */
+  --bt-wrong: #ff8a6d;
+  --bt-toggle-bg: rgba(255, 255, 255, 0.08);
+  --bt-toggle-active-bg: #5ce1cf;
+  --bt-toggle-active-fg: #0b2a2e;
+  --bt-chip-bg: #1e3a40;
+  --bt-chip-fg: #eef6f6;
+  --bt-history-row-bg: #1a2c33;
+}
+
+/* שרטוט הנדסי — Blueprint (900) */
+[data-board-theme="blueprint"] {
+  --bt-canvas: #0f2744;
+  --bt-canvas-bg:
+    linear-gradient(rgba(125, 211, 252, 0.10) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgba(125, 211, 252, 0.10) 1px, transparent 1px) 0 0 / 12px 12px,
+    #0f2744;
+  --bt-panel: rgba(15, 39, 68, 0.94);
+  --bt-panel-border: rgba(125, 211, 252, 0.55);
+  --bt-ink: #f2f8ff;
+  --bt-muted: #bcd3ea;
+  --bt-label: #cfe8fb;
+  --bt-cell-bg: #13315a;
+  --bt-cell-border: #7dd3fc;      /* 9.0:1 vs canvas */
+  --bt-cell-filled-bg: #163a68;
+  --bt-cell-digit: #ffffff;       /* 15.1:1 */
+  --bt-cell-digit-font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --bt-cell-active-bg: #1b4577;
+  --bt-cell-active-border: #ffffff;
+  --bt-cell-active-ring: #7dd3fc;
+  --bt-key-bg: #13315a;
+  --bt-key-fg: #ffffff;
+  --bt-key-border: 2px solid #7dd3fc;
+  --bt-key-shadow: #081a30;
+  --bt-key-disabled-bg: #1a3354;
+  --bt-key-disabled-fg: #9fb6cf;
+  --bt-wrong: #ffb199; /* ≥ 3:1 on Blueprint tiles/canvas as a graphic */
+  --bt-toggle-bg: rgba(125, 211, 252, 0.12);
+  --bt-toggle-active-bg: #7dd3fc;
+  --bt-toggle-active-fg: #0f2744;
+  --bt-chip-bg: #13315a;
+  --bt-chip-fg: #f2f8ff;
+  --bt-history-row-bg: #13315a;
+}
+
+/* אובסידיאן זהב — Obsidian Gold (2,200) */
+[data-board-theme="obsidian"] {
+  --bt-canvas: #121214;
+  --bt-canvas-bg: #121214;
+  --bt-panel: rgba(26, 25, 23, 0.96);
+  --bt-panel-border: rgba(232, 197, 110, 0.38);
+  --bt-ink: #f6eedc;              /* warm ivory */
+  --bt-muted: #cfc4aa;
+  --bt-label: #e8c56e;
+  --bt-cell-bg: #1e1b16;
+  --bt-cell-border: rgba(232, 197, 110, 0.55);
+  --bt-cell-filled-bg: linear-gradient(160deg, #26221a, #1e1b16);
+  --bt-cell-digit: #f6eedc;       /* 14.9:1 */
+  --bt-cell-active-bg: #2a2519;
+  --bt-cell-active-border: #e8c56e;
+  --bt-cell-active-ring: #e8c56e; /* metallic champagne active ring */
+  --bt-key-bg: #2a2519;
+  --bt-key-fg: #f6eedc;
+  --bt-key-border: 1.5px solid #e8c56e;
+  --bt-key-shadow: #0a0908;
+  --bt-key-disabled-bg: #232019;
+  --bt-key-disabled-fg: #a89c80;
+  --bt-wrong: #ff8a6d;
+  --bt-toggle-bg: rgba(232, 197, 110, 0.10);
+  --bt-toggle-active-bg: #e8c56e;
+  --bt-toggle-active-fg: #121214;
+  --bt-chip-bg: #1e1b16;
+  --bt-chip-fg: #f6eedc;
+  --bt-history-row-bg: #1c1a16;
+}
+
+/* Wiring: play surfaces read the tokens (Classic values equal today's CSS, so no visual change by default). */
+[data-board-theme] .app-shell,
+.app-shell[data-board-theme] { background: var(--bt-canvas-bg, var(--bt-canvas)); color: var(--bt-ink); }
+[data-board-theme] .panel { background: var(--bt-panel); border-color: var(--bt-panel-border); color: var(--bt-ink); }
+[data-board-theme] .cell { background: var(--bt-cell-bg); border-color: var(--bt-cell-border); color: var(--bt-cell-digit); }
+[data-board-theme] .cell.filled { background: var(--bt-cell-filled-bg); }
+[data-board-theme] .cell.active { background: var(--bt-cell-active-bg); border-color: var(--bt-cell-active-border); outline-color: var(--bt-cell-active-ring); }
+[data-board-theme="blueprint"] .cell { font-family: var(--bt-cell-digit-font); }
+[data-board-theme] .grid-col-label,
+[data-board-theme] .grid-row-label { color: var(--bt-label); }
+[data-board-theme] .digit-chip { background: var(--bt-key-bg); color: var(--bt-key-fg); box-shadow: 0 4px 0 var(--bt-key-shadow); border: var(--bt-key-border, 0); }
+[data-board-theme] .digit-chip:disabled { background: var(--bt-key-disabled-bg); color: var(--bt-key-disabled-fg); box-shadow: none; text-decoration: line-through; }
+[data-board-theme] .toggle { background: var(--bt-toggle-bg); }
+[data-board-theme] .toggle button.active { background: var(--bt-toggle-active-bg); color: var(--bt-toggle-active-fg); }
+[data-board-theme] .chip { background: var(--bt-chip-bg); color: var(--bt-chip-fg); }
+[data-board-theme] .history-row-btn { background: var(--bt-history-row-bg); color: var(--bt-ink); }
+[data-board-theme] .legend,
+[data-board-theme] .muted { color: var(--bt-muted); }
+/* History line chips: never use Classic navy on dark theme panels (≥ 4.5:1). */
+[data-board-theme="vault"] .nl-history-filter__chip,
+[data-board-theme="blueprint"] .nl-history-filter__chip,
+[data-board-theme="obsidian"] .nl-history-filter__chip {
+  color: var(--bt-ink);
+  border-color: color-mix(in srgb, var(--bt-ink) 35%, transparent);
+  background: color-mix(in srgb, var(--bt-ink) 12%, transparent);
+}
+[data-board-theme="vault"] .nl-history-filter__chip[aria-pressed="true"],
+[data-board-theme="blueprint"] .nl-history-filter__chip[aria-pressed="true"],
+[data-board-theme="obsidian"] .nl-history-filter__chip[aria-pressed="true"] {
+  background: var(--bt-toggle-active-bg);
+  border-color: var(--bt-toggle-active-bg);
+  color: var(--bt-toggle-active-fg);
+}
+[data-board-theme="vault"] .nl-history-filter__group--cols,
+[data-board-theme="blueprint"] .nl-history-filter__group--cols {
+  background: color-mix(in srgb, var(--bt-toggle-active-bg) 18%, transparent);
+}
+[data-board-theme="vault"] .nl-history-filter__group--rows,
+[data-board-theme="blueprint"] .nl-history-filter__group--rows,
+[data-board-theme="obsidian"] .nl-history-filter__group--rows {
+  background: color-mix(in srgb, var(--bt-label) 18%, transparent);
+}
+[data-board-theme="obsidian"] .nl-history-filter__group--cols {
+  background: color-mix(in srgb, var(--bt-label) 14%, transparent);
+}
+[data-board-theme] .wrong-solve-arm { stroke: var(--bt-wrong); }
+[data-board-theme] .wrong-solve-label { color: var(--bt-wrong); }
+/* Medals keep their own gold #C9A227 / silver #AEB6BF fills (>= 5.0:1 on every themed tile). Do not recolor. */
+
+/* ---------- Victory FX overlay ---------- */
+.vfx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.vfx-layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ברק טורקיז — Turquoise Lightning: radial pulse + spark arcs (<= 1.6s) */
+.vfx-lightning .vfx-pulse {
+  position: absolute; left: 50%; top: 38%; width: 220px; height: 220px; margin: -110px 0 0 -110px;
+  border-radius: 50%; border: 4px solid var(--vfx-mint);
+  box-shadow: 0 0 28px rgba(92, 225, 207, 0.75), inset 0 0 22px rgba(92, 225, 207, 0.45);
+  animation: vfx-pulse 900ms ease-out both;
+}
+.vfx-lightning .vfx-arc { position: absolute; left: 50%; top: 38%; width: 260px; height: 260px; margin: -130px 0 0 -130px; animation: vfx-arc 1200ms ease-out both; }
+@keyframes vfx-pulse { 0% { transform: scale(0.35); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes vfx-arc { 0% { transform: rotate(-20deg) scale(0.8); opacity: 0; } 20% { opacity: 1; } 60% { opacity: 0.9; } 100% { transform: rotate(25deg) scale(1.1); opacity: 0; } }
+
+/* פתיחת כספת — Vault Unlock: rotating golden dial ring + radiant beam (<= 1.6s) */
+.vfx-vault .vfx-beam {
+  position: absolute; left: 50%; top: 40%; width: 520px; height: 520px; margin: -260px 0 0 -260px;
+  background: repeating-conic-gradient(from 0deg, rgba(232, 197, 110, 0.42) 0deg 9deg, rgba(232, 197, 110, 0) 9deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 0 18%, transparent 70%);
+  mask: radial-gradient(circle, #000 0 18%, transparent 70%);
+  animation: vfx-beam 1600ms ease-out both;
+}
+.vfx-vault .vfx-dial {
+  position: absolute; left: 50%; top: 40%; width: 190px; height: 190px; margin: -95px 0 0 -95px;
+  border-radius: 50%; border: 7px solid var(--vfx-champagne);
+  background: repeating-conic-gradient(#e8c56e 0deg 3deg, transparent 3deg 15deg) border-box;
+  -webkit-mask: radial-gradient(circle, transparent 0 78%, #000 79%);
+  mask: radial-gradient(circle, transparent 0 78%, #000 79%);
+  animation: vfx-dial 1400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes vfx-dial { 0% { transform: rotate(-140deg) scale(0.7); opacity: 0; } 30% { opacity: 1; } 75% { transform: rotate(300deg) scale(1); opacity: 1; } 100% { transform: rotate(330deg) scale(1.08); opacity: 0; } }
+@keyframes vfx-beam { 0% { transform: rotate(0deg); opacity: 0; } 25% { opacity: 1; } 80% { opacity: 0.8; } 100% { transform: rotate(40deg); opacity: 0; } }
+
+/* קונפטי זהב — Gold Confetti: reuse ConfettiBurst canvas with palette ["#f5c518","#ffe56a","#e8c56e","#ff6b4a","#fff1c9"], 96 frames max. */
+
+/* Reduced motion: no particles, no rotation; a single 300ms static glow fade on the solved area. */
+@keyframes vfx-static { 0% { opacity: 0; } 40% { opacity: 0.7; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .vfx-layer canvas { display: none !important; }
+  .vfx-lightning .vfx-arc, .vfx-vault .vfx-dial { display: none !important; }
+  .vfx-lightning .vfx-pulse, .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
+}
+
+/* ---------- Sticker tray (chat + DM) ---------- */
+:root {
+  --sticker-btn-size: 44px;
+  --sticker-tray-cell: 84px;
+  --sticker-tray-img: 64px;
+  --sticker-bubble-size: 72px;
+  --sticker-tray-bg: #fff8ef;
+  --sticker-tray-border: 1.5px solid #e3dccf;
+  --sticker-lock-badge-bg: #0b3d4a;
+  --sticker-lock-badge-fg: #ffffff;
+}
+
+/* ---------- Theme-matched reduced-motion glow tokens (Addendum 2026-12-28) ---------- */
+:root { --bt-vfx-reduced-glow: rgba(45, 184, 162, 0.35); }
+[data-board-theme="vault"] { --bt-vfx-reduced-glow: rgba(92, 225, 207, 0.42); }
+[data-board-theme="blueprint"] { --bt-vfx-reduced-glow: rgba(125, 211, 252, 0.42); }
+[data-board-theme="obsidian"] { --bt-vfx-reduced-glow: rgba(232, 197, 110, 0.45); }
+
+.vfx-reduced-glow {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 40%, var(--bt-vfx-reduced-glow), transparent 62%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vfx-reduced-glow {
+    display: block;
+    /* !important so the global reduced-motion animation:none cannot cancel the fade. */
+    animation: vfx-static 300ms ease-out both !important;
+  }
+}

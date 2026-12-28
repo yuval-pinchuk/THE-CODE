@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { playSound } from "../audio/soundEngine";
 import Avatar from "../components/Avatar";
 import LabeledGrid from "../components/LabeledGrid";
+import { VictoryFxLayer } from "../components/VictoryParticles";
 import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
@@ -57,7 +58,7 @@ export default function WeekendResultScreen({
   onToast,
 }: Props) {
   const { t, locale } = useI18n();
-  const { avatar, commitWeekendReward } = useAvatar();
+  const { avatar, commitWeekendReward, equippedThemeId, equippedFxId } = useAvatar();
   const social = useSocial();
   const solved = result.status === "solved";
   const twistName = t(weekendTwistKey(result.twist));
@@ -217,8 +218,20 @@ export default function WeekendResultScreen({
   }
 
   return (
-    <section className="daily-result weekend-result" data-weekend-result={result.status}>
-      <div className="daily-result-hero">
+    <section
+      className="daily-result weekend-result"
+      data-weekend-result={result.status}
+      style={{ position: "relative" }}
+    >
+      {solved ? (
+        <VictoryFxLayer
+          burstKey={`weekend-${result.weekendId}`}
+          themeId={equippedThemeId}
+          fxId={equippedFxId}
+          active
+        />
+      ) : null}
+      <div className="daily-result-hero" style={{ position: "relative", zIndex: 2 }}>
         <Avatar avatar={avatar} name={social.account?.handle ?? "me"} size={64} decorative />
         {crown ? (
           <span className="weekend-crown" role="img" aria-label={t("weekendCrown")}>

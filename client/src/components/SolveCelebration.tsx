@@ -1,10 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { playSound } from "../audio/soundEngine";
 import type { CelebrationState } from "@shared/types";
 import type { RewardView } from "../avatar/economy";
+import { useAvatarOptional } from "../avatar/AvatarContext";
 import { isComputerName, shownPlayerName } from "./PlayerName";
 import RewardLine from "./RewardLine";
+import { VictoryFxLayer } from "./VictoryParticles";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
@@ -26,69 +28,8 @@ type Props = {
   onLeave: () => void;
 };
 
-function burstConfetti(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return () => {};
-
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  ctx.scale(dpr, dpr);
-
-  const colors = ["#ff6b4a", "#2db8a2", "#f5c518", "#0b3d4a", "#ff8a6d", "#ffe56a"];
-  const pieces = Array.from({ length: 90 }, () => ({
-    x: w * 0.5 + (Math.random() - 0.5) * 40,
-    y: h * 0.35,
-    vx: (Math.random() - 0.5) * 12,
-    vy: -Math.random() * 14 - 4,
-    g: 0.28 + Math.random() * 0.12,
-    size: 5 + Math.random() * 6,
-    rot: Math.random() * Math.PI,
-    vr: (Math.random() - 0.5) * 0.3,
-    color: colors[Math.floor(Math.random() * colors.length)],
-  }));
-
-  let frame = 0;
-  let raf = 0;
-  const maxFrames = 120;
-
-  function draw() {
-    if (!ctx) return;
-    ctx.clearRect(0, 0, w, h);
-    for (const p of pieces) {
-      p.vy += p.g;
-      p.x += p.vx;
-      p.y += p.vy;
-      p.rot += p.vr;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
-      ctx.restore();
-    }
-    frame += 1;
-    if (frame < maxFrames) raf = requestAnimationFrame(draw);
-  }
-
-  raf = requestAnimationFrame(draw);
-  return () => cancelAnimationFrame(raf);
-}
-
-export function ConfettiBurst({ burstKey }: { burstKey: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof canvas.getContext !== "function") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    return burstConfetti(canvas);
-  }, [burstKey]);
-
-  return <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />;
-}
+/** Re-export for RoundResults and older imports. */
+export { ConfettiBurst, VictoryFxLayer } from "./VictoryParticles";
 
 export default function SolveCelebration({
   celebration,
@@ -103,12 +44,17 @@ export default function SolveCelebration({
   onLeave,
 }: Props) {
   const { t } = useI18n();
+  const avatar = useAvatarOptional();
   const isSolver = celebration.solverId === viewerId;
   // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
   const onEscape = soloWin ? () => {} : onContinue;
   useBackHandler(onEscape, true, BackPriority.celebration);
   const dialogRef = useDialogA11y(true, onEscape, celebration.id);
   const leaveLabel = vsComputer ? t("exitGame") : t("leaveRoom");
+
+  // Paid FX only for the solver; spectators/losers get Classic (fx_classic particles).
+  const fxId = isSolver ? avatar?.equippedFxId ?? "fx_classic" : "fx_classic";
+  const themeId = avatar?.equippedThemeId ?? "theme_classic";
 
   useEffect(() => {
     if (isSolver) playSound("solve_win");
@@ -122,8 +68,13 @@ export default function SolveCelebration({
       aria-modal="true"
       aria-labelledby="celebration-title"
     >
-      <ConfettiBurst burstKey={celebration.id} />
-      <div className="modal celebration-modal">
+      <VictoryFxLayer
+        burstKey={celebration.id}
+        themeId={themeId}
+        fxId={fxId}
+        active
+      />
+      <div className="modal celebration-modal" style={{ position: "relative", zIndex: 2 }}>
         <p className="guess-result-kicker">{t("cracked")}</p>
         <h2 id="celebration-title" className="celebration-title">
           {isSolver && celebration.targetId === viewerId ? (

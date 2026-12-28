@@ -1,4 +1,5 @@
 import type { AvatarConfig } from "./avatar.js";
+import { isStickerId, stickerFallbackHe, type StickerId } from "./cosmetics.js";
 
 export const QUICK_CHAT_IDS = [
   "good_luck",
@@ -19,8 +20,9 @@ export const CHAT_RATE_MIN_GAP_MS = 1500;
 export const CHAT_RATE_WINDOW_MS = 10_000;
 export const CHAT_RATE_WINDOW_MAX = 5;
 export const CHAT_CLIENT_MSG_CACHE = 50;
+export const CHAT_STICKER_RATE_GAP_MS = 2_000;
 
-export type ChatErrorCode = "rate_limited" | "too_long" | "empty" | "not_in_room";
+export type ChatErrorCode = "rate_limited" | "too_long" | "empty" | "not_in_room" | "invalid_sticker";
 
 export interface ChatMessage {
   seq: number;
@@ -30,6 +32,7 @@ export interface ChatMessage {
   avatar: AvatarConfig;
   text?: string;
   quickId?: QuickChatId;
+  stickerId?: StickerId;
   ts: number;
 }
 
@@ -37,6 +40,7 @@ export interface ChatSendPayload {
   clientMsgId: string;
   text?: string;
   quickId?: QuickChatId;
+  stickerId?: StickerId;
 }
 
 export interface ChatHistoryPayload {
@@ -58,3 +62,6 @@ export function sanitizeChatText(raw: string): string {
 export function isQuickChatId(value: unknown): value is QuickChatId {
   return typeof value === "string" && QUICK_CHAT_ID_SET.has(value);
 }
+
+export { isStickerId, stickerFallbackHe };
+export type { StickerId };

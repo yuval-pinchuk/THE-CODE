@@ -5,6 +5,7 @@ import { installSoundUnlock } from "./audio/soundEngine";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { I18nProvider } from "./i18n/I18nProvider";
 import "./styles/global.css";
+import "./styles/tokens.css";
 import "./styles/results.css";
 
 installSoundUnlock();

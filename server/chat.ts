@@ -6,18 +6,23 @@ import {
   CHAT_RATE_MIN_GAP_MS,
   CHAT_RATE_WINDOW_MAX,
   CHAT_RATE_WINDOW_MS,
+  CHAT_STICKER_RATE_GAP_MS,
   isQuickChatId,
+  isStickerId,
   sanitizeChatText,
+  stickerFallbackHe,
   type ChatErrorCode,
   type ChatMessage,
   type ChatSendPayload,
   type QuickChatId,
+  type StickerId,
 } from "../shared/chat.js";
 import { defaultAvatar, sanitizeAvatar, type AvatarConfig } from "../shared/avatar.js";
 import type { Room } from "./rooms.js";
 
 export interface PlayerChatRate {
   lastSentAt: number;
+  lastStickerAt: number;
   recentTs: number[];
   /** Bounded FIFO of recent clientMsgId → message id for dedupe. */
   recentClientMsgIds: string[];
@@ -53,11 +58,14 @@ function playerRate(chat: RoomChatState, playerId: string): PlayerChatRate {
   if (!entry) {
     entry = {
       lastSentAt: 0,
+      lastStickerAt: 0,
       recentTs: [],
       recentClientMsgIds: [],
       clientMsgToId: new Map(),
     };
     chat.byPlayer.set(playerId, entry);
+  } else if (typeof entry.lastStickerAt !== "number") {
+    entry.lastStickerAt = 0;
   }
   return entry;
 }
@@ -73,6 +81,7 @@ export type SendChatResult =
 /**
  * Validate and append a chat message. Name/avatar come only from room seat state.
  * Multiplayer rooms only — callers must reject vs-computer before this.
+ * Exactly one of text, quickId, stickerId.
  */
 export function sendChatMessage(
   room: Room,
@@ -101,7 +110,6 @@ export function sendChatMessage(
   if (priorId) {
     const prior = chat.messages.find((m) => m.id === priorId);
     if (prior) return { ok: true, message: prior, duplicate: true };
-    // Message aged out of the 50-cap history — still treat as duplicate, no rebroadcast.
     return {
       ok: true,
       message: {
@@ -118,19 +126,36 @@ export function sendChatMessage(
 
   let text: string | undefined;
   let quickId: QuickChatId | undefined;
+  let stickerId: StickerId | undefined;
 
-  if (payload?.quickId !== undefined && payload?.quickId !== null) {
-    if (!isQuickChatId(payload.quickId)) {
+  const hasSticker = payload?.stickerId !== undefined && payload?.stickerId !== null;
+  const hasQuick = payload?.quickId !== undefined && payload?.quickId !== null;
+  const hasText = typeof payload?.text === "string";
+
+  const modes = [hasSticker, hasQuick, hasText].filter(Boolean).length;
+  if (modes !== 1) {
+    if (hasSticker && !isStickerId(payload?.stickerId)) {
+      return { ok: false, code: "invalid_sticker" };
+    }
+    return { ok: false, code: "empty" };
+  }
+
+  if (hasSticker) {
+    if (!isStickerId(payload?.stickerId)) {
+      return { ok: false, code: "invalid_sticker" };
+    }
+    stickerId = payload!.stickerId as StickerId;
+    text = stickerFallbackHe(stickerId);
+  } else if (hasQuick) {
+    if (!isQuickChatId(payload?.quickId)) {
       return { ok: false, code: "empty" };
     }
-    quickId = payload.quickId;
-  } else if (typeof payload?.text === "string") {
-    const cleaned = sanitizeChatText(payload.text);
+    quickId = payload!.quickId as QuickChatId;
+  } else {
+    const cleaned = sanitizeChatText(payload!.text as string);
     if (!cleaned) return { ok: false, code: "empty" };
     if (cleaned.length > CHAT_MAX_LENGTH) return { ok: false, code: "too_long" };
     text = cleaned;
-  } else {
-    return { ok: false, code: "empty" };
   }
 
   // Rate limits use server timestamps only.
@@ -141,6 +166,9 @@ export function sendChatMessage(
   ) {
     return { ok: false, code: "rate_limited" };
   }
+  if (stickerId && rate.lastStickerAt > 0 && now - rate.lastStickerAt < CHAT_STICKER_RATE_GAP_MS) {
+    return { ok: false, code: "rate_limited" };
+  }
 
   const message: ChatMessage = {
     seq: chat.nextSeq++,
@@ -149,7 +177,11 @@ export function sendChatMessage(
     name: player.name,
     avatar: resolveAvatar(player),
     ts: now,
-    ...(quickId ? { quickId } : { text }),
+    ...(stickerId
+      ? { stickerId, text }
+      : quickId
+        ? { quickId }
+        : { text }),
   };
 
   chat.messages.push(message);
@@ -158,6 +190,7 @@ export function sendChatMessage(
   }
 
   rate.lastSentAt = now;
+  if (stickerId) rate.lastStickerAt = now;
   rate.recentTs.push(now);
   rate.recentClientMsgIds.push(clientMsgId);
   rate.clientMsgToId.set(clientMsgId, message.id);

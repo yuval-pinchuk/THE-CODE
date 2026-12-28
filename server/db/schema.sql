@@ -167,16 +167,18 @@ CREATE TABLE IF NOT EXISTS direct_messages (
   id TEXT PRIMARY KEY,
   sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system')),
+  kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system', 'sticker')),
   body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 300),
   invite_id TEXT REFERENCES room_invites(id) ON DELETE SET NULL,
   client_msg_id TEXT,
+  sticker_id TEXT,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   pair_a TEXT GENERATED ALWAYS AS (min(sender_id, recipient_id)) VIRTUAL,
   pair_b TEXT GENERATED ALWAYS AS (max(sender_id, recipient_id)) VIRTUAL,
   CHECK (sender_id <> recipient_id),
-  CHECK (kind <> 'text' OR body IS NOT NULL)
+  CHECK (kind <> 'text' OR body IS NOT NULL),
+  CHECK (kind <> 'sticker' OR (body IS NOT NULL AND sticker_id IS NOT NULL))
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_dm_client_msg

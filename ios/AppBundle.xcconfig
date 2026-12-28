@@ -1,0 +1,3 @@
+// Single iOS bundle id. Workflows and scripts read this file; they do not copy it.
+// capacitor.config.ts appId is the same value.
+PRODUCT_BUNDLE_IDENTIFIER = com.yuvalpinchuk.ninelock

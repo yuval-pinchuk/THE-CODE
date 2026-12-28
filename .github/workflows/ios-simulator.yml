@@ -16,6 +16,7 @@ on:
       - ".github/workflows/ios-simulator.yml"
       - ".github/workflows/ios-testflight.yml"
   push:
+    branches: [main]
     paths:
       - "client/**"
       - "shared/**"

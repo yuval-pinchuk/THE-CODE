@@ -17,6 +17,7 @@ import {
   type RewardView,
 } from "./economy";
 import { loadAvatar, loadEconomy, saveAvatar, saveEconomy } from "./storage";
+import { applyConsumableSpend, commitAppliedBuys, readAppliedBuys } from "../shop/consumableSpend";
 import { equipSlot, shopItem, type ShopSlot } from "../../../shared/avatar";
 
 type AvatarApi = {
@@ -29,6 +30,8 @@ type AvatarApi = {
   grantExclusives: (itemIds: string[]) => void;
   /** Equip an owned exclusive (or any owned shop item) and persist. */
   equipItem: (itemId: string) => boolean;
+  /** Take a server-confirmed consumable price from local coins, once per requestId. */
+  spendOnConsumable: (requestId: string, price: number) => boolean;
   previewReward: (state: PublicRoomState, playerId: string, now?: Date) => RewardView;
   commitReward: (state: PublicRoomState, playerId: string, now?: Date) => void;
   commitSettlement: (roundId: string, coins: number) => boolean;
@@ -100,6 +103,16 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return true;
   }, [noteFailure]);
 
+  const spendOnConsumable = useCallback((requestId: string, price: number) => {
+    const result = applyConsumableSpend(economyRef.current, readAppliedBuys(), requestId, price);
+    if (!result.charged) return false;
+    commitAppliedBuys(result.applied);
+    economyRef.current = result.economy;
+    setEconomy(result.economy);
+    noteFailure(saveEconomy(result.economy));
+    return true;
+  }, [noteFailure]);
+
   const previewReward = useCallback((state: PublicRoomState, playerId: string, now = new Date()) => {
     return describeReward(toRewardInput(state, playerId), economy, localDateString(now));
   }, [economy]);
@@ -148,6 +161,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       buyAndEquip,
       grantExclusives,
       equipItem,
+      spendOnConsumable,
       previewReward,
       commitReward,
       commitSettlement,
@@ -161,6 +175,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       buyAndEquip,
       grantExclusives,
       equipItem,
+      spendOnConsumable,
       previewReward,
       commitReward,
       commitSettlement,

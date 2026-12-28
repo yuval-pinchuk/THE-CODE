@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { BackPriority, useBackHandler } from "../backStack";
+import { playGuessResult, playSound } from "../audio/soundEngine";
+import SoundQuickToggle from "../components/SoundQuickToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
 import Coins from "../components/Coins";
 import DeductionMatrix, { type SolvedLine } from "../components/DeductionMatrix";
@@ -172,6 +174,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       setGuessesCount(res.guessesCount);
       // One popup only — set (replace), never append a second modal.
       setGuessPopup(entry);
+      playGuessResult(entry.gold, entry.silver);
     } catch (err) {
       if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
@@ -216,6 +219,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       setGuesses((prev) => [...prev, { n: res.n, kind: "solve", grid, correct: false }]);
       setGuessesCount(res.guessesCount);
       setWrongSolve(true);
+      playSound("guess_miss");
     } catch (err) {
       if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
@@ -284,6 +288,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
         >
           {timer}
         </span>
+        <SoundQuickToggle />
       </header>
       <div className="daily-play-meta">
         <span>

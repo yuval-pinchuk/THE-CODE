@@ -4,10 +4,12 @@ import LabeledGrid from "../components/LabeledGrid";
 import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
+import { playSound } from "../audio/soundEngine";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useSocial } from "../social/SocialContext";
+import FreezeBadge from "../shop/FreezeBadge";
 import { fetchDailyLeaderboard } from "./api";
 import {
   challengeNumberLabel,
@@ -30,6 +32,7 @@ type Props = {
   onOpenPlayer: (row: { userId: string; handle: string; avatar: unknown }) => void;
   onCoinAnim: (running: boolean) => void;
   onToast: (message: string) => void;
+  streakFreeze?: number;
 };
 
 function prefersReducedMotion(): boolean {
@@ -68,6 +71,7 @@ export default function DailyResultScreen({
   onOpenPlayer,
   onCoinAnim,
   onToast,
+  streakFreeze = 0,
 }: Props) {
   const { t, locale } = useI18n();
   const { avatar, commitDailyReward } = useAvatar();
@@ -104,8 +108,10 @@ export default function DailyResultScreen({
     setAwarded(reward.awarded);
     setCapped(reward.capped);
     setDuplicate(reward.duplicate);
+    if (!reward.duplicate) playSound("solve_win");
     if (!reward.duplicate && reward.awarded > 0 && !reduced) {
       onCoinAnim(true);
+      playSound("coin_tick");
       const timer = window.setTimeout(() => onCoinAnim(false), 900);
       return () => {
         window.clearTimeout(timer);
@@ -251,7 +257,10 @@ export default function DailyResultScreen({
           <bdi className="nl-num daily-stat-value" dir="ltr">
             {solved ? result.streak.current : 0}
           </bdi>
-          <span className="daily-stat-label">{t("dailyStatStreak")}</span>
+          <span className="daily-stat-label">
+            {t("dailyStatStreak")}
+            <FreezeBadge count={streakFreeze} />
+          </span>
         </div>
       </div>
 

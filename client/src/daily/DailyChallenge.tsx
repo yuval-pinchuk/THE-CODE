@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SocialApiError } from "../social/api";
 import { useSocial } from "../social/SocialContext";
 import { useI18n } from "../i18n/I18nProvider";
+import FreezeBanner from "../shop/FreezeBanner";
 import DailyHomeCard, { type DailyCardMode } from "./DailyHomeCard";
 import DailyIntroDialog from "./DailyIntroDialog";
 import DailyPlayScreen from "./DailyPlayScreen";
@@ -62,12 +63,18 @@ export default function DailyChallenge({
   const [attempt, setAttempt] = useState<DailyStartResponse | null>(null);
   const [result, setResult] = useState<DailyFinishedAttempt | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [freezeBanner, setFreezeBanner] = useState(false);
+  const freezeBannerShown = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!social.ready) return;
     try {
       const next = await fetchDailyStatus();
       setStatus(next);
+      if (next.freezeNotice && !freezeBannerShown.current) {
+        freezeBannerShown.current = true;
+        setFreezeBanner(true);
+      }
       setOffline(false);
       setUnavailable(false);
     } catch (err) {
@@ -194,6 +201,14 @@ export default function DailyChallenge({
 
   return (
     <>
+      {freezeBanner && (showCard || view === "play" || view === "result") ? (
+        <FreezeBanner
+          onDone={() => {
+            setFreezeBanner(false);
+            setStatus((prev) => (prev ? { ...prev, freezeNotice: false } : prev));
+          }}
+        />
+      ) : null}
       {showCard ? (
         <DailyHomeCard
           status={status}
@@ -246,6 +261,7 @@ export default function DailyChallenge({
           onOpenPlayer={onOpenPlayer}
           onCoinAnim={onCoinAnim}
           onToast={setToast}
+          streakFreeze={status?.streakFreeze ?? 0}
         />
       ) : null}
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import FreezeBadge from "../shop/FreezeBadge";
 import { formatCountdown, utcDayFromDate, challengeNumberLabel } from "./format";
 import { monthShort } from "./months";
 import type { DailyStatusKind, DailyStatusResponse } from "./types";
@@ -59,6 +60,7 @@ export default function DailyHomeCard({
   const challengeNo = status?.challengeNo ?? 0;
   const n = challengeNumberLabel(challengeNo);
   const streak = status?.streak?.current ?? 0;
+  const freezes = status?.streakFreeze ?? 0;
   const done = mode === "solved";
   const disabled = mode === "offline" || mode === "unavailable" || busy;
 
@@ -76,7 +78,12 @@ export default function DailyHomeCard({
     onCta = onContinue;
   } else if (mode === "solved") {
     title = <>✓ {t("dailyCardDone")}</>;
-    sub = <RichText id="dailyCardDoneSub" values={{ n: streak, t: countdown }} />;
+    sub = (
+      <>
+        <RichText id="dailyCardDoneSub" values={{ n: streak, t: countdown }} />
+        <FreezeBadge count={freezes} />
+      </>
+    );
     cta = t("dailyCardShare");
     onCta = onShare;
     secondary = true;
@@ -89,6 +96,7 @@ export default function DailyHomeCard({
     sub = (
       <>
         🔥 {streakLabel(t, streak)}
+        <FreezeBadge count={freezes} />
       </>
     );
   }

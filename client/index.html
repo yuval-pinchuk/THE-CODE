@@ -53,21 +53,8 @@
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Nine Lock</title>
-    <script>
-      (function () {
-        var lang = "en";
-        try {
-          var saved = localStorage.getItem("ninelock_locale");
-          var primary = (navigator.language || "").toLowerCase().split("-")[0];
-          if (saved === "he" || saved === "en") lang = saved;
-          else if (primary === "he") lang = "he";
-        } catch (e) {}
-        document.documentElement.lang = lang;
-        document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
-      })();
-    </script>
-    <link rel="stylesheet" href="/fonts/fonts.css" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="/fonts/fonts.css" /></noscript>
+    <script src="/locale-init.js"></script>
+    <link rel="stylesheet" href="/fonts/fonts.css" />
   </head>
   <body>
     <div id="boot-splash">

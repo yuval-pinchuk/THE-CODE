@@ -8,9 +8,24 @@ export interface PendingSettlementDto {
   createdAt: number;
 }
 
-export async function fetchPendingSettlements(playerId: string): Promise<PendingSettlementDto[]> {
+function settlementHeaders(sessionToken: string, json = false): HeadersInit {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${sessionToken}`,
+    "X-Session-Token": sessionToken,
+  };
+  if (json) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+export async function fetchPendingSettlements(
+  playerId: string,
+  sessionToken: string,
+): Promise<PendingSettlementDto[]> {
+  if (!sessionToken) return [];
   try {
-    const res = await fetch(`${gameServerUrl}/api/settlements/${encodeURIComponent(playerId)}`);
+    const res = await fetch(`${gameServerUrl}/api/settlements/${encodeURIComponent(playerId)}`, {
+      headers: settlementHeaders(sessionToken),
+    });
     if (!res.ok) return [];
     const body = (await res.json()) as { ok?: boolean; settlements?: PendingSettlementDto[] };
     if (!body?.ok || !Array.isArray(body.settlements)) return [];
@@ -27,12 +42,16 @@ export async function fetchPendingSettlements(playerId: string): Promise<Pending
   }
 }
 
-export async function ackPendingSettlements(playerId: string, roundIds: string[]): Promise<void> {
-  if (roundIds.length === 0) return;
+export async function ackPendingSettlements(
+  playerId: string,
+  roundIds: string[],
+  sessionToken: string,
+): Promise<void> {
+  if (roundIds.length === 0 || !sessionToken) return;
   try {
     await fetch(`${gameServerUrl}/api/settlements/${encodeURIComponent(playerId)}/ack`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: settlementHeaders(sessionToken, true),
       body: JSON.stringify({ roundIds }),
     });
   } catch {

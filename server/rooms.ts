@@ -36,7 +36,11 @@ import {
   randomCode,
   scoreLine,
 } from "./game.js";
-import { clearSettlementsForTests, settleRoundForAbsentees } from "./settlements.js";
+import {
+  clearSettlementsForTests,
+  rememberPlayerSession,
+  settleRoundForAbsentees,
+} from "./settlements.js";
 import { INVITE_TTL_MS } from "../shared/dm.js";
 import { getSocialDb } from "./db/index.js";
 import { recordMatchStats } from "./social/stats.js";
@@ -738,9 +742,11 @@ function normalizeDeviceId(raw: unknown): string | null {
 }
 
 function newPlayer(id: string, name: string, socketId: string, deviceId: string | null = null): Player {
+  const sessionToken = randomBytes(32).toString("hex");
+  rememberPlayerSession(id, sessionToken);
   return {
     id,
-    sessionToken: randomBytes(32).toString("hex"),
+    sessionToken,
     deviceId,
     name,
     socketId,
@@ -1483,6 +1489,7 @@ function rehydrateVsComputerRoom(
   const botId = randomUUID();
   const human = newPlayer(humanId, name, socketId, deviceId);
   human.sessionToken = sessionToken;
+  rememberPlayerSession(humanId, sessionToken);
   const bot = newPlayer(botId, "Computer", "");
   bot.socketId = null;
   bot.isBot = true;

@@ -114,7 +114,17 @@ function archivePayload(
   };
 }
 
-/** List of last 30 UTC days before today with archive attempt state. */
+export type ArchiveListState =
+  | "unplayed"
+  | "in_progress"
+  | "solved"
+  | "gave_up"
+  /** Official Daily auto-forfeit / manual give-up — still unlockable with a ticket. */
+  | "incomplete"
+  /** Official Daily solved — shown as Solved; still unlockable as a fresh archive run. */
+  | "official_solved";
+
+/** List of last 30 UTC days before today with archive + official Daily state. */
 export function listArchiveDates(
   db: SocialDb,
   userId: string,
@@ -122,21 +132,36 @@ export function listArchiveDates(
 ): {
   date: string;
   challengeNo: number;
-  state: "unplayed" | "in_progress" | "solved" | "gave_up";
+  state: ArchiveListState;
 }[] {
   const today = utcDateString(nowMs);
   const out: {
     date: string;
     challengeNo: number;
-    state: "unplayed" | "in_progress" | "solved" | "gave_up";
+    state: ArchiveListState;
   }[] = [];
+  const officialStmt = db.prepare(
+    `SELECT status FROM daily_attempts WHERE user_id = ? AND daily_date = ?`,
+  );
   for (let i = 1; i <= 30; i++) {
     const date = addUtcDays(today, -i);
     const row = loadArchive(db, userId, date);
+    if (row) {
+      out.push({
+        date,
+        challengeNo: challengeNoForDate(date),
+        state: row.status,
+      });
+      continue;
+    }
+    const official = officialStmt.get(userId, date) as { status: string } | undefined;
+    let state: ArchiveListState = "unplayed";
+    if (official?.status === "gave_up") state = "incomplete";
+    else if (official?.status === "solved") state = "official_solved";
     out.push({
       date,
       challengeNo: challengeNoForDate(date),
-      state: row?.status ?? "unplayed",
+      state,
     });
   }
   return out;

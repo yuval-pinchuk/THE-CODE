@@ -130,6 +130,7 @@ import { useChatSheetOpen } from "./chatGate";
 import { useConfirmOpen } from "./dialogGate";
 import { useAvatarShopOpen } from "./avatarShopGate";
 import DailyChallenge from "./daily/DailyChallenge";
+import WeekendChallenge from "./weekend/WeekendChallenge";
 
 const PLAYER_KEY = "ofiny_player_id";
 const SESSION_KEY = "ofiny_session_token";
@@ -210,7 +211,9 @@ function AppShell() {
   const [messagesTab, setMessagesTab] = useState<MessagesTab>("room");
   const [dmReturnTo, setDmReturnTo] = useState<"chatFriendsTab" | null>(null);
   const [dailyActive, setDailyActive] = useState(false);
+  const [weekendActive, setWeekendActive] = useState(false);
   const [dailyCoinAnim, setDailyCoinAnim] = useState(false);
+  const soloActive = dailyActive || weekendActive;
   const chatEntryRef = useRef<HTMLButtonElement | null>(null);
   const sentAvatarKey = useRef("");
   const openedOnResultsRef = useRef(false);
@@ -1517,7 +1520,7 @@ function AppShell() {
       ) : null}
       {homeUnder || launchDone ? (
     <>
-      <div className={`app-shell${showResults ? " results-open" : ""}${dailyActive ? " daily-session" : ""}`}>
+      <div className={`app-shell${showResults ? " results-open" : ""}${soloActive ? " daily-session" : ""}`}>
         {launchDone ? <ConnectionStatus /> : null}
         <header className="app-header">
           {showHeaderTools ? (
@@ -1568,7 +1571,7 @@ function AppShell() {
           <h1 className="brand">
             Nine <span>Lock</span>
           </h1>
-          {!state && !reconnecting && launchDone && !dailyActive ? (
+          {!state && !reconnecting && launchDone && !soloActive ? (
             <HandlePill
               handle={social.account?.handle ?? null}
               opensProfile={Boolean(social.account?.handle)}
@@ -1578,14 +1581,14 @@ function AppShell() {
               }}
             />
           ) : null}
-          {!dailyActive ? <p className="tagline">{t("tagline")}</p> : null}
+          {!soloActive ? <p className="tagline">{t("tagline")}</p> : null}
         {inGame && state ? <RoomRoster state={state} playerId={playerId} /> : null}
         {state?.phase === "playing" && state.turnLimitSeconds > 0 && state.turnDeadline ? (
           <TurnClock deadline={state.turnDeadline} urgentAt={15} />
         ) : null}
       </header>
 
-      {!guide && launchDone && !dailyActive ? (
+      {!guide && launchDone && !soloActive ? (
         <HomeInviteBanner
           invites={social.pendingRoomInvites}
           gameActive={gameActiveBoard}
@@ -1648,18 +1651,27 @@ function AppShell() {
       ) : null}
 
       {launchDone && !guide && !state && !reconnecting ? (
-        <DailyChallenge
-          homeVisible={!dailyActive}
-          onActiveChange={setDailyActive}
-          onCoinAnim={setDailyCoinAnim}
-          onNeedHandle={() => openHandleModal(false)}
-          onOpenPlayer={openDailyPlayerProfile}
-        />
+        <>
+          <DailyChallenge
+            homeVisible={!soloActive}
+            onActiveChange={setDailyActive}
+            onCoinAnim={setDailyCoinAnim}
+            onNeedHandle={() => openHandleModal(false)}
+            onOpenPlayer={openDailyPlayerProfile}
+          />
+          <WeekendChallenge
+            homeVisible={!soloActive}
+            onActiveChange={setWeekendActive}
+            onCoinAnim={setDailyCoinAnim}
+            onNeedHandle={() => openHandleModal(false)}
+            onOpenPlayer={openDailyPlayerProfile}
+          />
+        </>
       ) : null}
 
       {guide ? (
         <GuidePlay onFinish={() => closeGuide(true)} />
-      ) : dailyActive ? null : (!state && !reconnecting) || (state && phase === "lobby") ? (
+      ) : soloActive ? null : (!state && !reconnecting) || (state && phase === "lobby") ? (
         <Lobby
           state={state}
           playerId={playerId}
@@ -2045,7 +2057,7 @@ function AppShell() {
         const blocked =
           !onHome ||
           showResults ||
-          dailyActive ||
+          soloActive ||
           dailyCoinAnim ||
           Boolean(settlementPopup) ||
           avatarShop ||

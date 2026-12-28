@@ -47,6 +47,10 @@ type Props = {
   onQueue: (guess: QueuedGuess) => void;
   onCancelQueue: () => void;
   onOpenSolve: () => void;
+  /** Line labels (A–C, X–Z) that can't be picked. */
+  disabledLines?: ReadonlySet<string>;
+  /** No line guesses allowed; only the full solve stays open. */
+  linesLocked?: boolean;
 };
 
 export default function GuessPanel({
@@ -58,6 +62,8 @@ export default function GuessPanel({
   onQueue,
   onCancelQueue,
   onOpenSolve,
+  disabledLines,
+  linesLocked = false,
 }: Props) {
   const { t } = useI18n();
   const [line, setLine] = useState<LineChoice | null>(null);
@@ -128,7 +134,9 @@ export default function GuessPanel({
     onCancelQueue();
   }
 
-  const canGuess = Boolean(line) && values.every((v) => v !== null);
+  const lineBlocked = (label: string) => linesLocked || Boolean(disabledLines?.has(label));
+  const canGuess =
+    Boolean(line) && !lineBlocked(line?.label ?? "") && values.every((v) => v !== null);
 
   return (
     <div className="panel" data-guide="guess-panel">
@@ -159,7 +167,7 @@ export default function GuessPanel({
             key={choice.label}
             type="button"
             className={`chip ${line?.label === choice.label ? "selected" : ""}`}
-            disabled={disabled}
+            disabled={disabled || lineBlocked(choice.label)}
             data-guide={`line-${choice.label}`}
             onClick={() => chooseLine(choice)}
           >

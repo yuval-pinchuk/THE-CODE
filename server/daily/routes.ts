@@ -44,6 +44,8 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 function sendErr(res: Response, err: DailyErr): void {
   const body: Record<string, unknown> = { code: err.code };
   if (err.attemptStatus) body.status = err.attemptStatus;
+  if (err.todayDate) body.todayDate = err.todayDate;
+  if (err.error) body.error = err.error;
   res.status(err.status).json(body);
 }
 

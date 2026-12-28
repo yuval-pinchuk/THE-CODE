@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
+import { playSound } from "../audio/soundEngine";
 import type { CelebrationState } from "@shared/types";
 import type { RewardView } from "../avatar/economy";
 import { isComputerName, shownPlayerName } from "./PlayerName";
@@ -108,6 +109,10 @@ export default function SolveCelebration({
   useBackHandler(onEscape, true, BackPriority.celebration);
   const dialogRef = useDialogA11y(true, onEscape, celebration.id);
   const leaveLabel = vsComputer ? t("exitGame") : t("leaveRoom");
+
+  useEffect(() => {
+    if (isSolver) playSound("solve_win");
+  }, [celebration.id, isSolver]);
 
   return (
     <div

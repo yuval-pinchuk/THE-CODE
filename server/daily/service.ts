@@ -45,6 +45,10 @@ export type DailyErr = {
   status: number;
   code: string;
   attemptStatus?: "solved" | "gave_up";
+  /** Present on `daily_expired` so the client can start today's challenge. */
+  todayDate?: string;
+  /** Wire alias for older clients (`error` mirrors `code` on expiry). */
+  error?: string;
 };
 export type DailyResult<T> = DailyOk<T> | DailyErr;
 
@@ -133,20 +137,50 @@ function loadAttempt(
     .get(userId, dailyDate) as AttemptRow | undefined;
 }
 
-function loadOpenPrevious(
+/**
+ * Close any in-progress official Daily rows from prior UTC days as give-up.
+ * Does NOT touch streaks — a missed day is for Streak Freeze / displayedStreak.
+ */
+export function forfeitExpiredAttempts(
   db: SocialDb,
   userId: string,
-  today: string,
-): AttemptRow | undefined {
-  return db
+  todayUtc: string,
+): number {
+  const rows = db
     .prepare(
       `SELECT user_id, daily_date, challenge_no, status, started_at, finished_at,
               solve_ms, guesses_count, guesses_json, reward_base, coins_claimed_at
          FROM daily_attempts
-        WHERE user_id = ? AND status = 'in_progress' AND daily_date < ?
-        ORDER BY daily_date ASC LIMIT 1`,
+        WHERE user_id = ? AND status = 'in_progress' AND daily_date < ?`,
     )
-    .get(userId, today) as AttemptRow | undefined;
+    .all(userId, todayUtc) as AttemptRow[];
+  let closed = 0;
+  const update = db.prepare(
+    `UPDATE daily_attempts
+        SET status = 'gave_up',
+            finished_at = ?,
+            solve_ms = NULL,
+            reward_base = 0
+      WHERE user_id = ? AND daily_date = ? AND status = 'in_progress'`,
+  );
+  for (const row of rows) {
+    const midnight = Date.parse(`${addUtcDays(row.daily_date, 1)}T00:00:00.000Z`);
+    const expiredAt = Math.max(row.started_at, Number.isFinite(midnight) ? midnight : row.started_at);
+    const result = update.run(expiredAt, userId, row.daily_date);
+    if (result.changes === 1) closed += 1;
+  }
+  return closed;
+}
+
+function dailyExpiredErr(todayUtc: string): DailyErr {
+  return {
+    ok: false,
+    status: 409,
+    code: "daily_expired",
+    error: "daily_expired",
+    attemptStatus: "gave_up",
+    todayDate: todayUtc,
+  };
 }
 
 function loadStreak(db: SocialDb, userId: string): StreakRow | undefined {
@@ -323,19 +357,18 @@ export function getDailyStatus(
 
   const today = utcDateString(nowMs);
   const run = db.transaction(() => {
+    forfeitExpiredAttempts(db, userId, today);
     evaluateStreakFreeze(db, userId, today, nowMs);
-    const openPrev = loadOpenPrevious(db, userId, today);
     const todayRow = loadAttempt(db, userId, today);
-    const active = openPrev ?? todayRow;
-    const dailyDate = active?.daily_date ?? today;
-    const challengeNo = active?.challenge_no ?? challengeNoForDate(today);
-    const status = active ? active.status : "unplayed";
+    const dailyDate = today;
+    const challengeNo = todayRow?.challenge_no ?? challengeNoForDate(today);
+    const status = todayRow ? todayRow.status : "unplayed";
     const result =
-      active && active.status !== "in_progress"
+      todayRow && todayRow.status !== "in_progress"
         ? {
-            solveMs: active.solve_ms,
-            guessesCount: active.guesses_count,
-            rewardBase: active.reward_base,
+            solveMs: todayRow.solve_ms,
+            guessesCount: todayRow.guesses_count,
+            rewardBase: todayRow.reward_base,
           }
         : null;
     const inventory = getInventory(db, userId, nowMs);
@@ -365,11 +398,8 @@ export function startDaily(
 
   const today = utcDateString(nowMs);
   const run = db.transaction(() => {
+    forfeitExpiredAttempts(db, userId, today);
     evaluateStreakFreeze(db, userId, today, nowMs);
-    const openPrev = loadOpenPrevious(db, userId, today);
-    if (openPrev) {
-      return startPayload(secret, openPrev, true, nowMs, db, userId);
-    }
 
     const challengeNo = challengeNoForDate(today);
     db.prepare(
@@ -439,7 +469,17 @@ export function submitDailyGuess(
     grid = raw.grid;
   }
 
+  const today = utcDateString(nowMs);
+  if (dailyDate > today) {
+    return { ok: false, status: 400, code: "invalid_guess" };
+  }
+
   const run = db.transaction(() => {
+    forfeitExpiredAttempts(db, userId, today);
+    if (dailyDate < today) {
+      return { err: dailyExpiredErr(today) };
+    }
+
     const row = loadAttempt(db, userId, dailyDate);
     if (!row) return { err: { ok: false, status: 409, code: "not_started" } as DailyErr };
     if (row.status !== "in_progress") {
@@ -577,7 +617,14 @@ export function giveUpDaily(
     return { ok: false, status: 400, code: "invalid" };
   }
 
+  const today = utcDateString(nowMs);
   const run = db.transaction(() => {
+    forfeitExpiredAttempts(db, userId, today);
+    if (dailyDate < today) {
+      // Auto-forfeit already closed the row; do not reveal code or reset streak.
+      return { err: dailyExpiredErr(today) };
+    }
+
     const row = loadAttempt(db, userId, dailyDate);
     if (!row) return { err: { ok: false, status: 409, code: "not_started" } as DailyErr };
     if (row.status !== "in_progress") {

@@ -1,3 +1,4 @@
+import { playSound } from "../audio/soundEngine";
 import { useI18n } from "../i18n/I18nProvider";
 
 type Props = {
@@ -21,7 +22,10 @@ export default function DigitTray({ used, blocked, onPick, disabled }: Props) {
             className="digit-chip"
             disabled={disabled || usedDigit || (blocked?.has(d) ?? false)}
             aria-label={usedDigit ? t("digitUsed", { digit: d }) : undefined}
-            onClick={() => onPick(d)}
+            onClick={() => {
+              playSound("tap");
+              onPick(d);
+            }}
           >
             {d}
           </button>

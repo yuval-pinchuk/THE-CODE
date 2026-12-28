@@ -120,17 +120,19 @@ export class SocialApiError extends Error {
   code: string;
   suggestions?: string[];
   daysLeft?: number;
+  todayDate?: string;
 
   constructor(
     status: number,
     code: string,
-    extras?: { suggestions?: string[]; daysLeft?: number },
+    extras?: { suggestions?: string[]; daysLeft?: number; todayDate?: string },
   ) {
     super(code);
     this.status = status;
     this.code = code;
     this.suggestions = extras?.suggestions;
     this.daysLeft = extras?.daysLeft;
+    this.todayDate = extras?.todayDate;
   }
 }
 

@@ -3,6 +3,7 @@ import type { Grid, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import ConfirmDialog from "./ConfirmDialog";
 import { safeLocalStorage } from "../safeStorage";
+import { playSound } from "../audio/soundEngine";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import {
@@ -226,6 +227,7 @@ export default function DeductionMatrix({
   }, [notes, t]);
 
   function onDigit(r: number, c: number, digitIndex: number) {
+    playSound("tap");
     setNotes((prev) => {
       const result = toggleDigit(prev, r, c, digitIndex);
       if (result.notes === prev) return prev;

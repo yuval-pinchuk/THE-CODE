@@ -5,6 +5,7 @@ import { useChatSheetOpen } from "../chatGate";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
 import { pulseVibration } from "../vibration";
+import { playGuessResult, playSound } from "../audio/soundEngine";
 import type {
   Axis,
   Grid,
@@ -365,6 +366,7 @@ export default function Game({
   useEffect(() => {
     if (!wrongSolveFlash || settingsSheet || chatSheet) return;
     pulseVibration([40, 40, 80]);
+    playSound("guess_miss");
     const t = window.setTimeout(() => setWrongSolveFlash(false), 1400);
     return () => window.clearTimeout(t);
   }, [wrongSolveFlash, settingsSheet, chatSheet]);
@@ -372,6 +374,13 @@ export default function Game({
   useEffect(() => {
     if (!myTurn) setSolveOpen(false);
   }, [myTurn]);
+
+  const soundedPopupId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!guessVisible || !guessPopup || soundedPopupId.current === guessPopup.id) return;
+    soundedPopupId.current = guessPopup.id;
+    playGuessResult(guessPopup.gold, guessPopup.silver);
+  }, [guessVisible, guessPopup]);
 
   // Drop any queued guess when the round changes or this player is out of the round.
   useEffect(() => {

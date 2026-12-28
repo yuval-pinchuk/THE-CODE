@@ -25,11 +25,14 @@ const LTR = new Set([
   "total",
   "clock",
   "t",
+  "time",
   "g",
   "date",
   "rank",
   "handle",
   "cap",
+  "utc",
+  "price",
 ]);
 
 type Vars = Record<string, string | number | null | undefined>;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AvatarConfig } from "../../../shared/avatar";
 import type { HistoryEntry, PublicRoomState, RoundResultEntry } from "@shared/types";
 import { useAvatarOptional } from "../avatar/AvatarContext";
+import { playSound } from "../audio/soundEngine";
 import { displayedAvatar } from "../avatar/display";
 import { defaultEconomy, describeReward, localDateString, toRewardInput } from "../avatar/economy";
 import Avatar from "../components/Avatar";
@@ -95,6 +96,13 @@ export default function RoundResults({
     if (!state.results) return;
     avatarApi?.commitReward(state, playerId);
   }, [avatarApi, state, playerId]);
+
+  const tickedRound = useRef<string | null>(null);
+  useEffect(() => {
+    if (!roundKey || replay || tickedRound.current === roundKey) return;
+    tickedRound.current = roundKey;
+    if (reward.awarded > 0 && !reward.duplicate) playSound("coin_tick");
+  }, [roundKey, replay, reward.awarded, reward.duplicate]);
 
   const announcedWinner = state.results ? winnerName(state) : "";
   const announcedBot = Boolean(

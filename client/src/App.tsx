@@ -337,13 +337,15 @@ function AppShell() {
     if (!onHome && !postGame) return;
     const key = `${playerId}:${onHome ? "home" : state?.roundId ?? "game"}`;
     if (settlementFetchRef.current === key) return;
+    const sessionToken = safeLocalStorage.getItem(SESSION_KEY) ?? "";
+    if (!sessionToken) return;
     settlementFetchRef.current = key;
     let cancelled = false;
-    void fetchPendingSettlements(playerId).then((items) => {
+    void fetchPendingSettlements(playerId, sessionToken).then((items) => {
       if (cancelled || items.length === 0) return;
       const claimable = items.filter((item) => item.coins > 0);
       const zero = items.filter((item) => item.coins <= 0).map((item) => item.roundId);
-      if (zero.length > 0) void ackPendingSettlements(playerId, zero);
+      if (zero.length > 0) void ackPendingSettlements(playerId, zero, sessionToken);
       // Credit + show popup only if this effect is still active (avoids Strict Mode
       // double-invoke: credit then cancel before setSettlementPopup, then ack-away).
       if (cancelled || claimable.length === 0) return;
@@ -353,7 +355,7 @@ function AppShell() {
         if (commitSettlement(item.roundId, item.coins)) newlyCredited.push(item);
         else alreadyDone.push(item.roundId);
       }
-      if (alreadyDone.length > 0) void ackPendingSettlements(playerId, alreadyDone);
+      if (alreadyDone.length > 0) void ackPendingSettlements(playerId, alreadyDone, sessionToken);
       if (newlyCredited.length > 0) setSettlementPopup(newlyCredited);
     });
     return () => {
@@ -1796,7 +1798,8 @@ function AppShell() {
           onDismiss={() => {
             const ids = settlementPopup.map((item) => item.roundId);
             setSettlementPopup(null);
-            void ackPendingSettlements(playerId, ids);
+            const sessionToken = safeLocalStorage.getItem(SESSION_KEY) ?? "";
+            void ackPendingSettlements(playerId, ids, sessionToken);
           }}
         />
       ) : null}

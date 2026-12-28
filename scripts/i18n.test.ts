@@ -148,7 +148,9 @@ test("Hebrew font is bundled and the client does not request Google Fonts", () =
   assert.doesNotMatch(css, /fonts\.googleapis\.com/);
   const html = readFileSync(path.join(repoRoot, "client/index.html"), "utf8");
   assert.doesNotMatch(html, /fonts\.googleapis\.com/);
-  assert.match(html, /ninelock_locale/);
+  assert.match(html, /locale-init\.js/);
+  const localeInit = readFileSync(path.join(repoRoot, "client/public/locale-init.js"), "utf8");
+  assert.match(localeInit, /ninelock_locale/);
 });
 
 test("locale persistence uses safeLocalStorage, and the splash may read the same key", () => {

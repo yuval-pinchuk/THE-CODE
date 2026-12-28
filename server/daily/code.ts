@@ -104,17 +104,17 @@ class HmacByteStream {
 }
 
 /**
- * Deterministic 3×3 code for a UTC day. Same secret + date → same grid for every player.
- * HMAC-SHA256(secret, "nine-lock-daily-v1:" + dailyDate) feeds Fisher–Yates over [1..9].
+ * Deterministic 3×3 code from an HMAC label. Same secret + label → same grid.
+ * Feeds Fisher–Yates over [1..9] via HMAC-SHA256 byte stream.
  */
-export function generateDailyCode(secret: string, dailyDate: string): Grid {
+export function generateCodeFromLabel(secret: string, label: string): Grid {
   if (!secret) {
     throw new Error("DAILY_CODE_SECRET is required");
   }
-  if (!isDailyDateString(dailyDate)) {
-    throw new Error("invalid daily date");
+  if (!label) {
+    throw new Error("HMAC label is required");
   }
-  const stream = new HmacByteStream(secret, DAILY_HMAC_LABEL_PREFIX + dailyDate);
+  const stream = new HmacByteStream(secret, label);
   const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   for (let i = digits.length - 1; i > 0; i--) {
     const j = stream.nextIndex(i + 1);
@@ -128,7 +128,23 @@ export function generateDailyCode(secret: string, dailyDate: string): Grid {
     [digits[6]!, digits[7]!, digits[8]!],
   ];
   if (!isValidCode(grid)) {
-    throw new Error("generated daily code failed isValidCode");
+    throw new Error("generated code failed isValidCode");
   }
   return grid;
+}
+
+/**
+ * Deterministic 3×3 code for a UTC day. Same secret + date → same grid for every player.
+ * HMAC-SHA256(secret, "nine-lock-daily-v1:" + dailyDate) feeds Fisher–Yates over [1..9].
+ */
+export function generateDailyCode(secret: string, dailyDate: string): Grid {
+  if (!isDailyDateString(dailyDate)) {
+    throw new Error("invalid daily date");
+  }
+  return generateCodeFromLabel(secret, DAILY_HMAC_LABEL_PREFIX + dailyDate);
+}
+
+/** First 32-byte HMAC digest for a label (used by weekend twist rotation). */
+export function hmacDigest(secret: string, label: string): Buffer {
+  return createHmac("sha256", secret).update(label, "utf8").digest();
 }

@@ -15,6 +15,7 @@ export const AVATAR_STORAGE_KEY = "ofiny_avatar_v1";
 export const ECONOMY_STORAGE_KEY = "ofiny_economy_v1";
 export const VS_COMPUTER_DAILY_CAP = 100;
 export const DAILY_REWARD_BASE = 15;
+export const WEEKEND_REWARD_BASE = 20;
 
 export interface EconomyState {
   v: 1;
@@ -423,8 +424,36 @@ export function applyDailyChallengeReward(
   dailyDate: string,
   rewardBase: number,
   todayLocal: string,
-): { economy: EconomyState; awarded: number; capped: boolean; duplicate: boolean } {
-  const roundId = `daily:${dailyDate}`;
+): ChallengeRewardResult {
+  return applyCappedChallengeReward(economy, `daily:${dailyDate}`, rewardBase, todayLocal);
+}
+
+/**
+ * Credit the weekend-challenge solve once per weekendId (`YYYY-Www`).
+ * Shares the vs-computer daily cap bucket; roundId is `weekend:${weekendId}`.
+ */
+export function applyWeekendReward(
+  economy: EconomyState,
+  weekendId: string,
+  todayLocal: string,
+  rewardBase: number = WEEKEND_REWARD_BASE,
+): ChallengeRewardResult {
+  return applyCappedChallengeReward(economy, `weekend:${weekendId}`, rewardBase, todayLocal);
+}
+
+export type ChallengeRewardResult = {
+  economy: EconomyState;
+  awarded: number;
+  capped: boolean;
+  duplicate: boolean;
+};
+
+function applyCappedChallengeReward(
+  economy: EconomyState,
+  roundId: string,
+  rewardBase: number,
+  todayLocal: string,
+): ChallengeRewardResult {
   if (alreadySettled(economy, roundId)) {
     const awarded =
       economy.lastAwardedRoundId === roundId ? Math.max(0, economy.lastAwardedCoins ?? 0) : 0;

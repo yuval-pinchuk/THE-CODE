@@ -300,3 +300,87 @@ CREATE INDEX IF NOT EXISTS ix_mse_user_ended
 -- Daily tie-breaker: best (lowest) solve_ms among this week's solved dailies.
 CREATE INDEX IF NOT EXISTS ix_daily_user_date
   ON daily_attempts(user_id, daily_date) WHERE status = 'solved';
+
+-- Nine Lock · Wave 1 (2026-12-28): Streak Freeze + Consumables + Weekend Modifier Challenge
+-- Base: main 5346c45 (#141). Additive + idempotent (IF NOT EXISTS only; no ALTER TABLE).
+-- Run AFTER server/db/schema.sql on every boot (same pattern as the weekly-leaderboard block).
+-- Connection pragmas unchanged: PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+PRAGMA foreign_keys = ON;
+
+-- 1) Consumable inventory + server-side spend ledger.
+--    Coins on main are client-local (localStorage ofiny_economy_v1); the server cannot read the balance.
+--    coins_spent = lifetime coins the client reported spending on consumables (audit + monotonic guard).
+CREATE TABLE IF NOT EXISTS user_consumables (
+  user_id         TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  streak_freeze   INTEGER NOT NULL DEFAULT 0 CHECK (streak_freeze BETWEEN 0 AND 2),
+  archive_ticket  INTEGER NOT NULL DEFAULT 0 CHECK (archive_ticket BETWEEN 0 AND 5),
+  vault_hint      INTEGER NOT NULL DEFAULT 0 CHECK (vault_hint BETWEEN 0 AND 5),
+  coins_spent     INTEGER NOT NULL DEFAULT 0 CHECK (coins_spent >= 0),
+  -- Streak Freeze bridge: the missed UTC day covered by a freeze (NULL = none).
+  -- displayedStreak treats last_solved_date = bridge_date OR bridge_date - 1 day as alive.
+  bridge_date     TEXT CHECK (bridge_date IS NULL OR bridge_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  -- 1 = show the non-blocking "מגן רצף הופעל" banner on next Daily open, then ack to 0.
+  freeze_notice   INTEGER NOT NULL DEFAULT 0 CHECK (freeze_notice IN (0, 1)),
+  updated_at      INTEGER NOT NULL
+);
+
+-- 2) Append-only audit of every buy / consume. request_id makes client retries idempotent.
+CREATE TABLE IF NOT EXISTS consumable_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item        TEXT NOT NULL CHECK (item IN ('streak_freeze', 'archive_ticket', 'vault_hint')),
+  action      TEXT NOT NULL CHECK (action IN ('buy', 'consume')),
+  qty         INTEGER NOT NULL DEFAULT 1 CHECK (qty = 1),
+  coins       INTEGER NOT NULL DEFAULT 0 CHECK (coins >= 0),   -- price on buy, 0 on consume
+  ref         TEXT,                                            -- e.g. 'archive:2026-12-20', 'vs:ROUND_ID', 'freeze:2026-12-27'
+  request_id  TEXT CHECK (request_id IS NULL OR length(request_id) BETWEEN 8 AND 64),
+  created_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_consumable_request
+  ON consumable_events(user_id, request_id) WHERE request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_consumable_user_time
+  ON consumable_events(user_id, created_at);
+
+-- 3) Archive runs (past Daily dates unlocked with כרטיס ארכיון). Never read by leaderboards,
+--    never touches daily_streaks, always 0 coins. One ticket per (user, date); replays resume the same row.
+CREATE TABLE IF NOT EXISTS daily_archive_attempts (
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  daily_date     TEXT NOT NULL CHECK (daily_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  challenge_no   INTEGER NOT NULL CHECK (challenge_no >= 1),
+  status         TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'solved', 'gave_up')),
+  started_at     INTEGER NOT NULL,
+  finished_at    INTEGER,
+  solve_ms       INTEGER CHECK (solve_ms IS NULL OR solve_ms >= 0),
+  guesses_count  INTEGER NOT NULL DEFAULT 0 CHECK (guesses_count >= 0),
+  guesses_json   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(guesses_json) AND json_type(guesses_json) = 'array'),
+  PRIMARY KEY (user_id, daily_date),
+  CHECK (finished_at IS NULL OR finished_at >= started_at)
+);
+
+-- 4) Weekend Modifier Challenge: exactly 1 attempt per user per ISO weekend.
+--    weekend_id = ISO week of that Friday, 'YYYY-Www'. Secret code + twist are derived, never stored.
+CREATE TABLE IF NOT EXISTS weekend_attempts (
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  weekend_id     TEXT NOT NULL CHECK (weekend_id GLOB '[0-9][0-9][0-9][0-9]-W[0-9][0-9]'),
+  twist          TEXT NOT NULL CHECK (twist IN ('pre_revealed_4max', 'no_repeat_line', 'blitz_120')),
+  status         TEXT NOT NULL DEFAULT 'in_progress'
+                 CHECK (status IN ('in_progress', 'solved', 'failed', 'gave_up')),
+  started_at     INTEGER NOT NULL,                 -- server unix ms, never reset
+  deadline_at    INTEGER,                          -- blitz_120: min(started_at + 120000, weekend end); else weekend end
+  finished_at    INTEGER,
+  solve_ms       INTEGER CHECK (solve_ms IS NULL OR solve_ms >= 0),
+  guesses_count  INTEGER NOT NULL DEFAULT 0 CHECK (guesses_count >= 0),
+  guesses_json   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(guesses_json) AND json_type(guesses_json) = 'array'),
+  reward_base    INTEGER NOT NULL DEFAULT 0 CHECK (reward_base IN (0, 20)),  -- 20 only when solved; client clamps to the 100 cap
+  coins_claimed_at INTEGER,
+  PRIMARY KEY (user_id, weekend_id),
+  CHECK (
+    (status = 'in_progress' AND finished_at IS NULL AND solve_ms IS NULL AND reward_base = 0) OR
+    (status = 'solved'      AND finished_at IS NOT NULL AND solve_ms IS NOT NULL AND reward_base = 20) OR
+    (status IN ('failed', 'gave_up') AND finished_at IS NOT NULL AND solve_ms IS NULL AND reward_base = 0)
+  ),
+  CHECK (finished_at IS NULL OR finished_at >= started_at)
+);
+-- Global leaderboard: WHERE weekend_id = ? AND status = 'solved' ORDER BY solve_ms, guesses_count, finished_at
+CREATE INDEX IF NOT EXISTS ix_weekend_lb
+  ON weekend_attempts(weekend_id, solve_ms, guesses_count, finished_at) WHERE status = 'solved';

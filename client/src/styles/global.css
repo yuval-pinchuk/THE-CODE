@@ -6844,3 +6844,83 @@ html[dir="rtl"] .chat-send svg {
 .cosmetic-preview-stage .vfx-layer {
   border-radius: 12px;
 }
+
+/* Nine Lock · Wave 1 tokens (2026-12-28). Uses existing :root palette from client/src/styles/global.css. */
+:root {
+  --ice: #4fb3e8;
+  --ice-deep: #1f7fb8;
+  --ice-bg: #e3f4fd;
+  --tool-row-bg: #fffdf8;
+  --tool-row-border: #d9cbb6;
+  --weekend-bg: linear-gradient(135deg, #fff3d6 0%, #ffe3ea 100%);
+  --weekend-border: #e2a93b;
+  --weekend-pill-bg: #0b3d4a;
+  --weekend-pill-fg: #fff8ef;
+  --hint-ring: #f5c518;
+}
+
+/* Sound quick mute (Daily / Weekend header) — keep ≥44×44 touch target */
+.sound-quick-toggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid rgba(11, 61, 74, 0.18);
+  background: var(--cream);
+  color: var(--navy);
+}
+.sound-quick-toggle[aria-pressed="true"] { color: var(--muted); }
+.sound-quick-toggle svg { inline-size: 22px; block-size: 22px; }
+
+/* Vault hint beside Reset notes — never stretch full-width under .btn */
+.deduction-actions-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+.deduction-actions-secondary .btn,
+.deduction-actions .vault-hint-btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* Shop · Tools tab */
+.tools-list { display: flex; flex-direction: column; gap: 10px; padding: 4px 12px 16px; }
+.tool-row { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; min-block-size: 84px;
+  padding: 10px 12px; border: 2px solid var(--tool-row-border); border-radius: 16px; background: var(--tool-row-bg); }
+.tool-icon { inline-size: 48px; block-size: 48px; display: grid; place-items: center; border-radius: 14px; background: #f3ece0; }
+.tool-copy { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.tool-name { font-weight: 800; color: var(--navy); font-size: 1rem; }
+.tool-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.25; }
+.tool-owned { font-size: 0.78rem; font-weight: 700; color: var(--teal); }
+.tool-buy { min-block-size: 44px; min-inline-size: 72px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 999px; border: 0; background: var(--teal); color: var(--cream); font-weight: 800; padding: 0 12px; width: auto; flex: 0 0 auto; }
+.tool-buy:disabled { background: #c9d3d1; color: #3a5862; }
+
+/* Streak Freeze indicator */
+.freeze-badge { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 6px; padding: 0 6px; block-size: 20px;
+  border-radius: 999px; background: var(--ice-bg); color: var(--ice-deep); font-weight: 800; font-size: 0.78rem; vertical-align: middle; }
+.freeze-badge svg { inline-size: 14px; block-size: 14px; }
+.freeze-banner { display: flex; align-items: center; gap: 8px; margin: 8px 12px; padding: 10px 12px; border-radius: 14px;
+  background: var(--ice-bg); border: 2px solid var(--ice); color: var(--navy); font-weight: 700; }
+
+/* Vault hint highlight */
+.hint-cell { outline: 3px solid var(--hint-ring); outline-offset: -1px; border-radius: 6px; }
+
+/* Weekend banner on Home (Fri–Sat UTC only) */
+.weekend-banner { display: flex; align-items: center; gap: 10px; min-block-size: 64px; margin: 0 0 0.85rem; padding: 10px 12px;
+  border: 2px solid var(--weekend-border); border-radius: var(--daily-card-radius, 18px); background: var(--weekend-bg); }
+.weekend-banner .btn, .weekend-banner-cta { width: auto; flex: 0 0 auto; }
+.weekend-banner-copy { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+.weekend-banner-title { font-weight: 800; color: var(--navy); }
+.weekend-banner-sub { font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+.weekend-twist-pill { align-self: flex-start; display: inline-flex; align-items: center; max-inline-size: 100%;
+  padding: 4px 10px; border-radius: 999px; background: var(--weekend-pill-bg); color: var(--weekend-pill-fg); font-weight: 800; font-size: 0.82rem; }
+.weekend-crown { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #fff3c4; color: #7a5a00; font-weight: 800; }

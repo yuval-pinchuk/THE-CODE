@@ -5,10 +5,12 @@ import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
 import { VictoryFxLayer } from "../components/VictoryParticles";
+import { playSound } from "../audio/soundEngine";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useSocial } from "../social/SocialContext";
+import FreezeBadge from "../shop/FreezeBadge";
 import { fetchDailyLeaderboard } from "./api";
 import {
   challengeNumberLabel,
@@ -31,6 +33,8 @@ type Props = {
   onOpenPlayer: (row: { userId: string; handle: string; avatar: unknown }) => void;
   onCoinAnim: (running: boolean) => void;
   onToast: (message: string) => void;
+  streakFreeze?: number;
+  onArchive?: () => void;
 };
 
 function prefersReducedMotion(): boolean {
@@ -69,6 +73,8 @@ export default function DailyResultScreen({
   onOpenPlayer,
   onCoinAnim,
   onToast,
+  streakFreeze = 0,
+  onArchive,
 }: Props) {
   const { t, locale } = useI18n();
   const { avatar, commitDailyReward, equippedThemeId, equippedFxId } = useAvatar();
@@ -97,16 +103,19 @@ export default function DailyResultScreen({
   }, []);
 
   useEffect(() => {
-    if (!solved) {
+    if (!solved || result.archive) {
       onCoinAnim(false);
+      if (solved && result.archive) playSound("solve_win");
       return;
     }
     const reward = commitDailyReward(result.dailyDate, result.rewardBase);
     setAwarded(reward.awarded);
     setCapped(reward.capped);
     setDuplicate(reward.duplicate);
+    if (!reward.duplicate) playSound("solve_win");
     if (!reward.duplicate && reward.awarded > 0 && !reduced) {
       onCoinAnim(true);
+      playSound("coin_tick");
       const timer = window.setTimeout(() => onCoinAnim(false), 900);
       return () => {
         window.clearTimeout(timer);
@@ -115,9 +124,10 @@ export default function DailyResultScreen({
     }
     onCoinAnim(false);
     return undefined;
-  }, [solved, result.dailyDate, result.rewardBase, commitDailyReward, onCoinAnim, reduced]);
+  }, [solved, result.archive, result.dailyDate, result.rewardBase, commitDailyReward, onCoinAnim, reduced]);
 
   useEffect(() => {
+    if (result.archive) return;
     let cancelled = false;
     void Promise.all([
       fetchDailyLeaderboard("global", result.dailyDate),
@@ -133,7 +143,7 @@ export default function DailyResultScreen({
     return () => {
       cancelled = true;
     };
-  }, [result.dailyDate, social.account?.handle]);
+  }, [result.archive, result.dailyDate, social.account?.handle]);
 
   const nextIn = formatCountdown(
     Math.max(0, result.nextResetAt - (result.serverNow + (now - receivedAt.current))),
@@ -260,7 +270,10 @@ export default function DailyResultScreen({
           <bdi className="nl-num daily-stat-value" dir="ltr">
             {solved ? result.streak.current : 0}
           </bdi>
-          <span className="daily-stat-label">{t("dailyStatStreak")}</span>
+          <span className="daily-stat-label">
+            {t("dailyStatStreak")}
+            <FreezeBadge count={streakFreeze} />
+          </span>
         </div>
       </div>
 
@@ -374,9 +387,23 @@ export default function DailyResultScreen({
         ) : null}
       </div>
 
-      <p className="daily-next">
-        <RichText id="dailyNextIn" values={{ t: nextIn }} />
-      </p>
+      {result.archive ? (
+        <p className="daily-archive-note">{t("archiveNote")}</p>
+      ) : (
+        <p className="daily-next">
+          <RichText id="dailyNextIn" values={{ t: nextIn }} />
+        </p>
+      )}
+      {onArchive ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ width: "auto", flex: "0 0 auto" }}
+          onClick={onArchive}
+        >
+          {t("archive")}
+        </button>
+      ) : null}
       <button type="button" className="btn btn-ghost" onClick={onHome}>
         {t("dailyBackHome")}
       </button>

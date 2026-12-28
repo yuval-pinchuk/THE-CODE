@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
+import { playSound } from "../audio/soundEngine";
 import type { CelebrationState } from "@shared/types";
 import type { RewardView } from "../avatar/economy";
 import { useAvatarOptional } from "../avatar/AvatarContext";
@@ -53,6 +55,10 @@ export default function SolveCelebration({
   // Paid FX only for the solver; spectators/losers get Classic (fx_classic particles).
   const fxId = isSolver ? avatar?.equippedFxId ?? "fx_classic" : "fx_classic";
   const themeId = avatar?.equippedThemeId ?? "theme_classic";
+
+  useEffect(() => {
+    if (isSolver) playSound("solve_win");
+  }, [celebration.id, isSolver]);
 
   return (
     <div

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Axis, Grid, LineValues } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { BackPriority, useBackHandler } from "../backStack";
+import { playGuessResult, playSound } from "../audio/soundEngine";
+import SoundQuickToggle from "../components/SoundQuickToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
 import Coins from "../components/Coins";
 import DeductionMatrix, { type SolvedLine } from "../components/DeductionMatrix";
@@ -20,16 +22,32 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
 import { SocialApiError } from "./api";
-import { giveUpDaily, guessDaily, startDaily } from "./api";
+import {
+  giveUpArchive,
+  giveUpDaily,
+  guessArchive,
+  guessDaily,
+  startDaily,
+} from "./api";
 import { challengeNumberLabel, formatSolveTime } from "./format";
 import type { DailyGuess, DailyStartResponse } from "./types";
 
 type Props = {
   attempt: DailyStartResponse;
+  /** Archive runs never show the midnight UTC rollover dialog. */
+  archive?: boolean;
   onExit: () => void;
   onFinished: (next: DailyStartResponse) => void;
   onToast: (message: string) => void;
+  /** Official Daily only: start today's challenge after a midnight forfeit. */
+  onPlayToday?: () => Promise<void>;
 };
+
+/** Next UTC midnight after `serverNow`, for the proactive expiry timer. */
+function nextUtcMidnightAfter(serverNow: number): number {
+  const d = new Date(serverNow);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
 
 function nextEmptyCell(
   grid: (number | null)[][],
@@ -57,7 +75,14 @@ function lineLabel(axis: Axis, index: number): string {
   return axis === "row" ? ROW_LABELS[index] ?? "?" : COL_LABELS[index] ?? "?";
 }
 
-export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }: Props) {
+export default function DailyPlayScreen({
+  attempt,
+  archive = false,
+  onExit,
+  onFinished,
+  onToast,
+  onPlayToday,
+}: Props) {
   const { t } = useI18n();
   const [guesses, setGuesses] = useState<DailyGuess[]>(attempt.guesses ?? []);
   const [guessesCount, setGuessesCount] = useState(attempt.guessesCount);
@@ -70,20 +95,39 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   const [selected, setSelected] = useState<{ row: number; col: number } | null>({ row: 0, col: 0 });
   const [giveUpOpen, setGiveUpOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
+  /** Official Daily only: UTC midnight rolled over while this screen was open. */
+  const [expiredOpen, setExpiredOpen] = useState(false);
+  const [playTodayBusy, setPlayTodayBusy] = useState(false);
   /** Single guess-result popup — replace, never queue, so no duplicate modals. */
   const [guessPopup, setGuessPopup] = useState<Extract<DailyGuess, { kind: "line" }> | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const receivedAt = useRef(Date.now());
-  const notesKey = notesStorageKey("daily", "self", attempt.dailyDate);
+  const notesKey = notesStorageKey(archive ? "archive" : "daily", "self", attempt.dailyDate);
   const [crossed, setCrossed] = useState<boolean[][][] | null>(null);
+  const frozen = expiredOpen;
   const guessVisible =
-    Boolean(guessPopup) && !solveOpen && !giveUpOpen && !exitOpen;
+    Boolean(guessPopup) && !solveOpen && !giveUpOpen && !exitOpen && !expiredOpen;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
   const guessDialogRef = useDialogA11y(guessVisible, () => setGuessPopup(null), guessPopup?.n ?? null);
+  const expiredTitleId = "daily-expired-title";
+  const expiredDialogRef = useDialogA11y(expiredOpen, () => {
+    /* backdrop must not dismiss — Back goes home */
+  });
 
   const n = challengeNumberLabel(attempt.challengeNo);
-  const elapsedMs = Math.max(0, attempt.serverNow - attempt.startedAt + (now - receivedAt.current));
+  const elapsedMs = frozen
+    ? Math.max(0, nextUtcMidnightAfter(attempt.serverNow) - attempt.startedAt)
+    : Math.max(0, attempt.serverNow - attempt.startedAt + (now - receivedAt.current));
   const timer = formatSolveTime(elapsedMs);
+
+  function openExpired() {
+    if (archive || expiredOpen) return;
+    setGuessPopup(null);
+    setSolveOpen(false);
+    setGiveUpOpen(false);
+    setExitOpen(false);
+    setExpiredOpen(true);
+  }
 
   useEffect(() => {
     receivedAt.current = Date.now();
@@ -92,18 +136,54 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   // Reset line filter on new day / new attempt session.
   useEffect(() => {
     setLineFilter("all");
+    setExpiredOpen(false);
   }, [attempt.dailyDate, attempt.challengeNo, attempt.startedAt]);
 
   useEffect(() => {
+    if (frozen) return;
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, []);
+  }, [frozen]);
 
-  useBackHandler(() => setSolveOpen(false), solveOpen, BackPriority.solve);
+  // Proactive UTC midnight timer (official Daily only).
+  useEffect(() => {
+    if (archive) return;
+    const clientOffset = Date.now() - attempt.serverNow;
+    const schedule = () => {
+      const target = nextUtcMidnightAfter(attempt.serverNow) - clientOffset + 500;
+      const delay = Math.max(0, target - Date.now());
+      return window.setTimeout(() => openExpired(), delay);
+    };
+    let timerId = schedule();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      window.clearTimeout(timerId);
+      const midnight = nextUtcMidnightAfter(attempt.serverNow);
+      const serverApprox = Date.now() - clientOffset;
+      if (serverApprox >= midnight) openExpired();
+      else timerId = schedule();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openExpired is stable enough for mount
+  }, [archive, attempt.serverNow, attempt.dailyDate]);
+
+  useBackHandler(() => setSolveOpen(false), solveOpen && !expiredOpen, BackPriority.solve);
   useBackHandler(() => setGuessPopup(null), guessVisible, BackPriority.guessResult);
   useBackHandler(
+    () => {
+      setExpiredOpen(false);
+      onExit();
+    },
+    expiredOpen,
+    BackPriority.confirm,
+  );
+  useBackHandler(
     () => setExitOpen(true),
-    !solveOpen && !giveUpOpen && !exitOpen && !guessVisible,
+    !solveOpen && !giveUpOpen && !exitOpen && !guessVisible && !expiredOpen,
     BackPriority.screen,
   );
 
@@ -144,21 +224,26 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   }
 
   async function reloadFinished() {
+    if (archive) {
+      onExit();
+      return;
+    }
     const next = await startDaily();
     onFinished(next);
   }
 
   async function submitLine(axis: Axis, index: number, values: LineValues) {
-    if (busy) return;
+    if (busy || frozen) return;
     setBusy(true);
     try {
-      const res = await guessDaily({
+      const body = {
         dailyDate: attempt.dailyDate,
-        kind: "line",
+        kind: "line" as const,
         axis,
         index,
         values,
-      });
+      };
+      const res = await (archive ? guessArchive(body) : guessDaily(body));
       const entry: Extract<DailyGuess, { kind: "line" }> = {
         n: res.n,
         kind: "line",
@@ -172,8 +257,11 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       setGuessesCount(res.guessesCount);
       // One popup only — set (replace), never append a second modal.
       setGuessPopup(entry);
+      playGuessResult(entry.gold, entry.silver);
     } catch (err) {
-      if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
+      if (err instanceof SocialApiError && err.code === "daily_expired" && !archive) {
+        openExpired();
+      } else if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
       } else if (err instanceof SocialApiError && err.status === 409) {
         onToast(t("dailyAlreadyEnded"));
@@ -189,14 +277,15 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
   }
 
   async function submitSolve(grid: Grid) {
-    if (busy) return;
+    if (busy || frozen) return;
     setBusy(true);
     try {
-      const res = await guessDaily({
+      const body = {
         dailyDate: attempt.dailyDate,
-        kind: "solve",
+        kind: "solve" as const,
         grid,
-      });
+      };
+      const res = await (archive ? guessArchive(body) : guessDaily(body));
       if (res.status === "solved") {
         setGuessPopup(null);
         onFinished({
@@ -216,8 +305,11 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       setGuesses((prev) => [...prev, { n: res.n, kind: "solve", grid, correct: false }]);
       setGuessesCount(res.guessesCount);
       setWrongSolve(true);
+      playSound("guess_miss");
     } catch (err) {
-      if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
+      if (err instanceof SocialApiError && err.code === "daily_expired" && !archive) {
+        openExpired();
+      } else if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
       } else if (err instanceof SocialApiError && err.status === 409) {
         onToast(t("dailyAlreadyEnded"));
@@ -237,7 +329,9 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
     setGuessPopup(null);
     setBusy(true);
     try {
-      const res = await giveUpDaily(attempt.dailyDate);
+      const res = await (archive
+        ? giveUpArchive(attempt.dailyDate)
+        : giveUpDaily(attempt.dailyDate));
       onFinished({
         ...attempt,
         status: "gave_up",
@@ -249,7 +343,9 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
         serverNow: Date.now(),
       });
     } catch (err) {
-      if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
+      if (err instanceof SocialApiError && err.code === "daily_expired" && !archive) {
+        openExpired();
+      } else if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
         onToast(t("dailyOfflineGuess"));
       } else if (err instanceof SocialApiError && err.status === 409) {
         try {
@@ -260,6 +356,19 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handlePlayToday() {
+    if (!onPlayToday || playTodayBusy) return;
+    setPlayTodayBusy(true);
+    try {
+      await onPlayToday();
+      setExpiredOpen(false);
+    } catch {
+      onToast(t("dailyOfflineGuess"));
+    } finally {
+      setPlayTodayBusy(false);
     }
   }
 
@@ -284,12 +393,18 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
         >
           {timer}
         </span>
+        <SoundQuickToggle />
       </header>
       <div className="daily-play-meta">
         <span>
           <RichText id="dailyGuessesCount" values={{ n: guessesCount }} />
         </span>
-        <button type="button" className="daily-giveup" onClick={() => setGiveUpOpen(true)}>
+        <button
+          type="button"
+          className="daily-giveup"
+          disabled={frozen || busy}
+          onClick={() => setGiveUpOpen(true)}
+        >
           {t("dailyGiveUp")}
         </button>
       </div>
@@ -325,8 +440,8 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
               storageKey={notesKey}
               solvedLines={solvedLines}
               onCrossedChange={setCrossed}
-              canOfferSolve
-              busy={busy}
+              canOfferSolve={!frozen}
+              busy={busy || frozen}
               onSolveBoard={(grid) => {
                 void submitSolve(grid);
               }}
@@ -375,8 +490,8 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
       </div>
 
       <GuessPanel
-        disabled={busy}
-        myTurn
+        disabled={busy || frozen}
+        myTurn={!frozen}
         crossed={crossed}
         queued={null}
         onQueue={() => {}}
@@ -385,6 +500,7 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
           void submitLine(axis, index, values);
         }}
         onOpenSolve={() => {
+          if (frozen) return;
           setSolveGrid(emptyGrid());
           setSelected({ row: 0, col: 0 });
           setSolveOpen(true);
@@ -524,6 +640,57 @@ export default function DailyPlayScreen({ attempt, onExit, onFinished, onToast }
             onExit();
           }}
         />
+      ) : null}
+
+      {expiredOpen ? (
+        <div
+          ref={expiredDialogRef}
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            // Backdrop tap must not dismiss the rollover dialog.
+            event.stopPropagation();
+          }}
+        >
+          <div
+            className="modal daily-expired"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={expiredTitleId}
+          >
+            <h2 id={expiredTitleId} data-dialog-initial-focus="" tabIndex={-1}>
+              {t("dailyExpiredTitle")}
+            </h2>
+            <p className="daily-expired-body">
+              <RichText id="dailyExpiredBody" values={{ utc: "UTC" }} />
+            </p>
+            <div className="btn-row daily-expired-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ minHeight: 44, width: "auto", flex: "0 0 auto" }}
+                disabled={playTodayBusy || !onPlayToday}
+                onClick={() => {
+                  void handlePlayToday();
+                }}
+              >
+                {t("dailyExpiredPlayToday")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ minHeight: 44, width: "auto", flex: "0 0 auto" }}
+                disabled={playTodayBusy}
+                onClick={() => {
+                  setExpiredOpen(false);
+                  onExit();
+                }}
+              >
+                {t("dailyExpiredBackHome")}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </section>
   );

@@ -47,6 +47,10 @@ export type DailyStatusResponse = {
   serverNow: number;
   streak: DailyStreakView;
   result: DailyStatusResult | null;
+  /** Wave 1: streak freezes owned (0 when guest row missing). */
+  streakFreeze?: number;
+  /** Wave 1: show the non-blocking freeze banner once. */
+  freezeNotice?: boolean;
 };
 
 export type DailyStartInProgress = {

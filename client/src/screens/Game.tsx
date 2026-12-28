@@ -5,6 +5,7 @@ import { useChatSheetOpen } from "../chatGate";
 import { useConfirmOpen } from "../dialogGate";
 import { useSettingsSheetOpen } from "../settingsGate";
 import { pulseVibration } from "../vibration";
+import { playGuessResult, playSound } from "../audio/soundEngine";
 import type {
   Axis,
   Grid,
@@ -52,6 +53,13 @@ import StatusText from "../i18n/StatusText";
 import PlayerName, { isComputerName, shownPlayerName } from "../components/PlayerName";
 import { useDialogA11y } from "../useDialogA11y";
 import { canContinueAfterSolve, isSoloWinOverBots } from "../celebrationContinue";
+import { fetchConsumables, requestVaultHint } from "../shop/consumablesApi";
+import { SocialApiError } from "../social/api";
+import { useSocialOptional } from "../social/SocialContext";
+import { readDeviceToken } from "../social/storage";
+import { safeLocalStorage } from "../safeStorage";
+
+const ROOM_SESSION_KEY = "ofiny_session_token";
 
 type Props = {
   state: PublicRoomState;
@@ -136,11 +144,15 @@ export default function Game({
   onBackToResults,
 }: Props) {
   const { t } = useI18n();
+  const social = useSocialOptional();
   const [view, setView] = useState<"notes" | "history" | "code">("notes");
   useEffect(() => {
     if (tourView) setView(tourView);
   }, [tourView]);
   const [solveOpen, setSolveOpen] = useState(false);
+  const [vaultHintCount, setVaultHintCount] = useState(0);
+  const [hintUsedThisRound, setHintUsedThisRound] = useState(false);
+  const [hintToast, setHintToast] = useState<string | null>(null);
   const [circleOpen, setCircleOpen] = useState(false);
   // Guess results waiting to be shown; the first one is on screen.
   const [guessPopups, setGuessPopups] = useState<GuessHistoryEntry[]>([]);
@@ -179,6 +191,35 @@ export default function Game({
 
   const me = state.players.find((p) => p.id === playerId);
   const hasSolved = Boolean(me?.hasSolved);
+  const showVaultHint =
+    Boolean(state.vsComputer) &&
+    !tour &&
+    Boolean(social?.account) &&
+    Boolean(readDeviceToken()) &&
+    Boolean(me?.socialUserId);
+
+  useEffect(() => {
+    setHintUsedThisRound(false);
+    setHintToast(null);
+  }, [state.roundId]);
+
+  useEffect(() => {
+    if (!showVaultHint) {
+      setVaultHintCount(0);
+      return;
+    }
+    let cancelled = false;
+    void fetchConsumables()
+      .then((inv) => {
+        if (!cancelled) setVaultHintCount(inv.vaultHint);
+      })
+      .catch(() => {
+        /* offline / guest — hide by leaving count 0 without crashing */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showVaultHint, state.roundId]);
   const celebrationKey = state.celebration
     ? state.celebration.id ||
       `${state.celebration.solverId}:${state.celebration.targetId}`
@@ -365,6 +406,7 @@ export default function Game({
   useEffect(() => {
     if (!wrongSolveFlash || settingsSheet || chatSheet) return;
     pulseVibration([40, 40, 80]);
+    playSound("guess_miss");
     const t = window.setTimeout(() => setWrongSolveFlash(false), 1400);
     return () => window.clearTimeout(t);
   }, [wrongSolveFlash, settingsSheet, chatSheet]);
@@ -372,6 +414,13 @@ export default function Game({
   useEffect(() => {
     if (!myTurn) setSolveOpen(false);
   }, [myTurn]);
+
+  const soundedPopupId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!guessVisible || !guessPopup || soundedPopupId.current === guessPopup.id) return;
+    soundedPopupId.current = guessPopup.id;
+    playGuessResult(guessPopup.gold, guessPopup.silver);
+  }, [guessVisible, guessPopup]);
 
   // Drop any queued guess when the round changes or this player is out of the round.
   useEffect(() => {
@@ -682,7 +731,64 @@ export default function Game({
               canOfferSolve={myTurn}
               busy={busy}
               onSolveBoard={onSolve}
+              vaultHint={
+                showVaultHint
+                  ? {
+                      count: vaultHintCount,
+                      disabled:
+                        state.phase !== "playing" ||
+                        hasSolved ||
+                        showCelebration ||
+                        vaultHintCount <= 0 ||
+                        hintUsedThisRound,
+                      used: hintUsedThisRound,
+                      onRequest: async (knownCells) => {
+                        const playerToken =
+                          safeLocalStorage.getItem(ROOM_SESSION_KEY) ?? "";
+                        const roundId = state.roundId ?? "";
+                        if (!playerToken || !roundId) {
+                          throw new SocialApiError(403, "HINT_NOT_ALLOWED_IN_MODE");
+                        }
+                        return requestVaultHint({
+                          playerId,
+                          playerToken,
+                          roundId,
+                          knownCells,
+                        });
+                      },
+                      onSuccess: () => {
+                        setHintUsedThisRound(true);
+                        setVaultHintCount((n) => Math.max(0, n - 1));
+                        setHintToast(null);
+                      },
+                      onBoardReset: () => {
+                        setHintUsedThisRound(false);
+                        setHintToast(null);
+                      },
+                      onError: (code) => {
+                        if (code === "HINT_ALREADY_USED") {
+                          setHintUsedThisRound(true);
+                          setHintToast(t("hintUsed"));
+                        } else if (code === "NO_HINTS_LEFT") {
+                          setVaultHintCount(0);
+                          setHintToast(t("hintNoLeft"));
+                        } else if (code === "HINT_NOT_ALLOWED_IN_MODE") {
+                          setHintToast(t("vaultHintDesc"));
+                        } else if (code === "offline") {
+                          setHintToast(t("toolsOffline"));
+                        } else {
+                          setHintToast(t("toolsOffline"));
+                        }
+                      },
+                    }
+                  : undefined
+              }
             />
+            {hintToast ? (
+              <p className="daily-archive-note" role="status" aria-live="polite">
+                {hintToast}
+              </p>
+            ) : null}
             </div>
           </>
         )}

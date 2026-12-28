@@ -18,6 +18,10 @@ import { legalPageHref } from "../roomUrl";
 import { registerSettingsSheet } from "../settingsGate";
 import type { SettingsMode } from "../settingsSurface";
 import { setVibrationEnabled, vibrationEnabled } from "../vibration";
+import { playSound } from "../audio/soundEngine";
+import { setSoundEnabled } from "../audio/soundPref";
+import { useSoundEnabled } from "../audio/useSoundEnabled";
+import SoundQuickToggle from "./SoundQuickToggle";
 import { useDialogA11y } from "../useDialogA11y";
 import ConfirmDialog from "./ConfirmDialog";
 import {
@@ -125,6 +129,7 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
   const [failure, setFailure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [vibrate, setVibrate] = useState(() => vibrationEnabled());
+  const sound = useSoundEnabled();
   const [showTurn, setShowTurn] = useState(false);
   const [hidePresence, setHidePresenceLocal] = useState(
     () => social?.account?.hidePresence ?? false,
@@ -246,6 +251,12 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
     setVibrationEnabled(next);
   }
 
+  function toggleSound() {
+    const next = !sound;
+    setSoundEnabled(next);
+    if (next) playSound("guess_hit");
+  }
+
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (!midGame || event.button !== 0) return;
     drag.current = { y: event.clientY, pointerId: event.pointerId };
@@ -335,6 +346,14 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
         ) : null}
 
         <div className="settings-body">
+          {midGame ? (
+            <div className="settings-row settings-static-row settings-sound-quick">
+              <span className="settings-row-copy">
+                <span className="settings-row-label">{t("settingsSound")}</span>
+              </span>
+              <SoundQuickToggle />
+            </div>
+          ) : null}
           <h3 className="settings-section">{t("settingsNotifications")}</h3>
           {view.kind === "ios-install" ? <p className="settings-note">{t("alertsIos")}</p> : null}
           {view.kind === "unsupported" ? <p className="settings-note">{t("alertsUnsupported")}</p> : null}
@@ -410,6 +429,7 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
             </div>
           </div>
           <SwitchRow label={t("vibration")} checked={vibrate} disabled={false} onToggle={toggleVibrate} />
+          <SwitchRow label={t("settingsSound")} checked={sound} disabled={false} onToggle={toggleSound} />
           {!midGame && social ? (
             <>
               <h3 className="settings-section">{t("yourHandle")}</h3>

@@ -337,9 +337,9 @@ function AppShell() {
     if (!onHome && !postGame) return;
     const key = `${playerId}:${onHome ? "home" : state?.roundId ?? "game"}`;
     if (settlementFetchRef.current === key) return;
-    settlementFetchRef.current = key;
-    const sessionToken = localStorage.getItem(SESSION_KEY) ?? "";
+    const sessionToken = safeLocalStorage.getItem(SESSION_KEY) ?? "";
     if (!sessionToken) return;
+    settlementFetchRef.current = key;
     let cancelled = false;
     void fetchPendingSettlements(playerId, sessionToken).then((items) => {
       if (cancelled || items.length === 0) return;
@@ -1798,7 +1798,7 @@ function AppShell() {
           onDismiss={() => {
             const ids = settlementPopup.map((item) => item.roundId);
             setSettlementPopup(null);
-            const sessionToken = localStorage.getItem(SESSION_KEY) ?? "";
+            const sessionToken = safeLocalStorage.getItem(SESSION_KEY) ?? "";
             void ackPendingSettlements(playerId, ids, sessionToken);
           }}
         />

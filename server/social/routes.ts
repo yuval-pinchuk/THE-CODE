@@ -154,7 +154,10 @@ function emitInviteExpired(
   }
 }
 
-function clientIp(req: Request): string {
+/** Prefer Fly's trusted client IP; fall back to XFF / socket (dev/tests). */
+export function clientIp(req: Request): string {
+  const fly = req.headers["fly-client-ip"];
+  if (typeof fly === "string" && fly.trim()) return fly.trim();
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.trim()) {
     return forwarded.split(",")[0]!.trim();

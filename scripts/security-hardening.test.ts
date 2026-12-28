@@ -28,7 +28,8 @@ import {
   allowAccountRecover,
   resetRateLimitsForTests,
 } from "../server/social/rateLimit.ts";
-import { mountSocialRoutes } from "../server/social/routes.ts";
+import { clientIp, mountSocialRoutes } from "../server/social/routes.ts";
+import type { Request } from "express";
 import { closeSocialDb, resetSocialDbForTests } from "../server/db/index.ts";
 import { ErrorBoundary } from "../client/src/ErrorBoundary.tsx";
 import { joinRoom, clearRoomsForTests } from "../server/rooms.ts";
@@ -310,6 +311,11 @@ describe("settlement session auth", { concurrency: false }, () => {
     const app = readFileSync(path.join(rootDir, "client/src/App.tsx"), "utf8");
     assert.match(app, /fetchPendingSettlements\(playerId,\s*sessionToken\)/);
     assert.match(app, /ackPendingSettlements\(playerId,\s*(?:ids|zero|alreadyDone),\s*sessionToken\)/);
+    assert.match(app, /safeLocalStorage\.getItem\(SESSION_KEY\)/);
+    // Mark the fetch key only after a session token is available.
+    const tokenGate = app.indexOf("safeLocalStorage.getItem(SESSION_KEY)");
+    const markKey = app.indexOf("settlementFetchRef.current = key");
+    assert.ok(tokenGate > 0 && markKey > tokenGate);
   });
 });
 
@@ -321,6 +327,23 @@ describe("account bootstrap/recover rate limits", { concurrency: false }, () => 
 
   after(() => {
     closeSocialDb({ unlink: true });
+  });
+
+  test("fly-client-ip takes precedence over x-forwarded-for", () => {
+    const req = {
+      headers: {
+        "fly-client-ip": " 203.0.113.10 ",
+        "x-forwarded-for": "198.51.100.1, 198.51.100.2",
+      },
+      socket: { remoteAddress: "127.0.0.1" },
+    } as unknown as Request;
+    assert.equal(clientIp(req), "203.0.113.10");
+
+    const xffOnly = {
+      headers: { "x-forwarded-for": "198.51.100.9, 10.0.0.1" },
+      socket: { remoteAddress: "127.0.0.1" },
+    } as unknown as Request;
+    assert.equal(clientIp(xffOnly), "198.51.100.9");
   });
 
   test("allowAccountRecover is stricter than bootstrap", () => {
@@ -485,5 +508,22 @@ describe("process handler wiring source guards", () => {
     assert.match(src, /NINE_LOCK_DISABLE_PROCESS_HANDLERS/);
     assert.match(src, /shuttingDown/);
     assert.match(src, /forced exit after timeout/);
+  });
+});
+
+describe("CSP-safe index.html (no inline scripts)", () => {
+  test("index.html has no inline script bodies or on* handlers", () => {
+    const html = readFileSync(path.join(rootDir, "client/index.html"), "utf8");
+    assert.match(html, /<script src="\/locale-init\.js"><\/script>/);
+    assert.match(html, /<link rel="stylesheet" href="\/fonts\/fonts\.css" \/>/);
+    assert.doesNotMatch(html, /media=["']print["']/);
+    assert.doesNotMatch(html, /\son\w+\s*=/);
+    // External script tags only — no inline <script>...</script> bodies.
+    const inlineBodies = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi)];
+    assert.equal(inlineBodies.length, 0, "expected zero inline <script> bodies");
+    const localeInit = readFileSync(path.join(rootDir, "client/public/locale-init.js"), "utf8");
+    assert.match(localeInit, /ninelock_locale/);
+    assert.match(localeInit, /try\s*\{/);
+    assert.match(localeInit, /localStorage\.getItem/);
   });
 });

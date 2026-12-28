@@ -618,6 +618,9 @@ export function giveUpDaily(
   }
 
   const today = utcDateString(nowMs);
+  if (dailyDate > today) {
+    return { ok: false, status: 400, code: "invalid_guess" };
+  }
   const run = db.transaction(() => {
     forfeitExpiredAttempts(db, userId, today);
     if (dailyDate < today) {

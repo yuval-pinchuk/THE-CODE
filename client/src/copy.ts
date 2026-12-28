@@ -856,6 +856,7 @@ export const copy = {
   archiveOfficialSolved: "Solved",
   archiveContinue: "Continue",
   archiveUnlock: "Unlock with 1 ticket",
+  archiveNoTickets: "No Archive Tickets left",
   archiveNote: "Archive run · no ranking, no coins",
   dailyExpiredTitle: "Daily challenge ended",
   dailyExpiredBody:
@@ -865,6 +866,7 @@ export const copy = {
   hintButton: "Hint",
   hintConfirm: "Use a hint? One cell will be revealed.",
   hintUsed: "The hint was already used in this game",
+  hintNoLeft: "No Vault Hints left",
   weekendTitle: "Weekend Challenge",
   weekendTwistA: "Row X revealed · up to 4 guesses",
   weekendTwistB: "Each row and column only once",

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Axis, LineValues } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import { playSound } from "../audio/soundEngine";
 import DigitTray from "./DigitTray";
 import { clearDigit, nextEmptyIndex, placeDigit } from "../digitPlace";
 import { useI18n } from "../i18n/I18nProvider";
@@ -77,6 +78,7 @@ export default function GuessPanel({
   const blocked = useMemo(() => blockedDigits(line, crossed), [line, crossed]);
 
   function chooseLine(choice: LineChoice) {
+    playSound("tap");
     // Drop any picked digit that can't go in the new line.
     const nextBlocked = blockedDigits(choice, crossed);
     setLine(choice);

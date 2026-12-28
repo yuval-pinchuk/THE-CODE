@@ -21,6 +21,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
 import { formatSolveTime } from "../daily/format";
+import { playGuessResult, playSound } from "../audio/soundEngine";
 import { SocialApiError, giveUpWeekend, guessWeekend } from "./api";
 import {
   WEEKEND_LINE_GUESS_MAX,
@@ -264,6 +265,7 @@ export default function WeekendPlayScreen({
       setGuesses((prev) => [...prev, entry]);
       setGuessesCount(res.guessesCount);
       if (res.lineGuessesLocked) setServerLinesLocked(true);
+      playGuessResult(entry.gold, entry.silver);
       // One popup only — set (replace), never append a second modal.
       setGuessPopup(entry);
     } catch (err) {
@@ -304,6 +306,7 @@ export default function WeekendPlayScreen({
       setGuesses((prev) => [...prev, { n: res.n, kind: "solve", grid, correct: false }]);
       setGuessesCount(res.guessesCount);
       if (res.lineGuessesLocked) setServerLinesLocked(true);
+      playSound("guess_miss");
       setWrongSolve(true);
     } catch (err) {
       await handleError(err);

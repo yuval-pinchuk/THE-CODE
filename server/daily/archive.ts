@@ -192,8 +192,15 @@ export function startArchive(
         data: { ...archivePayload(secret, existing, nowMs), archive: true as const },
       };
     }
-    if (!consumeItem(db, userId, "archive_ticket", nowMs, `archive:${date}`)) {
-      return { err: { ok: false, status: 400, code: "NO_TICKETS_LEFT" } as DailyErr };
+    // Official Daily solved dates replay for free — never consume an Archive Ticket.
+    const official = db
+      .prepare(`SELECT status FROM daily_attempts WHERE user_id = ? AND daily_date = ?`)
+      .get(userId, date) as { status: string } | undefined;
+    const freeReplay = official?.status === "solved";
+    if (!freeReplay) {
+      if (!consumeItem(db, userId, "archive_ticket", nowMs, `archive:${date}`)) {
+        return { err: { ok: false, status: 400, code: "NO_TICKETS_LEFT" } as DailyErr };
+      }
     }
     const challengeNo = challengeNoForDate(date);
     db.prepare(

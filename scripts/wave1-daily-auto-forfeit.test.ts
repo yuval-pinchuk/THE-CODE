@@ -229,4 +229,52 @@ describe("wave1 daily auto-forfeit", () => {
     if (bad.ok) throw new Error("expected invalid");
     assert.equal(bad.code, "invalid_guess");
   });
+
+  test("giveUpDaily with future dailyDate is 400 invalid_guess", () => {
+    const user = makeUser();
+    const db = getSocialDb();
+    const now = Date.UTC(2026, 11, 21, 12, 0, 0);
+    const bad = giveUpDaily(db, user.id, "2026-12-22", now);
+    assert.equal(bad.ok, false);
+    if (bad.ok) throw new Error("expected invalid");
+    assert.equal(bad.code, "invalid_guess");
+    assert.equal(bad.status, 400);
+  });
+
+  test("official solved archive date does not consume archive_ticket", () => {
+    const user = makeUser();
+    const db = getSocialDb();
+    const mon = Date.UTC(2026, 11, 21, 12, 0, 0);
+    startDaily(db, user.id, mon);
+    submitDailyGuess(
+      db,
+      user.id,
+      {
+        dailyDate: "2026-12-21",
+        kind: "solve",
+        grid: generateDailyCode(SECRET, "2026-12-21"),
+      },
+      mon + 1000,
+    );
+    const tue = Date.UTC(2026, 11, 22, 12, 0, 0);
+    buyConsumable(db, user.id, "archive_ticket", "arch-free-01", tue);
+    assert.equal(getInventory(db, user.id, tue).archiveTicket, 1);
+
+    const started = startArchive(db, user.id, "2026-12-21", tue);
+    assert.equal(started.ok, true);
+    if (!started.ok) throw new Error("archive");
+    assert.equal(started.data.archive, true);
+    assert.equal(started.data.status, "in_progress");
+    assert.equal(
+      getInventory(db, user.id, tue).archiveTicket,
+      1,
+      "official solved must not decrement archive_ticket",
+    );
+
+    const list = listArchiveDates(db, user.id, tue);
+    // After unlock, archive row is in_progress (not official_solved label).
+    const monRow = list.find((r) => r.date === "2026-12-21");
+    assert.ok(monRow);
+    assert.equal(monRow!.state, "in_progress");
+  });
 });

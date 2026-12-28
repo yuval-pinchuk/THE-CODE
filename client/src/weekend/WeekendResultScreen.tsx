@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { playSound } from "../audio/soundEngine";
 import Avatar from "../components/Avatar";
 import LabeledGrid from "../components/LabeledGrid";
 import { useAvatar } from "../avatar/AvatarContext";
@@ -89,8 +90,10 @@ export default function WeekendResultScreen({
     setAwarded(reward.awarded);
     setCapped(reward.capped);
     setDuplicate(reward.duplicate);
+    if (!reward.duplicate) playSound("solve_win");
     if (!reward.duplicate && reward.awarded > 0 && !reduced) {
       onCoinAnim(true);
+      playSound("coin_tick");
       const timer = window.setTimeout(() => onCoinAnim(false), 900);
       return () => {
         window.clearTimeout(timer);

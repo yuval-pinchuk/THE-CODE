@@ -26,6 +26,21 @@ export type { SolvedLine };
 export const LONG_PRESS_LOCK_MS = 1000;
 const LONG_PRESS_MOVE_PX = 10;
 
+export type VaultHintControls = {
+  /** Remaining Vault Hints in inventory (shown beside the button). */
+  count: number;
+  /** Disable when phase≠playing, count≤0, already used, or request in flight. */
+  disabled: boolean;
+  /** After a successful hint this round — button shows hintUsed. */
+  used: boolean;
+  onRequest: (knownCells: number[]) => Promise<{ row: number; col: number; digit: number }>;
+  /** Called after a successful reveal so the parent can decrement inventory / mark used. */
+  onSuccess: () => void;
+  onError: (code: string) => void;
+  /** Notes board reset — clear local used flag (server still enforces one hint/round). */
+  onBoardReset?: () => void;
+};
+
 type Props = {
   storageKey: string;
   solvedLines?: SolvedLine[];
@@ -37,6 +52,8 @@ type Props = {
   canOfferSolve?: boolean;
   busy?: boolean;
   onSolveBoard?: (grid: Grid) => void;
+  /** Vs Computer + signed-in only — omit entirely elsewhere. */
+  vaultHint?: VaultHintControls;
 };
 
 /** Spoken cell id: "A X", not "A-X". The hyphen form is only the visible header. */
@@ -149,10 +166,14 @@ export default function DeductionMatrix({
   canOfferSolve = false,
   busy = false,
   onSolveBoard,
+  vaultHint,
 }: Props) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmHint, setConfirmHint] = useState(false);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [hintCell, setHintCell] = useState<{ row: number; col: number } | null>(null);
   const [live, setLive] = useState("");
   const pendingLive = useRef<NoteEvent | null>(null);
   const notesRef = useRef(notes);
@@ -161,6 +182,8 @@ export default function DeductionMatrix({
   onLockedChangeRef.current = onLockedChange;
   const onCrossedChangeRef = useRef(onCrossedChange);
   onCrossedChangeRef.current = onCrossedChange;
+  const vaultHintRef = useRef(vaultHint);
+  vaultHintRef.current = vaultHint;
   const lastSentLocked = useRef<string>("");
   const solvedRef = useRef(solvedLines);
   solvedRef.current = solvedLines;
@@ -187,6 +210,9 @@ export default function DeductionMatrix({
     longPressDone.current = false;
     setNotes(loadNotes(storageKey));
     setConfirmReset(false);
+    setConfirmHint(false);
+    setHintBusy(false);
+    setHintCell(null);
     lastSentLocked.current = "";
   }, [storageKey]);
 
@@ -262,9 +288,47 @@ export default function DeductionMatrix({
     clearLongPress();
     longPressDone.current = false;
     setConfirmReset(false);
+    setHintCell(null);
     setLive("");
     pendingLive.current = null;
     setNotes(resetNotes(solvedRef.current));
+    vaultHintRef.current?.onBoardReset?.();
+  }
+
+  function knownCellsFromNotes(state: NotesState): number[] {
+    const cells: number[] = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        if (state.locked[r][c] !== null) cells.push(r * 3 + c);
+      }
+    }
+    return cells;
+  }
+
+  async function applyVaultHint() {
+    const controls = vaultHintRef.current;
+    if (!controls || hintBusy) return;
+    setConfirmHint(false);
+    setHintBusy(true);
+    try {
+      const result = await controls.onRequest(knownCellsFromNotes(notesRef.current));
+      setNotes((prev) => {
+        const locked = lockDigit(prev, result.row, result.col, result.digit - 1);
+        if (locked.notes !== prev) pendingLive.current = locked.event;
+        return locked.notes;
+      });
+      setHintCell({ row: result.row, col: result.col });
+      playSound("guess_hit");
+      controls.onSuccess();
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code: unknown }).code)
+          : "error";
+      controls.onError(code);
+    } finally {
+      setHintBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -276,6 +340,13 @@ export default function DeductionMatrix({
   }, [confirmReset]);
 
   const completeGrid = useMemo(() => completeBoardGrid(notes), [notes]);
+  const hintDisabled =
+    !vaultHint ||
+    vaultHint.disabled ||
+    vaultHint.used ||
+    vaultHint.count <= 0 ||
+    hintBusy ||
+    busy;
 
   const actions = (
     <div className="deduction-actions">
@@ -289,17 +360,40 @@ export default function DeductionMatrix({
           {t("solve")}
         </button>
       ) : null}
-      <button
-        type="button"
-        className="btn btn-secondary deduction-reset"
-        aria-disabled={!boardHasMarks(notes)}
-        onClick={() => {
-          if (!boardHasMarks(notes)) return;
-          setConfirmReset(true);
-        }}
-      >
-        {t("resetNotes")}
-      </button>
+      <div className="deduction-actions-secondary">
+        <button
+          type="button"
+          className="btn btn-secondary deduction-reset"
+          aria-disabled={!boardHasMarks(notes)}
+          onClick={() => {
+            if (!boardHasMarks(notes)) return;
+            setConfirmReset(true);
+          }}
+        >
+          {t("resetNotes")}
+        </button>
+        {vaultHint ? (
+          <button
+            type="button"
+            className="btn btn-secondary vault-hint-btn"
+            disabled={hintDisabled}
+            aria-label={`${t("hintButton")} ${vaultHint.count}`}
+            onClick={() => {
+              if (hintDisabled) return;
+              setConfirmHint(true);
+            }}
+          >
+            {vaultHint.used ? (
+              t("hintUsed")
+            ) : (
+              <>
+                {t("hintButton")}{" "}
+                <bdi dir="ltr">{vaultHint.count}</bdi>
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 
@@ -323,12 +417,14 @@ export default function DeductionMatrix({
             {COL_LABELS.map((colLabel, c) => {
               const lockedDigit = notes.locked[r][c];
               const cellSpoken = spokenCell(colLabel, rowLabel);
+              const isHintCell =
+                hintCell !== null && hintCell.row === r && hintCell.col === c;
               if (lockedDigit !== null) {
                 return (
                   <div
                     key={`${rowLabel}${colLabel}`}
                     data-cell={`${colLabel}-${rowLabel}`}
-                    className="deduction-cell locked"
+                    className={`deduction-cell locked${isHintCell ? " hint-cell" : ""}`}
                   >
                     <button
                       type="button"
@@ -355,7 +451,7 @@ export default function DeductionMatrix({
                 <div
                   key={`${rowLabel}${colLabel}`}
                   data-cell={`${colLabel}-${rowLabel}`}
-                  className="deduction-cell"
+                  className={`deduction-cell${isHintCell ? " hint-cell" : ""}`}
                 >
                   <div className="deduction-mini">
                     {Array.from({ length: 9 }, (_, i) => {
@@ -416,6 +512,16 @@ export default function DeductionMatrix({
           destructive
           onCancel={() => setConfirmReset(false)}
           onConfirm={reset}
+        />
+      ) : null}
+      {confirmHint ? (
+        <ConfirmDialog
+          message={t("hintConfirm")}
+          confirmLabel={t("hintButton")}
+          onCancel={() => setConfirmHint(false)}
+          onConfirm={() => {
+            void applyVaultHint();
+          }}
         />
       ) : null}
     </div>

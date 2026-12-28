@@ -851,6 +851,7 @@ export const hebrew: Record<MessageKey, string> = {
   archiveOfficialSolved: "נפתר",
   archiveContinue: "להמשיך",
   archiveUnlock: "פתיחה בכרטיס אחד",
+  archiveNoTickets: "אין כרטיסי ארכיון",
   archiveNote: "משחק ארכיון · ללא דירוג וללא מטבעות",
   dailyExpiredTitle: "האתגר היומי הסתיים",
   dailyExpiredBody:
@@ -860,6 +861,7 @@ export const hebrew: Record<MessageKey, string> = {
   hintButton: "רמז",
   hintConfirm: "להשתמש ברמז? ייחשף תא אחד.",
   hintUsed: "הרמז כבר נוצל במשחק הזה",
+  hintNoLeft: "אין רמזים במלאי",
   // Wave 1 · Weekend Challenge
   weekendTitle: "אתגר סופ״ש",
   weekendTwistA: "שורה X חשופה · עד 4 ניחושים",

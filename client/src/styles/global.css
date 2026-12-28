@@ -6599,11 +6599,37 @@ html[dir="rtl"] .chat-send svg {
   --hint-ring: #f5c518;
 }
 
-/* Sound quick mute (Daily / Weekend header) */
-.sound-quick-toggle { inline-size: 44px; block-size: 44px; display: inline-grid; place-items: center; border-radius: 50%;
-  border: 2px solid rgba(11, 61, 74, 0.18); background: var(--cream); color: var(--navy); flex: 0 0 auto; width: auto; }
+/* Sound quick mute (Daily / Weekend header) — keep ≥44×44 touch target */
+.sound-quick-toggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid rgba(11, 61, 74, 0.18);
+  background: var(--cream);
+  color: var(--navy);
+}
 .sound-quick-toggle[aria-pressed="true"] { color: var(--muted); }
 .sound-quick-toggle svg { inline-size: 22px; block-size: 22px; }
+
+/* Vault hint beside Reset notes — never stretch full-width under .btn */
+.deduction-actions-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+.deduction-actions-secondary .btn,
+.deduction-actions .vault-hint-btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
 
 /* Shop · Tools tab */
 .tools-list { display: flex; flex-direction: column; gap: 10px; padding: 4px 12px 16px; }

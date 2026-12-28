@@ -85,9 +85,14 @@ export default function ArchiveModal({ open, onClose, onStarted, onToast }: Prop
       onStarted(started);
       onClose();
     } catch (err) {
-      if (err instanceof SocialApiError && err.code === "ARCHIVE_DATE_INVALID") {
+      if (err instanceof SocialApiError && err.code === "NO_TICKETS_LEFT") {
+        onToast(t("archiveNoTickets"));
+      } else if (
+        err instanceof SocialApiError &&
+        (err.code === "offline" || err.status === 0)
+      ) {
         onToast(t("toolsOffline"));
-      } else if (err instanceof SocialApiError && (err.code === "offline" || err.status === 0)) {
+      } else if (err instanceof SocialApiError && err.code === "ARCHIVE_DATE_INVALID") {
         onToast(t("toolsOffline"));
       } else {
         onToast(t("toolsOffline"));
@@ -118,12 +123,11 @@ export default function ArchiveModal({ open, onClose, onStarted, onToast }: Prop
         {offline ? <p className="daily-archive-note">{t("toolsOffline")}</p> : null}
         <ul className="daily-archive-list">
           {rows.map((row) => {
-            const action =
-              row.state === "in_progress" || row.state === "gave_up"
-                ? t("archiveContinue")
-                : row.state === "solved"
-                  ? t("archiveContinue")
-                  : t("archiveUnlock");
+            // Ticket only for unplayed / official incomplete (gave_up). Official
+            // solved and existing archive rows never claim a ticket in the CTA.
+            const needsTicket =
+              row.state === "unplayed" || row.state === "incomplete";
+            const action = needsTicket ? t("archiveUnlock") : t("archiveContinue");
             return (
               <li key={row.date} className="daily-archive-row">
                 <div className="daily-archive-copy">

@@ -84,3 +84,43 @@ export function newRequestId(): string {
   if (cryptoApi && typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
   return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
+
+export type VaultHintResult = { row: number; col: number; digit: number };
+
+/** Vs Computer only — session auth via playerToken; social inventory via Bearer. */
+export async function requestVaultHint(body: {
+  playerId: string;
+  playerToken: string;
+  roundId: string;
+  knownCells: number[];
+}): Promise<VaultHintResult> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  const token = readDeviceToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let res: Response;
+  try {
+    res = await fetch(`${socialServerUrl()}/api/game/hint`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new SocialApiError(0, "offline");
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new SocialApiError(res.status, String(data.code ?? "error"));
+  }
+  const row = data.row;
+  const col = data.col;
+  const digit = data.digit;
+  if (
+    typeof row !== "number" ||
+    typeof col !== "number" ||
+    typeof digit !== "number"
+  ) {
+    throw new SocialApiError(500, "invalid");
+  }
+  return { row, col, digit };
+}

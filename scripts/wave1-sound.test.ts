@@ -80,6 +80,12 @@ describe("wave1 sound pref + engine", () => {
     assert.match(toggle, /aria-pressed=\{muted\}/);
     assert.match(settings, /settingsSound/);
     assert.match(css, /\.sound-quick-toggle[\s\S]*inline-size:\s*44px/);
+    assert.match(css, /\.sound-quick-toggle[\s\S]*min-inline-size:\s*44px/);
+    assert.match(css, /\.sound-quick-toggle[\s\S]*min-block-size:\s*44px/);
     assert.match(css, /\.sound-quick-toggle[\s\S]*flex:\s*0\s+0\s+auto/);
+    assert.doesNotMatch(
+      css.match(/\.sound-quick-toggle\s*\{[^}]+\}/)?.[0] ?? "",
+      /width:\s*auto/,
+    );
   });
 });

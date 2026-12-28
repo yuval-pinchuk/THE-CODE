@@ -144,6 +144,8 @@ type SheetProps = {
   locals: ChatLocalRow[];
   online: boolean;
   rateLimited: boolean;
+  /** Which rate-limit banner to show — never both. */
+  rateLimitKind?: "chat" | "sticker" | null;
   selfAvatar: AvatarConfig;
   /** Current room players — used to map chat sender → social identity (#131). */
   players: PublicPlayer[];
@@ -179,6 +181,7 @@ export default function RoomChatSheet({
   locals,
   online,
   rateLimited,
+  rateLimitKind = null,
   selfAvatar,
   players,
   onMuteChange,
@@ -521,7 +524,7 @@ export default function RoomChatSheet({
             ) : null}
             {rateLimited ? (
               <div className="chat-rate" role="status">
-                {t("chatRateLimited")} {t("stickerRateLimited")}
+                {rateLimitKind === "sticker" ? t("stickerRateLimited") : t("chatRateLimited")}
               </div>
             ) : null}
 

@@ -1143,7 +1143,7 @@ button {
 
 .wrong-solve-arm {
   fill: none;
-  stroke: var(--coral-deep);
+  stroke: var(--bt-wrong, var(--coral-deep));
   stroke-width: 14;
   stroke-linecap: round;
   stroke-dasharray: 90;
@@ -1163,7 +1163,7 @@ button {
   font-family: var(--font-display);
   font-size: 1.85rem;
   font-weight: 700;
-  color: var(--coral-deep);
+  color: var(--bt-wrong, var(--coral-deep));
   letter-spacing: 0.04em;
   text-transform: uppercase;
   animation: wrong-label-pop 0.35s ease 0.2s both;
@@ -1871,9 +1871,9 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not(.vfx-reduced-glow),
+  *:not(.vfx-reduced-glow)::before,
+  *:not(.vfx-reduced-glow)::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -1885,6 +1885,11 @@ button {
 
   .deduction-mini-digit:active {
     background-color: transparent;
+  }
+
+  /* Wave 2: keep the 300ms static glow fade (global * rule above skips this class). */
+  .vfx-reduced-glow {
+    animation: vfx-static 300ms ease-out both !important;
   }
 }
 
@@ -6494,7 +6499,7 @@ html[dir="rtl"] .chat-send svg {
   border: 1.5px solid rgba(26, 127, 110, 0.28);
   border-radius: 999px;
   background: rgba(26, 127, 110, 0.10);
-  color: var(--navy, #0b3d4a);
+  color: var(--bt-chip-fg, var(--navy, #0b3d4a));
   font: inherit;
   font-weight: 800;
   font-size: 0.95rem;
@@ -6665,7 +6670,12 @@ html[dir="rtl"] .chat-send svg {
 .chat-composer .sticker-picker-btn,
 .dm-composer-form .sticker-picker-btn,
 .dm-composer-form .dm-send-btn {
-  width: auto;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
 }
 .dm-composer-form {

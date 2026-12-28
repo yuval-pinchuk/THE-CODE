@@ -98,7 +98,7 @@
   --bt-key-shadow: #081a30;
   --bt-key-disabled-bg: #1a3354;
   --bt-key-disabled-fg: #9fb6cf;
-  --bt-wrong: #ff9b82;
+  --bt-wrong: #ffb199; /* ≥ 3:1 on Blueprint tiles/canvas as a graphic */
   --bt-toggle-bg: rgba(125, 211, 252, 0.12);
   --bt-toggle-active-bg: #7dd3fc;
   --bt-toggle-active-fg: #0f2744;
@@ -156,6 +156,35 @@
 [data-board-theme] .history-row-btn { background: var(--bt-history-row-bg); color: var(--bt-ink); }
 [data-board-theme] .legend,
 [data-board-theme] .muted { color: var(--bt-muted); }
+/* History line chips: never use Classic navy on dark theme panels (≥ 4.5:1). */
+[data-board-theme="vault"] .nl-history-filter__chip,
+[data-board-theme="blueprint"] .nl-history-filter__chip,
+[data-board-theme="obsidian"] .nl-history-filter__chip {
+  color: var(--bt-ink);
+  border-color: color-mix(in srgb, var(--bt-ink) 35%, transparent);
+  background: color-mix(in srgb, var(--bt-ink) 12%, transparent);
+}
+[data-board-theme="vault"] .nl-history-filter__chip[aria-pressed="true"],
+[data-board-theme="blueprint"] .nl-history-filter__chip[aria-pressed="true"],
+[data-board-theme="obsidian"] .nl-history-filter__chip[aria-pressed="true"] {
+  background: var(--bt-toggle-active-bg);
+  border-color: var(--bt-toggle-active-bg);
+  color: var(--bt-toggle-active-fg);
+}
+[data-board-theme="vault"] .nl-history-filter__group--cols,
+[data-board-theme="blueprint"] .nl-history-filter__group--cols {
+  background: color-mix(in srgb, var(--bt-toggle-active-bg) 18%, transparent);
+}
+[data-board-theme="vault"] .nl-history-filter__group--rows,
+[data-board-theme="blueprint"] .nl-history-filter__group--rows,
+[data-board-theme="obsidian"] .nl-history-filter__group--rows {
+  background: color-mix(in srgb, var(--bt-label) 18%, transparent);
+}
+[data-board-theme="obsidian"] .nl-history-filter__group--cols {
+  background: color-mix(in srgb, var(--bt-label) 14%, transparent);
+}
+[data-board-theme] .wrong-solve-arm { stroke: var(--bt-wrong); }
+[data-board-theme] .wrong-solve-label { color: var(--bt-wrong); }
 /* Medals keep their own gold #C9A227 / silver #AEB6BF fills (>= 5.0:1 on every themed tile). Do not recolor. */
 
 /* ---------- Victory FX overlay ---------- */
@@ -195,11 +224,11 @@
 /* קונפטי זהב — Gold Confetti: reuse ConfettiBurst canvas with palette ["#f5c518","#ffe56a","#e8c56e","#ff6b4a","#fff1c9"], 96 frames max. */
 
 /* Reduced motion: no particles, no rotation; a single 300ms static glow fade on the solved area. */
+@keyframes vfx-static { 0% { opacity: 0; } 40% { opacity: 0.7; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .vfx-layer canvas { display: none !important; }
   .vfx-lightning .vfx-arc, .vfx-vault .vfx-dial { display: none !important; }
   .vfx-lightning .vfx-pulse, .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
-  @keyframes vfx-static { 0% { opacity: 0; } 40% { opacity: 0.7; } 100% { opacity: 0; } }
 }
 
 /* ---------- Sticker tray (chat + DM) ---------- */
@@ -230,6 +259,7 @@
 @media (prefers-reduced-motion: reduce) {
   .vfx-reduced-glow {
     display: block;
-    animation: vfx-static 300ms ease-out both;
+    /* !important so the global reduced-motion animation:none cannot cancel the fade. */
+    animation: vfx-static 300ms ease-out both !important;
   }
 }

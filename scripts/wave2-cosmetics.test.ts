@@ -161,16 +161,18 @@ describe("AC 19–21 theme-matched victory particles", () => {
           assert.equal(plan.startDelayMs, 0);
         }
         if (fxId === "fx_lightning") {
-          const expected = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.5);
+          const raw = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.5);
+          const expected = Math.min(40, Math.max(35, raw));
           assert.equal(plan.count, expected);
-          assert.ok(plan.count >= 32 && plan.count <= 40, `lightning density ${plan.count}`);
+          assert.ok(plan.count >= 35 && plan.count <= 40, `lightning density ${plan.count}`);
           assert.equal(plan.startDelayMs, 0);
           assert.equal(plan.heroLayer, "lightning");
         }
         if (fxId === "fx_vault_unlock") {
-          const expected = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.55);
+          const raw = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.55);
+          const expected = Math.min(45, Math.max(40, raw));
           assert.equal(plan.count, expected);
-          assert.ok(plan.count >= 35 && plan.count <= 45, `vault density ${plan.count}`);
+          assert.ok(plan.count >= 40 && plan.count <= 45, `vault density ${plan.count}`);
           assert.equal(plan.startDelayMs, VAULT_UNLOCK_PARTICLE_DELAY_MS);
           assert.equal(plan.startDelayMs, 250);
           assert.equal(plan.heroLayer, "vault");
@@ -184,9 +186,13 @@ describe("AC 19–21 theme-matched victory particles", () => {
     assert.match(tokens, /\.vfx-reduced-glow/);
     assert.match(tokens, /--bt-vfx-reduced-glow/);
     assert.match(tokens, /prefers-reduced-motion:\s*reduce/);
+    assert.match(tokens, /animation:\s*vfx-static 300ms ease-out both !important/);
+    const globalCss = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+    assert.match(globalCss, /\*:not\(\.vfx-reduced-glow\)/);
     const src = readFileSync(path.join(repoRoot, "client/src/components/VictoryParticles.tsx"), "utf8");
     assert.match(src, /prefers-reduced-motion:\s*reduce/);
     assert.match(src, /vfx-reduced-glow/);
+    assert.match(src, /setTimeout\(\(\) => setGlowVisible\(false\), 320\)/);
     // Canvas particles skipped under reduced motion (early return before rAF).
     assert.match(src, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
   });
@@ -460,6 +466,76 @@ describe("Wave 2 DM stickers + migration", () => {
             (integrity[0] as string)
           : String(integrity);
     assert.equal(ok, "ok");
+    legacy.close();
+  });
+
+  test("migration preserves abuse_reports.message_id (FK OFF rebuild)", () => {
+    const legacyPath = path.join(dir, "legacy-abuse.sqlite");
+    const legacy = new Database(legacyPath);
+    legacy.pragma("foreign_keys = ON");
+    legacy.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        handle TEXT,
+        handle_lower TEXT,
+        display_name TEXT,
+        avatar_json TEXT,
+        created_at INTEGER,
+        updated_at INTEGER,
+        deleted_at INTEGER
+      );
+      CREATE TABLE room_invites (
+        id TEXT PRIMARY KEY,
+        sender_id TEXT,
+        recipient_id TEXT,
+        room_code TEXT,
+        status TEXT,
+        created_at INTEGER,
+        expires_at INTEGER,
+        responded_at INTEGER
+      );
+      CREATE TABLE direct_messages (
+        id TEXT PRIMARY KEY,
+        sender_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system')),
+        body TEXT,
+        invite_id TEXT,
+        client_msg_id TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        pair_a TEXT GENERATED ALWAYS AS (min(sender_id, recipient_id)) VIRTUAL,
+        pair_b TEXT GENERATED ALWAYS AS (max(sender_id, recipient_id)) VIRTUAL,
+        CHECK (sender_id <> recipient_id)
+      );
+      CREATE TABLE abuse_reports (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reported_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        message_id TEXT REFERENCES direct_messages(id) ON DELETE SET NULL,
+        reason TEXT NOT NULL CHECK (reason IN ('spam', 'harassment', 'offensive', 'other')),
+        details TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at INTEGER NOT NULL,
+        CHECK (reporter_id <> reported_id)
+      );
+      INSERT INTO users(id, display_name, created_at, updated_at) VALUES ('u1','A',1,1),('u2','B',1,1);
+      INSERT INTO direct_messages(id, sender_id, recipient_id, kind, body, client_msg_id, created_at, expires_at)
+        VALUES ('m-abuse','u1','u2','text','report me','c-abuse',1000,9999999999999);
+      INSERT INTO abuse_reports(id, reporter_id, reported_id, message_id, reason, status, created_at)
+        VALUES ('r1','u2','u1','m-abuse','spam','open',2000);
+    `);
+
+    migrateDirectMessagesStickers(legacy);
+
+    const report = legacy.prepare(`SELECT message_id FROM abuse_reports WHERE id='r1'`).get() as {
+      message_id: string | null;
+    };
+    assert.equal(report.message_id, "m-abuse");
+    const msg = legacy.prepare(`SELECT id FROM direct_messages WHERE id='m-abuse'`).get();
+    assert.ok(msg);
+    const violations = legacy.prepare("PRAGMA foreign_key_check").all();
+    assert.equal(violations.length, 0);
     legacy.close();
   });
 

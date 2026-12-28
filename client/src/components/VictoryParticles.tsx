@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   resolveVictoryParticlePlan,
   type FxId,
@@ -324,6 +324,19 @@ export function VictoryFxLayer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const plan = resolveVictoryParticlePlan(themeId as ThemeId, fxId as FxId);
   const reducedMotion = prefersReducedMotion();
+  const [glowVisible, setGlowVisible] = useState(reducedMotion && active);
+
+  useEffect(() => {
+    if (!active || !reducedMotion) {
+      setGlowVisible(false);
+      return;
+    }
+    setGlowVisible(true);
+    // Defensive: remove the glow node after the 300ms fade so it never sticks
+    // even if a global animation:none somehow wins the cascade.
+    const timer = window.setTimeout(() => setGlowVisible(false), 320);
+    return () => window.clearTimeout(timer);
+  }, [active, reducedMotion, burstKey]);
 
   useEffect(() => {
     if (!active || reducedMotion) return;
@@ -394,7 +407,7 @@ export function VictoryFxLayer({
 
   return (
     <div className={heroClass} aria-hidden="true">
-      <div className="vfx-reduced-glow" />
+      {glowVisible ? <div className="vfx-reduced-glow" /> : null}
       {reducedMotion ? null : <canvas ref={canvasRef} className="confetti-canvas" />}
       {!reducedMotion && plan.heroLayer === "lightning" ? <LightningHero /> : null}
       {!reducedMotion && plan.heroLayer === "vault" ? <VaultHero /> : null}

@@ -516,16 +516,10 @@ export default function DmSheet({
                       />
                     ) : (
                       <div className={`dm-bubble-row${mine ? " is-mine" : ""}`}>
-                        {msg.kind === "sticker" || isStickerId(msg.stickerId) ? (
+                        {isStickerId(msg.stickerId) ? (
                           <StickerBubble
-                            stickerId={
-                              isStickerId(msg.stickerId) ? msg.stickerId : "sticker_gg"
-                            }
-                            alt={
-                              isStickerId(msg.stickerId)
-                                ? t(STICKER_ALT_KEYS[msg.stickerId])
-                                : msg.body || ""
-                            }
+                            stickerId={msg.stickerId}
+                            alt={t(STICKER_ALT_KEYS[msg.stickerId])}
                             fallback={msg.body || ""}
                           />
                         ) : (
@@ -586,7 +580,7 @@ export default function DmSheet({
                 onClose={() => setTrayOpen(false)}
                 onSend={sendSticker}
                 onOpenShop={onOpenStickerShop}
-                backPriority={BackPriority.stickerTray}
+                backPriority={BackPriority.social + 0.5}
               />
               <form className="dm-composer-form" onSubmit={onSubmit}>
                 <StickerPickerButton

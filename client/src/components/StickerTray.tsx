@@ -66,7 +66,6 @@ export function StickerPickerButton({
       aria-expanded={open}
       disabled={disabled}
       onClick={onToggle}
-      style={{ width: "auto", flex: "0 0 auto" }}
     >
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" strokeWidth="2" />

@@ -1839,6 +1839,7 @@ function AppShell() {
           locals={chat.session.locals}
           online={chat.online}
           rateLimited={chat.rateLimited}
+          rateLimitKind={chat.rateLimitKind}
           selfAvatar={avatar}
           players={state.players}
           onMuteChange={chat.setMuted}

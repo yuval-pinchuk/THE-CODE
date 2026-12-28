@@ -68,46 +68,60 @@ export function migrateDirectMessagesStickers(db: SocialDb): void {
 
   if (hasStickerCol && allowsSticker) return;
 
-  db.exec(`
-    BEGIN IMMEDIATE;
-    CREATE TABLE direct_messages_wave2 (
-      id TEXT PRIMARY KEY,
-      sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system', 'sticker')),
-      body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 300),
-      invite_id TEXT REFERENCES room_invites(id) ON DELETE SET NULL,
-      client_msg_id TEXT,
-      sticker_id TEXT,
-      created_at INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      pair_a TEXT GENERATED ALWAYS AS (min(sender_id, recipient_id)) VIRTUAL,
-      pair_b TEXT GENERATED ALWAYS AS (max(sender_id, recipient_id)) VIRTUAL,
-      CHECK (sender_id <> recipient_id),
-      CHECK (kind <> 'text' OR body IS NOT NULL),
-      CHECK (kind <> 'sticker' OR (body IS NOT NULL AND sticker_id IS NOT NULL))
-    );
-    INSERT INTO direct_messages_wave2 (
-      id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, sticker_id, created_at, expires_at
-    )
-    SELECT
-      id, sender_id, recipient_id, kind, body, invite_id, client_msg_id,
-      ${hasStickerCol ? "sticker_id" : "NULL"},
-      created_at, expires_at
-    FROM direct_messages;
-    DROP TABLE direct_messages;
-    ALTER TABLE direct_messages_wave2 RENAME TO direct_messages;
-    CREATE UNIQUE INDEX IF NOT EXISTS ux_dm_client_msg
-      ON direct_messages(sender_id, client_msg_id)
-      WHERE client_msg_id IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS ix_dm_thread
-      ON direct_messages(pair_a, pair_b, created_at);
-    CREATE INDEX IF NOT EXISTS ix_dm_recipient
-      ON direct_messages(recipient_id, created_at);
-    CREATE INDEX IF NOT EXISTS ix_dm_expiry
-      ON direct_messages(expires_at);
-    COMMIT;
-  `);
+  // SQLite 12-step rebuild: foreign_keys OFF must be outside the transaction so
+  // DROP TABLE does not fire ON DELETE SET NULL on abuse_reports.message_id.
+  db.pragma("foreign_keys = OFF");
+  try {
+    const rebuild = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE direct_messages_wave2 (
+          id TEXT PRIMARY KEY,
+          sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'invite', 'system', 'sticker')),
+          body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 300),
+          invite_id TEXT REFERENCES room_invites(id) ON DELETE SET NULL,
+          client_msg_id TEXT,
+          sticker_id TEXT,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          pair_a TEXT GENERATED ALWAYS AS (min(sender_id, recipient_id)) VIRTUAL,
+          pair_b TEXT GENERATED ALWAYS AS (max(sender_id, recipient_id)) VIRTUAL,
+          CHECK (sender_id <> recipient_id),
+          CHECK (kind <> 'text' OR body IS NOT NULL),
+          CHECK (kind <> 'sticker' OR (body IS NOT NULL AND sticker_id IS NOT NULL))
+        );
+        INSERT INTO direct_messages_wave2 (
+          id, sender_id, recipient_id, kind, body, invite_id, client_msg_id, sticker_id, created_at, expires_at
+        )
+        SELECT
+          id, sender_id, recipient_id, kind, body, invite_id, client_msg_id,
+          ${hasStickerCol ? "sticker_id" : "NULL"},
+          created_at, expires_at
+        FROM direct_messages;
+        DROP TABLE direct_messages;
+        ALTER TABLE direct_messages_wave2 RENAME TO direct_messages;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_dm_client_msg
+          ON direct_messages(sender_id, client_msg_id)
+          WHERE client_msg_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_dm_thread
+          ON direct_messages(pair_a, pair_b, created_at);
+        CREATE INDEX IF NOT EXISTS ix_dm_recipient
+          ON direct_messages(recipient_id, created_at);
+        CREATE INDEX IF NOT EXISTS ix_dm_expiry
+          ON direct_messages(expires_at);
+      `);
+    });
+    rebuild();
+    const violations = db.prepare("PRAGMA foreign_key_check").all();
+    if (violations.length > 0) {
+      throw new Error(
+        `migrateDirectMessagesStickers: foreign_key_check failed (${violations.length} row(s))`,
+      );
+    }
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
 }
 
 export function migrateSocialDb(db: SocialDb): void {

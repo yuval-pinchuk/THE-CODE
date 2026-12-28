@@ -67,6 +67,7 @@ export function useRoomChat(opts: {
   const [session, setSession] = useState<RoomChatSession>(emptyChatSession);
   const [online, setOnline] = useState(() => socket.connected);
   const [rateLimited, setRateLimited] = useState(false);
+  const [rateLimitKind, setRateLimitKind] = useState<"chat" | "sticker" | null>(null);
   const rateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roomVisibleRef = useRef(roomVisible);
   roomVisibleRef.current = roomVisible;
@@ -142,16 +143,26 @@ export function useRoomChat(opts: {
       if (payload?.code === "rate_limited") {
         setRateLimited(true);
         if (rateTimer.current) clearTimeout(rateTimer.current);
-        rateTimer.current = setTimeout(() => setRateLimited(false), 3000);
+        rateTimer.current = setTimeout(() => {
+          setRateLimited(false);
+          setRateLimitKind(null);
+        }, 3000);
         if (id) {
+          let kind: "chat" | "sticker" = "chat";
           setSession((prev) => {
             const hit = prev.locals.find((row) => row.clientMsgId === id);
+            if (hit?.stickerId) kind = "sticker";
             return {
               ...prev,
-              draft: hit?.text && !hit.quickId ? hit.text : prev.draft,
+              // Never dump sticker fallback HE text into the composer draft.
+              draft:
+                hit?.text && !hit.quickId && !hit.stickerId ? hit.text : prev.draft,
               locals: prev.locals.filter((row) => row.clientMsgId !== id),
             };
           });
+          setRateLimitKind(kind);
+        } else {
+          setRateLimitKind("chat");
         }
         return;
       }
@@ -271,6 +282,7 @@ export function useRoomChat(opts: {
     session,
     online,
     rateLimited,
+    rateLimitKind,
     setMuted,
     setDraft,
     sendText,

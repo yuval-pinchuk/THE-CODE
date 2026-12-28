@@ -305,13 +305,15 @@ export function resolveVictoryParticlePlan(
   }
 
   if (fxId === "fx_lightning") {
+    // 50% theme density, clamped into the 35–40 band (Blueprint was rounding to 33).
+    const density = Math.round(spec.baseCount * 0.5);
     return {
       themeId,
       fxId,
       shapeFamily: spec.shapeFamily,
       shapeMix: spec.shapeMix,
       palette: spec.palette,
-      count: clampCount(spec.baseCount * 0.5),
+      count: clampCount(Math.min(40, Math.max(35, density))),
       sizeMin: spec.sizeMin,
       sizeMax: spec.sizeMax,
       durationMs: Math.min(1600, spec.durationMs),
@@ -322,13 +324,15 @@ export function resolveVictoryParticlePlan(
   }
 
   if (fxId === "fx_vault_unlock") {
+    // 55% theme density, clamped into the 40–45 band (Blueprint/Vault were under).
+    const density = Math.round(spec.baseCount * 0.55);
     return {
       themeId,
       fxId,
       shapeFamily: spec.shapeFamily,
       shapeMix: spec.shapeMix,
       palette: spec.palette,
-      count: clampCount(spec.baseCount * 0.55),
+      count: clampCount(Math.min(45, Math.max(40, density))),
       sizeMin: spec.sizeMin,
       sizeMax: spec.sizeMax,
       durationMs: Math.min(1600, Math.max(spec.durationMs, 1600)),

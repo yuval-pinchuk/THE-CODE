@@ -130,7 +130,7 @@ describe("issue #132 schema", () => {
       .all() as { name: string }[];
     assert.deepEqual(
       tables.map((t) => t.name),
-      ["daily_attempts", "daily_streaks"],
+      ["daily_archive_attempts", "daily_attempts", "daily_streaks"],
     );
     const indexes = db
       .prepare(
@@ -251,26 +251,25 @@ describe("issue #132 attempts", () => {
     void code;
   });
 
-  test("open previous-day attempt is returned first with previousDay", () => {
+  test("previous-day in_progress is auto-forfeited; start today with previousDay false", () => {
     const { user } = makeUser("erin_d");
     const start = startDaily(getSocialDb(), user.id, DAY_MS);
     assert.equal(start.ok, true);
     const later = startDaily(getSocialDb(), user.id, NEXT_DAY_MS);
     assert.equal(later.ok, true);
     if (!later.ok) return;
-    assert.equal(later.data.previousDay, true);
-    assert.equal(later.data.dailyDate, DAY);
-    assert.equal(later.data.challengeNo, 42);
-    const todayRows = getSocialDb()
-      .prepare(`SELECT COUNT(*) AS n FROM daily_attempts WHERE user_id = ? AND daily_date = ?`)
-      .get(user.id, "2026-12-24") as { n: number };
-    assert.equal(todayRows.n, 0);
+    assert.equal(later.data.previousDay, false);
+    assert.equal(later.data.dailyDate, "2026-12-24");
+    const yday = getSocialDb()
+      .prepare(`SELECT status FROM daily_attempts WHERE user_id = ? AND daily_date = ?`)
+      .get(user.id, DAY) as { status: string };
+    assert.equal(yday.status, "gave_up");
 
     const status = getDailyStatus(getSocialDb(), user.id, NEXT_DAY_MS);
     assert.equal(status.ok, true);
     if (!status.ok) return;
-    assert.equal(status.data.status, "in_progress");
-    assert.equal(status.data.dailyDate, DAY);
+    assert.equal(status.data.dailyDate, "2026-12-24");
+    assert.ok(status.data.status === "unplayed" || status.data.status === "in_progress");
   });
 
   test("server solve_ms ignores client solveMs and uses finished_at - started_at", () => {
@@ -403,25 +402,25 @@ describe("issue #132 attempts", () => {
     assert.equal(status.data.streak.current, 0);
   });
 
-  test("late solve after UTC midnight stays on the original daily_date", () => {
+  test("solve after UTC midnight auto-forfeits yesterday and rejects expired guess", () => {
     const { user } = makeUser("jade_d");
     const startAt = Date.UTC(2026, 11, 23, 23, 50, 0);
     startDaily(getSocialDb(), user.id, startAt);
     const code = generateDailyCode(SECRET, DAY);
     const finishAt = Date.UTC(2026, 11, 24, 0, 10, 0);
-    const solved = submitDailyGuess(
+    const expired = submitDailyGuess(
       getSocialDb(),
       user.id,
       { dailyDate: DAY, kind: "solve", grid: code },
       finishAt,
     );
-    assert.equal(solved.ok, true);
-    if (!solved.ok || solved.data.status !== "solved") return;
-    assert.equal(solved.data.solveMs, finishAt - startAt);
+    assert.equal(expired.ok, false);
+    if (expired.ok) return;
+    assert.equal(expired.code, "daily_expired");
     const row = getSocialDb()
-      .prepare(`SELECT daily_date, status FROM daily_attempts WHERE user_id = ?`)
-      .get(user.id) as { daily_date: string; status: string };
-    assert.equal(row.daily_date, DAY);
+      .prepare(`SELECT daily_date, status FROM daily_attempts WHERE user_id = ? AND daily_date = ?`)
+      .get(user.id, DAY) as { daily_date: string; status: string };
+    assert.equal(row.status, "gave_up");
     const next = startDaily(getSocialDb(), user.id, finishAt + 1_000);
     assert.equal(next.ok, true);
     if (!next.ok) return;

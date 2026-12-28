@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SocialApiError } from "../social/api";
 import { useSocial } from "../social/SocialContext";
 import { useI18n } from "../i18n/I18nProvider";
+import FreezeBanner from "../shop/FreezeBanner";
 import DailyHomeCard, { type DailyCardMode } from "./DailyHomeCard";
 import DailyIntroDialog from "./DailyIntroDialog";
 import DailyPlayScreen from "./DailyPlayScreen";
 import DailyResultScreen from "./DailyResultScreen";
+import ArchiveModal from "./ArchiveModal";
 import { fetchDailyStatus, startDaily } from "./api";
 import { dailyIntroSeen, markDailyIntroSeen } from "./introStorage";
 import { buildDailyShareText, shareDailyResult } from "./share";
@@ -62,12 +64,20 @@ export default function DailyChallenge({
   const [attempt, setAttempt] = useState<DailyStartResponse | null>(null);
   const [result, setResult] = useState<DailyFinishedAttempt | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [freezeBanner, setFreezeBanner] = useState(false);
+  const freezeBannerShown = useRef(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveMode, setArchiveMode] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!social.ready) return;
     try {
       const next = await fetchDailyStatus();
       setStatus(next);
+      if (next.freezeNotice && !freezeBannerShown.current) {
+        freezeBannerShown.current = true;
+        setFreezeBanner(true);
+      }
       setOffline(false);
       setUnavailable(false);
     } catch (err) {
@@ -186,14 +196,25 @@ export default function DailyChallenge({
     setView("home");
     setAttempt(null);
     setResult(null);
+    setArchiveMode(false);
     onCoinAnim(false);
     void refresh();
   }
+
+  const canArchive = Boolean(social.account?.handle);
 
   const showCard = homeVisible && view === "home";
 
   return (
     <>
+      {freezeBanner && (showCard || view === "play" || view === "result") ? (
+        <FreezeBanner
+          onDone={() => {
+            setFreezeBanner(false);
+            setStatus((prev) => (prev ? { ...prev, freezeNotice: false } : prev));
+          }}
+        />
+      ) : null}
       {showCard ? (
         <DailyHomeCard
           status={status}
@@ -220,15 +241,53 @@ export default function DailyChallenge({
           onStart={() => {
             void beginAttempt();
           }}
+          onArchive={canArchive ? () => setArchiveOpen(true) : undefined}
         />
       ) : null}
 
       {view === "play" && attempt ? (
         <DailyPlayScreen
+          key={`${archiveMode ? "a" : "d"}-${attempt.dailyDate}-${attempt.startedAt}`}
           attempt={attempt}
+          archive={archiveMode}
           onExit={goHome}
           onToast={setToast}
+          onPlayToday={
+            archiveMode
+              ? undefined
+              : async () => {
+                  setArchiveMode(false);
+                  const started = await startDaily();
+                  setAttempt(started);
+                  const finished = asFinished(started, status);
+                  if (finished) {
+                    setResult(finished);
+                    setView("result");
+                  } else {
+                    setView("play");
+                  }
+                  void refresh();
+                }
+          }
           onFinished={(next) => {
+            if (archiveMode) {
+              setResult({
+                dailyDate: next.dailyDate,
+                challengeNo: next.challengeNo,
+                status: next.status === "solved" || next.status === "gave_up" ? next.status : "gave_up",
+                guesses: next.guesses ?? [],
+                guessesCount: next.guessesCount,
+                solveMs: next.status === "solved" ? next.solveMs ?? null : null,
+                code: next.code!,
+                rewardBase: 0,
+                streak: status?.streak ?? { current: 0, best: 0 },
+                nextResetAt: status?.nextResetAt ?? Date.now(),
+                serverNow: next.serverNow,
+                archive: true,
+              });
+              setView("result");
+              return;
+            }
             const finished = asFinished(next, status);
             if (finished) {
               setResult(finished);
@@ -246,8 +305,41 @@ export default function DailyChallenge({
           onOpenPlayer={onOpenPlayer}
           onCoinAnim={onCoinAnim}
           onToast={setToast}
+          streakFreeze={status?.streakFreeze ?? 0}
+          onArchive={canArchive && !result.archive ? () => setArchiveOpen(true) : undefined}
         />
       ) : null}
+
+      <ArchiveModal
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        onToast={setToast}
+        onStarted={(started) => {
+          setArchiveMode(true);
+          setAttempt(started);
+          if (started.status === "in_progress") {
+            setView("play");
+          } else {
+            const finishedStatus: "solved" | "gave_up" =
+              started.status === "solved" ? "solved" : "gave_up";
+            setResult({
+              dailyDate: started.dailyDate,
+              challengeNo: started.challengeNo,
+              status: finishedStatus,
+              guesses: started.guesses ?? [],
+              guessesCount: started.guessesCount,
+              solveMs: finishedStatus === "solved" ? started.solveMs ?? null : null,
+              code: started.code!,
+              rewardBase: 0,
+              streak: status?.streak ?? { current: 0, best: 0 },
+              nextResetAt: status?.nextResetAt ?? Date.now(),
+              serverNow: started.serverNow,
+              archive: true,
+            });
+            setView("result");
+          }
+        }}
+      />
 
       {toast ? (
         <div className="daily-toast" role="status" aria-live="polite">

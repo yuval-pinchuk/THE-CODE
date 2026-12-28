@@ -24,10 +24,11 @@ import { useDialogA11y } from "../useDialogA11y";
 import type { MessageKey } from "../copy";
 import { useSocialOptional } from "../social/SocialContext";
 import { readCachedAchievements } from "../social/storage";
+import ToolsPanel from "../shop/ToolsPanel";
 
 type ExclusiveProgress = { achievementId: string; progress: number; target: number; unlocked: boolean };
 
-type TabId = "color" | "face" | "hats" | "glasses" | "finish" | "side";
+type TabId = "color" | "face" | "hats" | "glasses" | "finish" | "side" | "tools";
 
 const TABS: { id: TabId; label: MessageKey; shop: boolean }[] = [
   { id: "color", label: "avatarTabColor", shop: false },
@@ -36,6 +37,7 @@ const TABS: { id: TabId; label: MessageKey; shop: boolean }[] = [
   { id: "glasses", label: "avatarTabGlasses", shop: true },
   { id: "finish", label: "avatarTabFinish", shop: true },
   { id: "side", label: "avatarTabSide", shop: true },
+  { id: "tools", label: "shopTabTools", shop: true },
 ];
 
 const SLOT_FOR_TAB: Partial<Record<TabId, ShopSlot>> = {
@@ -333,6 +335,11 @@ export default function AvatarShop({
             </button>
           ))}
         </div>
+        {tab === "tools" ? (
+          <div id="avatar-tab-panel" role="tabpanel" aria-labelledby="avatar-tab-tools">
+            <ToolsPanel />
+          </div>
+        ) : (
         <div id="avatar-tab-panel" role="tabpanel" aria-labelledby={`avatar-tab-${tab}`} className="avatar-grid">
           {tab === "color"
             ? BODY_IDS.map((id) => {
@@ -397,6 +404,7 @@ export default function AvatarShop({
             </>
           ) : null}
         </div>
+        )}
       </div>
     </div>
   );

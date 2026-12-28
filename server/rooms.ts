@@ -2915,6 +2915,15 @@ export function getRoom(roomCode: string): Room | undefined {
   return rooms.get(roomCode);
 }
 
+/** Locate the live room that currently seats `playerId` (human or bot). */
+export function findRoomByPlayerId(playerId: string): Room | undefined {
+  if (!playerId) return undefined;
+  for (const room of rooms.values()) {
+    if (room.players.some((p) => p.id === playerId)) return room;
+  }
+  return undefined;
+}
+
 export function getConnectedSocketIds(roomCode: string): { playerId: string; socketId: string }[] {
   const room = rooms.get(roomCode);
   if (!room) return [];

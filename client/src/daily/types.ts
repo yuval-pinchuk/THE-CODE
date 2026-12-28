@@ -32,6 +32,10 @@ export type DailyStatusResponse = {
   serverNow: number;
   streak: DailyStreak;
   result: null | { solveMs: number; guessesCount: number; rewardBase: number };
+  /** Wave 1: Streak Freezes owned. */
+  streakFreeze?: number;
+  /** Wave 1: show the "Streak Freeze used" banner once, then ack. */
+  freezeNotice?: boolean;
 };
 
 export type DailyStartResponse = {
@@ -120,4 +124,6 @@ export type DailyFinishedAttempt = {
   streak: DailyStreak;
   nextResetAt: number;
   serverNow: number;
+  /** Wave 1 archive run: no coins / leaderboard. */
+  archive?: boolean;
 };

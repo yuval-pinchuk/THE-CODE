@@ -8,6 +8,7 @@ import {
   applyDailyChallengeReward,
   applyReward,
   applySettlementCoins,
+  applyWeekendReward,
   describeReward,
   grantExclusiveItems,
   localDateString,
@@ -17,6 +18,7 @@ import {
   type RewardView,
 } from "./economy";
 import { loadAvatar, loadEconomy, saveAvatar, saveEconomy } from "./storage";
+import { applyConsumableSpend, commitAppliedBuys, readAppliedBuys } from "../shop/consumableSpend";
 import { equipSlot, shopItem, type ShopSlot } from "../../../shared/avatar";
 
 type AvatarApi = {
@@ -29,11 +31,18 @@ type AvatarApi = {
   grantExclusives: (itemIds: string[]) => void;
   /** Equip an owned exclusive (or any owned shop item) and persist. */
   equipItem: (itemId: string) => boolean;
+  /** Take a server-confirmed consumable price from local coins, once per requestId. */
+  spendOnConsumable: (requestId: string, price: number) => boolean;
   previewReward: (state: PublicRoomState, playerId: string, now?: Date) => RewardView;
   commitReward: (state: PublicRoomState, playerId: string, now?: Date) => void;
   commitSettlement: (roundId: string, coins: number) => boolean;
   commitDailyReward: (
     dailyDate: string,
+    rewardBase: number,
+    now?: Date,
+  ) => { awarded: number; capped: boolean; duplicate: boolean };
+  commitWeekendReward: (
+    weekendId: string,
     rewardBase: number,
     now?: Date,
   ) => { awarded: number; capped: boolean; duplicate: boolean };
@@ -100,6 +109,16 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return true;
   }, [noteFailure]);
 
+  const spendOnConsumable = useCallback((requestId: string, price: number) => {
+    const result = applyConsumableSpend(economyRef.current, readAppliedBuys(), requestId, price);
+    if (!result.charged) return false;
+    commitAppliedBuys(result.applied);
+    economyRef.current = result.economy;
+    setEconomy(result.economy);
+    noteFailure(saveEconomy(result.economy));
+    return true;
+  }, [noteFailure]);
+
   const previewReward = useCallback((state: PublicRoomState, playerId: string, now = new Date()) => {
     return describeReward(toRewardInput(state, playerId), economy, localDateString(now));
   }, [economy]);
@@ -139,6 +158,17 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return { awarded: result.awarded, capped: result.capped, duplicate: result.duplicate };
   }, [noteFailure]);
 
+  const commitWeekendReward = useCallback((weekendId: string, rewardBase: number, now = new Date()) => {
+    const today = localDateString(now);
+    const result = applyWeekendReward(economyRef.current, weekendId, today, rewardBase);
+    if (result.economy !== economyRef.current) {
+      economyRef.current = result.economy;
+      setEconomy(result.economy);
+      noteFailure(saveEconomy(result.economy));
+    }
+    return { awarded: result.awarded, capped: result.capped, duplicate: result.duplicate };
+  }, [noteFailure]);
+
   const api = useMemo<AvatarApi>(
     () => ({
       avatar,
@@ -148,10 +178,12 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       buyAndEquip,
       grantExclusives,
       equipItem,
+      spendOnConsumable,
       previewReward,
       commitReward,
       commitSettlement,
       commitDailyReward,
+      commitWeekendReward,
     }),
     [
       avatar,
@@ -161,10 +193,12 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       buyAndEquip,
       grantExclusives,
       equipItem,
+      spendOnConsumable,
       previewReward,
       commitReward,
       commitSettlement,
       commitDailyReward,
+      commitWeekendReward,
     ],
   );
 

@@ -11,6 +11,7 @@ type Props = {
   busy?: boolean;
   onStart: () => void;
   onClose: () => void;
+  onArchive?: () => void;
 };
 
 export default function DailyIntroDialog({
@@ -19,6 +20,7 @@ export default function DailyIntroDialog({
   busy = false,
   onStart,
   onClose,
+  onArchive,
 }: Props) {
   const { t } = useI18n();
   const titleId = useId();
@@ -53,6 +55,17 @@ export default function DailyIntroDialog({
         >
           {resume ? t("dailyIntroResume") : t("dailyIntroStart")}
         </button>
+        {onArchive ? (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ width: "auto", flex: "0 0 auto", marginTop: "0.5rem" }}
+            disabled={busy}
+            onClick={onArchive}
+          >
+            {t("archive")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

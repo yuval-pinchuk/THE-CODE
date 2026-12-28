@@ -1,14 +1,15 @@
 # Mobile release: decision and acceptance gates
 
-Status: Android-first native foundation with release build support and native UX improvements / not ready for submission.
+Status: Android Play path remains primary; iOS is TestFlight-ready in-repo (unsigned Simulator CI + manual upload workflow). Signed archive/upload still waits on Apple Developer approval and ASC secrets.
 
-## Release scope: Android first
+## Release scope: Android first, iOS TestFlight-ready
 
-Decision (2026-12-07): prioritize Google Play to minimize launch cost. Retain
-the existing iOS scaffold and shared code, but defer iOS builds, signing,
-store registration, testing and submissions until a separate founder decision.
-No Mac, Apple developer account or paid hosting purchase is required to create
-a debug Android build.
+Decision (2026-12-07): prioritize Google Play to minimize launch cost. The iOS
+scaffold now includes Privacy Manifest, Associated Domains entitlements, the
+`ninelock` URL scheme, shared `App` scheme, unsigned Simulator CI, and a manual
+TestFlight upload workflow. Signed TestFlight uploads still require Apple
+Developer approval, App Store Connect secrets, and a manual `workflow_dispatch`
+— see `docs/ios-testflight.md`. No Mac is required for day-to-day Android work.
 
 The Android preview workflow builds on a standard Ubuntu GitHub-hosted runner
 on PRs to main. It checks shared code, assembles a debug APK, runs Android unit
@@ -33,7 +34,7 @@ npx cap open android; use Android Studio or gradlew.bat to build debug.
 Use Capacitor 8 with the React/TypeScript/Vite frontend bundled on each device
 and the existing authoritative Node/Express/Socket.IO server. Do not use a
 remote website URL as the native shell. Keep the browser game operational.
-This avoids rewriting gameplay and keeps Android and web cross-play; iOS can follow later.
+This avoids rewriting gameplay and keeps Android, web, and iOS cross-play on the same server.
 Use configurable HTTPS endpoints, not a hosting-provider URL in source code.
 Current native wrapper targets Android API 36. Recheck Play requirements before release.
 
@@ -49,6 +50,7 @@ Current native wrapper targets Android API 36. Recheck Play requirements before 
 - **Connection status UI**: New `ConnectionStatus` banner displays offline state, reconnection attempts, and manual retry button when server is unreachable or connection fails.
 - **CI signing support**: Pull requests build an unsigned AAB and do not read signing secrets. The manual Android signing workflow signs that bundle in a separate job gated by the `android-signing` environment, using `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. The signing job does not run Gradle. Nothing is uploaded to Play. See `docs/release/android-closed-testing.md`.
 - **Store documentation**: Privacy policy (`docs/legal/privacy-policy.md`), terms (`docs/legal/terms-of-service.md`), Google Play Data Safety answers (`docs/legal/play-data-safety-draft.md`), and the Play Store launch checklist (`docs/play-store-checklist.md`).
+- **iOS TestFlight readiness**: `Info.plist` export-compliance + `ninelock` URL scheme (ATS kept strict), `PrivacyInfo.xcprivacy`, Associated Domains entitlements for `applinks:nine-lock.fly.dev`, shared `App.xcscheme`, `ios/AppBundle.xcconfig`, unsigned Simulator workflow, and manual `ios-testflight` upload workflow. Post-approval steps: `docs/ios-testflight.md`. iOS push (APNs) remains deferred.
 
 ### 📋 Remaining P0 Tasks (Requires Founder Decisions)
 

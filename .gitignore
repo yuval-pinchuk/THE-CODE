@@ -29,6 +29,8 @@ scripts/.vs-room-entry.mjs
 *.keystore
 keystore.properties
 android-smoke-artifacts/
+ios-smoke-artifacts/
+ios-simulator-app.zip
 
 # Firebase / FCM secrets — never commit (injected via CI / Fly secrets).
 android/app/google-services.json

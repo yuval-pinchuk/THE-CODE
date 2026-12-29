@@ -40,7 +40,21 @@ import { useDialogA11y } from "../useDialogA11y";
 import type { MessageKey } from "../copy";
 import { useSocialOptional } from "../social/SocialContext";
 import { readCachedAchievements } from "../social/storage";
+import {
+  isColorBodyInUse,
+  mapShopTabId,
+  orderedFinishItemsForColorTab,
+} from "../shop/colorTab";
+import {
+  resolveShopHeroBadge,
+  resolveShopHeroCta,
+  resolveShopTileTap,
+  type ShopHeroCta,
+  type ShopHeroSelection,
+} from "../shop/shopHeroCta";
 import ToolsPanel from "../shop/ToolsPanel";
+import { playSound } from "../audio/soundEngine";
+import { pulseVibration } from "../vibration";
 
 type ExclusiveProgress = { achievementId: string; progress: number; target: number; unlocked: boolean };
 
@@ -49,7 +63,6 @@ type TabId =
   | "face"
   | "hats"
   | "glasses"
-  | "finish"
   | "side"
   | "tools"
   | "themes"
@@ -57,17 +70,23 @@ type TabId =
   | "stickers";
 
 const TABS: { id: TabId; label: MessageKey; shop: boolean }[] = [
-  { id: "color", label: "avatarTabColor", shop: false },
+  { id: "color", label: "avatarTabColor", shop: true },
   { id: "face", label: "avatarTabFace", shop: false },
   { id: "hats", label: "avatarTabHats", shop: true },
   { id: "glasses", label: "avatarTabGlasses", shop: true },
-  { id: "finish", label: "avatarTabFinish", shop: true },
   { id: "side", label: "avatarTabSide", shop: true },
   { id: "tools", label: "shopTabTools", shop: true },
   { id: "themes", label: "shopTabThemes", shop: true },
   { id: "effects", label: "shopTabEffects", shop: true },
   { id: "stickers", label: "shopTabStickers", shop: true },
 ];
+
+const TAB_IDS = new Set<string>(TABS.map((t) => t.id));
+
+function coerceTab(raw: string | undefined): TabId {
+  const mapped = mapShopTabId(raw ?? "color");
+  return TAB_IDS.has(mapped) ? (mapped as TabId) : "color";
+}
 
 const THEME_ITEMS = COSMETIC_ITEMS.filter((item) => item.kind === "theme");
 const FX_ITEMS = COSMETIC_ITEMS.filter((item) => item.kind === "fx");
@@ -94,9 +113,10 @@ const FX_DESC_KEY: Record<string, MessageKey> = {
 const SLOT_FOR_TAB: Partial<Record<TabId, ShopSlot>> = {
   hats: "hat",
   glasses: "glasses",
-  finish: "finish",
   side: "side",
 };
+
+const COLOR_FINISH_ITEMS = orderedFinishItemsForColorTab();
 
 type TryOn = { slot: ShopSlot; id: string };
 
@@ -287,7 +307,8 @@ export default function AvatarShop({
   playerName: string;
   onClose: () => void;
   onOpenAchievements?: () => void;
-  initialTab?: TabId;
+  /** Accepts legacy "finish" — mapped to Color. */
+  initialTab?: string;
 }) {
   const { t, locale } = useI18n();
   const social = useSocialOptional();
@@ -303,7 +324,8 @@ export default function AvatarShop({
     equippedThemeId,
     equippedFxId,
   } = useAvatar();
-  const [tab, setTab] = useState<TabId>(initialTab);
+  const [tab, setTab] = useState<TabId>(() => coerceTab(initialTab));
+  const [equipAnnounce, setEquipAnnounce] = useState("");
   const [tryOn, setTryOn] = useState<TryOn | null>(null);
   const [cosmeticTryId, setCosmeticTryId] = useState<string | null>(null);
   const [fxBurstKey, setFxBurstKey] = useState(0);
@@ -327,37 +349,28 @@ export default function AvatarShop({
 
   const tryingItem = tryOn ? shopItem(tryOn.id) : undefined;
   const tryingExclusive = Boolean(tryingItem?.exclusive);
-  const tryingOwned = tryOn ? ownsItem(economy, tryOn.id) : false;
-  const canBuy = Boolean(
-    tryingItem && !tryingExclusive && !tryingOwned && economy.coins >= tryingItem.price,
-  );
+  const tryingOwned = tryOn
+    ? tryingExclusive
+      ? Boolean(
+          ownsItem(economy, tryOn.id) ||
+            exclusiveProgress.get(tryOn.id)?.unlocked,
+        )
+      : ownsItem(economy, tryOn.id)
+    : false;
   const exclusiveHint = tryingExclusive && tryOn
     ? exclusiveProgress.get(tryOn.id)
     : undefined;
 
   const tryingCosmetic = cosmeticTryId ? cosmeticItem(cosmeticTryId) : undefined;
   const cosmeticOwned = tryingCosmetic ? ownsCosmetic(economy, tryingCosmetic.id) : false;
-  const cosmeticEquipped = Boolean(
-    tryingCosmetic &&
-      ((isThemeId(tryingCosmetic.id) && equippedThemeId === tryingCosmetic.id) ||
-        (isFxId(tryingCosmetic.id) && equippedFxId === tryingCosmetic.id)),
-  );
-  const canBuyCosmetic = Boolean(
-    tryingCosmetic && !cosmeticOwned && economy.coins >= tryingCosmetic.price,
-  );
-  const missingCosmeticCoins =
-    tryingCosmetic && !cosmeticOwned
-      ? Math.max(0, tryingCosmetic.price - economy.coins)
-      : 0;
   const previewThemeId: ThemeId =
     tryingCosmetic && isThemeId(tryingCosmetic.id) ? tryingCosmetic.id : equippedThemeId;
   const showCosmeticPreview = tab === "themes" || tab === "effects";
   const activeSlot = SLOT_FOR_TAB[tab];
-  const previewActive = Boolean(tryOn || (cosmeticTryId && tryingCosmetic?.kind !== "sticker_pack"));
-  const accessoryOwnedPreview = Boolean(tryOn && tryingItem && tryingOwned && !tryingExclusive);
-  const accessoryLockedPreview = Boolean(tryOn && tryingItem && !tryingOwned && !tryingExclusive);
-  const showInUseChip =
-    !previewActive && (showCosmeticPreview || Boolean(activeSlot));
+  const previewActive = Boolean(
+    (tryOn && tryingItem && !tryingOwned) ||
+      (cosmeticTryId && tryingCosmetic?.kind !== "sticker_pack" && !cosmeticOwned),
+  );
   const stageFxId: FxId =
     (fxBurstId ??
       (tryingCosmetic && isFxId(tryingCosmetic.id) ? tryingCosmetic.id : null) ??
@@ -365,14 +378,62 @@ export default function AvatarShop({
   const equippedNameOnTab = (() => {
     if (tab === "effects") return t(COSMETIC_NAME_KEY[equippedFxId] ?? "fxClassic");
     if (tab === "themes") return t(COSMETIC_NAME_KEY[equippedThemeId] ?? "themeClassic");
+    if (tab === "color") {
+      if (avatar.finish) {
+        const item = shopItem(avatar.finish);
+        if (item) return locale === "he" ? item.nameHe : item.nameEn;
+      }
+      return locale === "he" ? BODY_NAMES[avatar.body].he : BODY_NAMES[avatar.body].en;
+    }
+    if (tab === "face") {
+      return locale === "he" ? FACE_NAMES[avatar.face].he : FACE_NAMES[avatar.face].en;
+    }
     if (activeSlot) {
       const id = avatar[activeSlot];
       const item = id ? shopItem(id) : undefined;
-      if (!item) return t("chipInUse");
+      if (!item) return t("avatarNone");
       return locale === "he" ? item.nameHe : item.nameEn;
     }
     return t("chipInUse");
   })();
+
+  const heroBadge = resolveShopHeroBadge(previewActive, equippedNameOnTab);
+
+  const heroSelection: ShopHeroSelection = (() => {
+    if (tryOn && tryingItem && !tryingOwned) {
+      return {
+        mode: "accessory",
+        exclusive: Boolean(tryingItem.exclusive),
+        price: tryingItem.price,
+        coins: economy.coins,
+        achievementName: exclusiveHint?.achievementId
+          ? t(`achTitle_${exclusiveHint.achievementId}` as MessageKey)
+          : tryingItem.exclusive
+            ? t(
+                `achTitle_${exclusiveItemDef(tryingItem.id)?.unlockedBy ?? "hard_ai_win"}` as MessageKey,
+              )
+            : null,
+      };
+    }
+    if (tryingCosmetic && tryingCosmetic.kind !== "sticker_pack" && !cosmeticOwned) {
+      return {
+        mode: "cosmetic",
+        price: tryingCosmetic.price,
+        coins: economy.coins,
+      };
+    }
+    return { mode: "idle" };
+  })();
+  const heroCta = resolveShopHeroCta(heroSelection);
+
+  function announceEquipped(name: string) {
+    setEquipAnnounce(t("shopEquippedLive", { name }));
+  }
+
+  function playEquipFeedback() {
+    playSound("tap");
+    pulseVibration(12);
+  }
 
   function clearPreviews() {
     setTryOn(null);
@@ -412,7 +473,7 @@ export default function AvatarShop({
   useEffect(() => registerAvatarShop(), []);
 
   useEffect(() => {
-    setTab(initialTab);
+    setTab(coerceTab(initialTab));
   }, [initialTab]);
 
   useEffect(() => {
@@ -447,35 +508,51 @@ export default function AvatarShop({
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  function equipFree(next: AvatarConfig) {
-    setTryOn(null);
+  function equipFree(next: AvatarConfig, name?: string) {
+    clearPreviews();
     setAvatar(next);
+    playEquipFeedback();
+    if (name) announceEquipped(name);
   }
 
   function onBuy() {
     if (!tryOn || !tryingItem || buyLock.current) return;
     buyLock.current = true;
+    const name = locale === "he" ? tryingItem.nameHe : tryingItem.nameEn;
     const bought = buyAndEquip(tryOn.id);
     buyLock.current = false;
-    if (bought) setTryOn(null);
+    if (bought) {
+      setTryOn(null);
+      playEquipFeedback();
+      announceEquipped(name);
+    }
   }
 
   function onBuyCosmetic() {
     if (!tryingCosmetic || buyLock.current) return;
     buyLock.current = true;
+    const name = t(COSMETIC_NAME_KEY[tryingCosmetic.id] ?? "themeClassic");
     const ok = buyCosmetic(tryingCosmetic.id);
     buyLock.current = false;
-    if (ok) setCosmeticTryId(null);
+    if (ok) {
+      setCosmeticTryId(null);
+      playEquipFeedback();
+      announceEquipped(name);
+    }
   }
 
-  function onApplyCosmetic(itemId: string) {
+  function onApplyCosmetic(itemId: string, name: string) {
     if (buyLock.current) return;
     buyLock.current = true;
     const ok = ownsCosmetic(economy, itemId)
       ? equipCosmeticItem(itemId)
       : buyCosmetic(itemId);
     buyLock.current = false;
-    if (ok) setCosmeticTryId(null);
+    if (ok) {
+      setCosmeticTryId(null);
+      playEquipFeedback();
+      announceEquipped(name);
+    }
   }
 
   function burstFx(id: FxId) {
@@ -483,34 +560,78 @@ export default function AvatarShop({
     setFxBurstKey((k) => k + 1);
   }
 
-  function tryCosmetic(item: CosmeticItem) {
+  function onCosmeticTileTap(item: CosmeticItem, equipped: boolean) {
+    const owned = item.price === 0 || ownsCosmetic(economy, item.id);
+    const action = resolveShopTileTap({
+      isEquipped: equipped,
+      canEquipNow: owned,
+      previewActive: Boolean(tryOn || cosmeticTryId),
+    });
+    const name = t(COSMETIC_NAME_KEY[item.id] ?? "themeClassic");
+    if (action === "noop") {
+      if (item.kind === "fx" && isFxId(item.id)) burstFx(item.id);
+      return;
+    }
+    if (action === "cancelPreview") {
+      clearPreviews();
+      if (item.kind === "fx" && isFxId(item.id)) burstFx(item.id);
+      return;
+    }
+    if (action === "equipNow") {
+      onApplyCosmetic(item.id, name);
+      if (item.kind === "fx" && isFxId(item.id)) burstFx(item.id);
+      return;
+    }
     setTryOn(null);
     setCosmeticTryId(item.id);
     if (item.kind === "fx" && isFxId(item.id)) burstFx(item.id);
   }
 
-  function onCosmeticTileTap(item: CosmeticItem, equipped: boolean) {
-    if (equipped) {
-      setCosmeticTryId(null);
-      if (item.kind === "fx" && isFxId(item.id)) burstFx(item.id);
-      return;
-    }
-    tryCosmetic(item);
-  }
-
   function onAccessoryTileTap(item: ShopItem, equipped: boolean, owned: boolean) {
-    if (equipped) {
-      setTryOn(null);
+    const action = resolveShopTileTap({
+      isEquipped: equipped,
+      canEquipNow: owned,
+      previewActive: Boolean(tryOn || cosmeticTryId),
+    });
+    const name = locale === "he" ? item.nameHe : item.nameEn;
+    if (action === "noop") return;
+    if (action === "cancelPreview") {
+      clearPreviews();
       return;
     }
-    if (item.price === 0 && !item.exclusive) {
-      equipFree(applyOption(avatar, { [item.slot]: item.id }));
+    if (action === "equipNow") {
+      if (item.exclusive) {
+        clearPreviews();
+        const ok = equipItem(item.id);
+        if (ok) {
+          playEquipFeedback();
+          announceEquipped(name);
+        }
+        return;
+      }
+      equipFree(applyOption(avatar, { [item.slot]: item.id }), name);
       return;
     }
-    // Owned and locked both preview first; equip only via the action button.
-    void owned;
     setCosmeticTryId(null);
     setTryOn({ slot: item.slot, id: item.id });
+  }
+
+  function onFreeOptionTap(opts: {
+    equipped: boolean;
+    next: AvatarConfig;
+    name: string;
+  }) {
+    const action = resolveShopTileTap({
+      isEquipped: opts.equipped,
+      canEquipNow: true,
+      previewActive: Boolean(tryOn || cosmeticTryId),
+    });
+    if (action === "noop") return;
+    if (action === "cancelPreview") {
+      clearPreviews();
+      return;
+    }
+    equipFree(opts.next, opts.name);
   }
 
   return (
@@ -537,153 +658,66 @@ export default function AvatarShop({
             {t("avatarStorageError")}
           </p>
         ) : null}
-        <div className="avatar-preview-card" aria-live="polite">
-          {tab === "effects" ? (
-            <div
-              ref={fxStageRef}
-              className="fx-stage is-visible"
-              aria-hidden="true"
+        <div className="shop-hero">
+          <div className="shop-hero-badge-row">
+            <span
+              className={`shop-hero-badge${heroBadge.kind === "hidden" ? " is-hidden" : ""}`}
             >
-              <FxSolveScene
-                fxId={stageFxId}
-                themeId={equippedThemeId}
-                variant="stage"
-                avatar={preview}
-                restartKey={fxBurstKey}
-              />
-              <span className="fx-caption">{t("fxSolveCaption")}</span>
-              <span className="visually-hidden">{t("fxSolveCaption")}</span>
-            </div>
-          ) : showCosmeticPreview ? (
-            <div className="cosmetic-preview-stage">
-              <MiniBoardPreview themeId={previewThemeId} />
-            </div>
-          ) : tab === "stickers" ? (
-            <div className="sticker-pack-preview" aria-hidden="true">
-              {PACK_STICKER_IDS.map((id) => (
-                <img key={id} src={stickerPublicUrl(id)} alt="" width={64} height={64} />
-              ))}
-            </div>
-          ) : (
-            <Avatar avatar={preview} name={playerName} size={128} decorative />
-          )}
-          {previewActive ? (
-            <span className="avatar-trying-badge">
-              {t("chipPreviewInUse", { name: equippedNameOnTab })}
-            </span>
-          ) : showInUseChip ? (
-            <span className="avatar-trying-badge is-in-use">{t("chipInUse")}</span>
-          ) : null}
-        </div>
-        {tryOn && tryingItem && tryingExclusive ? (
-          <div className="exclusive-hint">
-            <p className="exclusive-hint-text">
-              {tryingOwned || exclusiveHint?.unlocked
-                ? t("shopExclusiveHintUnlocked", {
-                    achievement: t(`achTitle_${exclusiveHint?.achievementId ?? exclusiveItemDef(tryOn.id)?.unlockedBy ?? "hard_ai_win"}` as MessageKey),
+              {heroBadge.kind === "preview"
+                ? t("chipPreviewInUse", {
+                    name: heroBadge.equippedName ?? equippedNameOnTab,
                   })
-                : (
-                  <>
-                    {t("shopExclusiveHintLocked", {
-                      achievement: t(`achTitle_${exclusiveHint?.achievementId ?? exclusiveItemDef(tryOn.id)?.unlockedBy ?? "hard_ai_win"}` as MessageKey),
-                      x: exclusiveHint?.progress ?? 0,
-                      y: exclusiveHint?.target ?? 1,
-                    }).split(" · ")[0]}
-                    {" · "}
-                    <bdi className="nl-num" dir="ltr">
-                      {exclusiveHint?.progress ?? 0}/{exclusiveHint?.target ?? 1}
-                    </bdi>
-                  </>
-                )}
-            </p>
-            {tryingOwned || exclusiveHint?.unlocked ? (
-              <button
-                type="button"
-                className="btn btn-primary ach-inline-btn"
-                onClick={() => {
-                  equipItem(tryOn.id);
-                  setTryOn(null);
-                }}
-              >
-                {t("shopExclusiveUnlocked")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-ghost ach-inline-btn"
-                onClick={() => {
-                  onCloseRef.current();
-                  onOpenAchievements?.();
-                }}
-              >
-                {t("shopExclusiveHintAction")}
-              </button>
-            )}
+                : "\u00a0"}
+            </span>
           </div>
-        ) : null}
-        {accessoryLockedPreview && tryingItem ? (
-          <button
-            type="button"
-            className="btn btn-primary avatar-buy"
-            disabled={!canBuy}
-            aria-disabled={!canBuy}
-            onClick={onBuy}
-          >
-            {canBuy ? (
-              <SplitToken text={t("avatarBuyEquip", { price: formatPrice(tryingItem.price) })} token={formatPrice(tryingItem.price)} />
-            ) : (
-              <SplitToken
-                text={t("shopMissingCoins", { n: formatPrice(tryingItem.price - economy.coins) })}
-                token={formatPrice(tryingItem.price - economy.coins)}
-              />
-            )}
-          </button>
-        ) : null}
-        {accessoryOwnedPreview ? (
-          <button
-            type="button"
-            className="btn btn-primary avatar-buy"
-            onClick={() => {
-              if (!tryOn) return;
-              equipFree(applyOption(avatar, { [tryOn.slot]: tryOn.id }));
-            }}
-          >
-            {t("equipAccessory")}
-          </button>
-        ) : null}
-        {tryingCosmetic && tryingCosmetic.kind !== "sticker_pack" && !cosmeticOwned ? (
-          <button
-            type="button"
-            className="btn btn-primary avatar-buy"
-            disabled={!canBuyCosmetic}
-            aria-disabled={!canBuyCosmetic}
-            onClick={onBuyCosmetic}
-          >
-            {canBuyCosmetic ? (
-              <SplitToken
-                text={t("cosmeticBuyApply", { price: formatPrice(tryingCosmetic.price) })}
-                token={formatPrice(tryingCosmetic.price)}
-              />
-            ) : (
-              <SplitToken
-                text={t("shopMissingCoins", { n: formatPrice(missingCosmeticCoins) })}
-                token={formatPrice(missingCosmeticCoins)}
-              />
-            )}
-          </button>
-        ) : null}
-        {tryingCosmetic &&
-        tryingCosmetic.kind !== "sticker_pack" &&
-        cosmeticOwned &&
-        !cosmeticEquipped ? (
-          <button
-            type="button"
-            className="btn btn-primary avatar-buy"
-            onClick={() => onApplyCosmetic(tryingCosmetic.id)}
-          >
-            {t("useCosmetic")}
-          </button>
-        ) : null}
+          <div className="shop-hero-stage">
+            <div
+              className="shop-hero-stage-fade"
+              key={`stage-${tab}-${tryOn?.id ?? cosmeticTryId ?? "idle"}-${stageFxId}`}
+            >
+              {tab === "effects" ? (
+                <div
+                  ref={fxStageRef}
+                  className="fx-stage is-visible"
+                  aria-hidden="true"
+                >
+                  <FxSolveScene
+                    fxId={stageFxId}
+                    themeId={equippedThemeId}
+                    variant="stage"
+                    avatar={preview}
+                    restartKey={fxBurstKey}
+                  />
+                  <span className="fx-caption">{t("fxSolveCaption")}</span>
+                  <span className="visually-hidden">{t("fxSolveCaption")}</span>
+                </div>
+              ) : showCosmeticPreview ? (
+                <div className="cosmetic-preview-stage">
+                  <MiniBoardPreview themeId={previewThemeId} />
+                </div>
+              ) : tab === "stickers" ? (
+                <div className="sticker-pack-preview" aria-hidden="true">
+                  {PACK_STICKER_IDS.map((id) => (
+                    <img key={id} src={stickerPublicUrl(id)} alt="" width={64} height={64} />
+                  ))}
+                </div>
+              ) : (
+                <Avatar avatar={preview} name={playerName} size={168} decorative />
+              )}
+            </div>
+          </div>
+          <div className="shop-hero-cta-row">
+            <ShopHeroCtaButton
+              cta={heroCta}
+              equippedName={equippedNameOnTab}
+              onBuyAccessory={onBuy}
+              onBuyCosmetic={onBuyCosmetic}
+            />
+          </div>
+          <span className="visually-hidden" aria-live="polite">
+            {equipAnnounce}
+          </span>
+        </div>
         <div className={`avatar-tabs-wrap${tabsOverflow ? " has-more-end" : ""}`}>
           <div
             ref={tabsRef}
@@ -721,34 +755,75 @@ export default function AvatarShop({
           aria-labelledby={`avatar-tab-${tab}`}
           className={`avatar-grid${tab === "themes" || tab === "effects" ? " cosmetic-grid" : ""}${tab === "stickers" ? " sticker-shop-grid" : ""}`}
         >
-          {tab === "color"
-            ? BODY_IDS.map((id) => {
-                const equipped = avatar.finish == null && avatar.body === id;
+          {tab === "color" ? (
+            <>
+              {BODY_IDS.map((id) => {
+                const equipped = isColorBodyInUse(avatar, id);
+                const name = locale === "he" ? BODY_NAMES[id].he : BODY_NAMES[id].en;
                 return (
                   <OptionTile
                     key={id}
-                    name={locale === "he" ? BODY_NAMES[id].he : BODY_NAMES[id].en}
+                    name={name}
                     avatar={applyOption(avatar, { body: id, finish: null })}
                     playerName={playerName}
                     kind={equipped ? "equipped" : "free"}
-                    onPress={() => equipFree(applyOption(avatar, { body: id, finish: null }))}
+                    onPress={() =>
+                      onFreeOptionTap({
+                        equipped,
+                        next: applyOption(avatar, { body: id, finish: null }),
+                        name,
+                      })
+                    }
+                    onEquippedPress={() => clearPreviews()}
+                  />
+                );
+              })}
+              {COLOR_FINISH_ITEMS.map((item) => (
+                <ShopTile
+                  key={item.id}
+                  item={item}
+                  avatar={avatar}
+                  playerName={playerName}
+                  coins={economy.coins}
+                  ownedIds={economy.ownedItemIds}
+                  exclusiveMeta={
+                    item.exclusive
+                      ? exclusiveProgress.get(item.id) ?? {
+                          achievementId: exclusiveItemDef(item.id)?.unlockedBy ?? "",
+                          progress: 0,
+                          target: 1,
+                          unlocked: false,
+                        }
+                      : null
+                  }
+                  trying={tryOn?.id === item.id}
+                  onTap={(equipped, owned) => onAccessoryTileTap(item, equipped, owned)}
+                />
+              ))}
+            </>
+          ) : null}
+          {tab === "face"
+            ? FACE_IDS.map((id) => {
+                const equipped = avatar.face === id;
+                const name = locale === "he" ? FACE_NAMES[id].he : FACE_NAMES[id].en;
+                return (
+                  <OptionTile
+                    key={id}
+                    name={name}
+                    avatar={applyOption(avatar, { face: id })}
+                    playerName={playerName}
+                    kind={equipped ? "equipped" : "free"}
+                    onPress={() =>
+                      onFreeOptionTap({
+                        equipped,
+                        next: applyOption(avatar, { face: id }),
+                        name,
+                      })
+                    }
+                    onEquippedPress={() => clearPreviews()}
                   />
                 );
               })
-            : null}
-          {tab === "face"
-            ? FACE_IDS.map((id) => (
-                <OptionTile
-                  key={id}
-                  name={locale === "he" ? FACE_NAMES[id].he : FACE_NAMES[id].en}
-                  avatar={applyOption(avatar, { face: id })}
-                  playerName={playerName}
-                  kind={avatar.face === id ? "equipped" : "free"}
-                  onPress={() => {
-                    if (avatar.face !== id) equipFree(applyOption(avatar, { face: id }));
-                  }}
-                />
-              ))
             : null}
           {activeSlot ? (
             <>
@@ -756,8 +831,10 @@ export default function AvatarShop({
                 slot={activeSlot}
                 avatar={avatar}
                 playerName={playerName}
-                onEquip={() => equipFree(applyOption(avatar, { [activeSlot]: null }))}
-                onClearPreview={() => setTryOn(null)}
+                onEquip={() =>
+                  equipFree(applyOption(avatar, { [activeSlot]: null }), t("avatarNone"))
+                }
+                onClearPreview={() => clearPreviews()}
               />
               {itemsForSlot(activeSlot).map((item) => (
                 <ShopTile
@@ -860,6 +937,79 @@ export default function AvatarShop({
   );
 }
 
+function ShopHeroCtaButton({
+  cta,
+  equippedName,
+  onBuyAccessory,
+  onBuyCosmetic,
+}: {
+  cta: ShopHeroCta;
+  equippedName: string;
+  onBuyAccessory: () => void;
+  onBuyCosmetic: () => void;
+}) {
+  const { t } = useI18n();
+  if (cta.kind === "inUse") {
+    return (
+      <button
+        type="button"
+        className="btn shop-hero-cta is-secondary"
+        disabled
+        aria-disabled="true"
+      >
+        {t("shopHeroInUse", { name: equippedName })}
+      </button>
+    );
+  }
+  if (cta.kind === "achievement") {
+    return (
+      <button
+        type="button"
+        className="btn shop-hero-cta is-secondary"
+        disabled
+        aria-disabled="true"
+      >
+        {t("shopHeroAchievement")}
+      </button>
+    );
+  }
+  if (cta.kind === "needCoins") {
+    const missing = formatPrice(cta.missing ?? 0);
+    return (
+      <button
+        type="button"
+        className="btn shop-hero-cta"
+        disabled
+        aria-disabled="true"
+      >
+        <SplitToken text={t("shopMissingCoins", { n: missing })} token={missing} />
+      </button>
+    );
+  }
+  if (cta.kind === "buyEquip") {
+    const price = formatPrice(cta.price ?? 0);
+    return (
+      <button
+        type="button"
+        className="btn btn-primary shop-hero-cta"
+        onClick={onBuyAccessory}
+      >
+        <SplitToken text={t("avatarBuyEquip", { price })} token={price} />
+      </button>
+    );
+  }
+  const price = formatPrice(cta.price ?? 0);
+  return (
+    <button
+      type="button"
+      className="btn btn-primary shop-hero-cta"
+      onClick={onBuyCosmetic}
+    >
+      <SplitToken text={t("shopBuyUse", { price })} token={price} />
+    </button>
+  );
+}
+
 function OptionTile({
   name,
   avatar,
@@ -876,7 +1026,7 @@ function OptionTile({
   onEquippedPress?: () => void;
 }) {
   const { t } = useI18n();
-  const stateLabel = kind === "equipped" ? t("avatarEquipped") : t("avatarFree");
+  const stateLabel = kind === "equipped" ? t("cardEquipped") : t("avatarFree");
   return (
     <button
       type="button"
@@ -894,7 +1044,11 @@ function OptionTile({
       <Avatar avatar={avatar} name={playerName} size={72} decorative />
       <span className="avatar-tile-name">{name}</span>
       <span className="avatar-tile-state">
-        {kind === "equipped" ? <CheckGlyph /> : null}
+        {kind === "equipped" ? (
+          <span className="avatar-check-pop">
+            <CheckGlyph />
+          </span>
+        ) : null}
         {stateLabel}
       </span>
     </button>
@@ -964,7 +1118,7 @@ function ShopTile({
     const achievementTitle = t(
       `achTitle_${exclusiveMeta?.achievementId || exclusiveItemDef(item.id)?.unlockedBy || "hard_ai_win"}` as MessageKey,
     );
-    const stateText = equipped ? t("shopExclusiveEquipped") : t("shopExclusiveState");
+    const stateText = equipped ? t("cardEquipped") : t("shopExclusiveState");
     const ariaBase = owned
       ? t("shopExclusiveAriaUnlocked", { item: name })
       : t("shopExclusiveAriaLocked", {
@@ -990,7 +1144,13 @@ function ShopTile({
         <Avatar avatar={applyOption(avatar, { [item.slot]: item.id })} name={playerName} size={72} decorative />
         <span className="avatar-tile-name">{name}</span>
         <span className="avatar-tile-state">
-          {equipped ? <CheckGlyph /> : <TrophyGlyph small />}
+          {equipped ? (
+            <span className="avatar-check-pop">
+              <CheckGlyph />
+            </span>
+          ) : (
+            <TrophyGlyph small />
+          )}
           {stateText}
           {!owned && !equipped ? <LockGlyph /> : null}
         </span>
@@ -1047,6 +1207,11 @@ function ShopTile({
       <span className="avatar-tile-name">{name}</span>
       <span className="avatar-tile-state">
         {kind === "locked" ? <LockGlyph /> : null}
+        {kind === "equipped" ? (
+          <span className="avatar-check-pop">
+            <CheckGlyph />
+          </span>
+        ) : null}
         {(kind === "price" || kind === "locked") ? <CoinGlyph /> : null}
         {(kind === "price" || kind === "locked") ? <bdi dir="ltr">{price}</bdi> : stateText}
       </span>
@@ -1131,6 +1296,11 @@ function CosmeticTile({
       {tier ? <span className="cosmetic-tier">{tier}</span> : null}
       <span className="avatar-tile-state">
         {kind === "locked" ? <LockGlyph /> : null}
+        {kind === "equipped" ? (
+          <span className="avatar-check-pop">
+            <CheckGlyph />
+          </span>
+        ) : null}
         {kind === "price" || kind === "locked" ? <CoinGlyph /> : null}
         {kind === "price" || kind === "locked" ? <bdi dir="ltr">{price}</bdi> : stateText}
       </span>

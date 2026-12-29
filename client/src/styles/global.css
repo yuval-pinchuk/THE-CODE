@@ -2893,6 +2893,175 @@ html[dir="rtl"] .avatar-root {
   padding: 0.75rem 0 0.4rem;
 }
 
+/* Fixed-height shop hero — badge / stage / CTA never change page scroll. */
+.shop-hero {
+  box-sizing: border-box;
+  height: 344px;
+  min-height: 344px;
+  max-height: 344px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  contain: layout;
+  margin-bottom: 0.35rem;
+}
+
+.shop-hero-badge-row {
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background: #0b3d4a;
+  color: #fff8ef;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-hero-badge.is-hidden {
+  visibility: hidden;
+}
+
+.shop-hero-badge.is-in-use {
+  background: transparent;
+  color: #0b3d4a;
+  border: 2px solid #0b3d4a;
+}
+
+@keyframes shop-check-pop {
+  from {
+    transform: scale(0.8);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.avatar-check-pop {
+  display: inline-flex;
+  animation: shop-check-pop 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-check-pop {
+    animation: none;
+  }
+}
+
+.shop-hero-stage {
+  height: 220px;
+  min-height: 220px;
+  max-height: 220px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.shop-hero-stage-fade {
+  transition: opacity 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-hero-stage-fade {
+    transition: none;
+  }
+}
+
+.shop-hero-stage .avatar-circle,
+.shop-hero-stage .avatar {
+  width: 168px;
+  height: 168px;
+}
+
+.shop-hero-stage .fx-stage {
+  max-width: 282px;
+  height: 220px;
+  margin-top: 0;
+}
+
+.shop-hero-stage .cosmetic-preview-stage {
+  width: 100%;
+  max-width: 282px;
+  height: 220px;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-stage .cosmetic-preview-stage .cosmetic-mini-board {
+  width: min(196px, 100%);
+  height: min(196px, 100%);
+}
+
+.shop-hero-cta-row {
+  height: 52px;
+  min-height: 52px;
+  max-height: 52px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-cta {
+  width: min(100%, 280px) !important;
+  max-width: min(100%, 280px);
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+  margin: 0;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-hero-cta {
+    transition: none;
+  }
+}
+
+.shop-hero-cta.is-secondary,
+.shop-hero-cta.is-secondary:disabled,
+.shop-hero-cta.is-secondary[aria-disabled="true"] {
+  background: transparent;
+  color: #0b3d4a;
+  border: 2px solid #0b3d4a;
+  box-shadow: none;
+  pointer-events: none;
+  opacity: 1;
+}
+
+.shop-hero-cta:disabled:not(.is-secondary),
+.shop-hero-cta[aria-disabled="true"]:not(.is-secondary),
+.avatar-buy:disabled,
+.avatar-buy[aria-disabled="true"],
+.sticker-pack-buy.is-unaffordable:disabled {
+  background: #e6e0d6;
+  color: #3d3428;
+  border: 2px solid #c8bba8;
+  opacity: 1;
+}
+
 .avatar-trying-badge {
   position: absolute;
   top: 0.35rem;
@@ -2923,15 +3092,6 @@ html[dir="rtl"] .avatar-root {
   margin: 0.2rem auto 0.7rem;
   min-width: 200px;
   justify-content: center;
-}
-
-.avatar-buy:disabled,
-.avatar-buy[aria-disabled="true"],
-.sticker-pack-buy.is-unaffordable:disabled {
-  background: #e6e0d6;
-  color: #3d3428;
-  border: 2px solid #c8bba8;
-  opacity: 1;
 }
 
 .avatar-tabs {

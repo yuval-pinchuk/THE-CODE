@@ -662,21 +662,26 @@ describe("Shop fixes 2026-12-29 — price, preview vs equip, FX loop", () => {
     assert.doesNotMatch(shopSource, /cosmetic-fx-thumb/);
   });
 
-  test("preview vs equip: owned taps preview; equip only via useCosmetic/equipAccessory; no back link", () => {
+  test("owned/free equip immediately; preview only for buy/coins/achievement; fixed shop hero", () => {
     assert.match(shopSource, /function onCosmeticTileTap/);
     assert.match(shopSource, /function onAccessoryTileTap/);
-    assert.match(shopSource, /useCosmetic/);
-    assert.match(shopSource, /equipAccessory/);
+    assert.match(shopSource, /resolveShopTileTap/);
+    assert.match(shopSource, /shop-hero/);
+    assert.match(shopSource, /shopHeroInUse/);
+    assert.doesNotMatch(shopSource, /equipAccessory/);
+    assert.doesNotMatch(shopSource, /useCosmetic/);
     assert.doesNotMatch(shopSource, /avatar-back-current/);
-    assert.doesNotMatch(shopSource, /backToCurrent/);
+    assert.doesNotMatch(shopSource, /avatarTabFinish/);
+    assert.doesNotMatch(shopSource, /id: "finish"/);
     assert.match(shopSource, /chipPreviewInUse/);
-    assert.match(shopSource, /chipInUse/);
+    assert.match(shopSource, /COLOR_FINISH_ITEMS/);
     assert.doesNotMatch(globalCss, /\.avatar-back-current/);
-    // Owned path must not call onEquip/equip immediately from the tile click table.
-    assert.match(shopSource, /setCosmeticTryId\(item\.id\)/);
-    assert.match(shopSource, /setTryOn\(\{ slot: item\.slot, id: item\.id \}\)/);
-    assert.match(copyEn, /useCosmetic:\s*"Use"/);
-    assert.match(copyHe, /useCosmetic:\s*"להפעיל"/);
+    assert.match(globalCss, /\.shop-hero\s*\{/);
+    assert.match(globalCss, /height:\s*344px/);
+    assert.match(copyEn, /shopHeroInUse:\s*"✓ In use: \{name\}"/);
+    assert.match(copyHe, /shopHeroInUse:\s*"✓ בשימוש: \{name\}"/);
+    assert.match(copyEn, /shopBuyUse:\s*"Buy & use · \{price\}"/);
+    assert.match(copyHe, /shopBuyUse:\s*"קנו והפעילו · \{price\}"/);
     assert.match(copyEn, /chipPreviewInUse:/);
     assert.match(copyHe, /chipPreviewInUse:/);
     assert.match(copyEn, /fxDescLightning:\s*"Lightning on solve"/);

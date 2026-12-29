@@ -1174,6 +1174,14 @@ button {
   animation: wrong-x-draw 0.28s ease 0.12s forwards;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  /* Global reduce sets animation:none, which leaves dashoffset at 90 (X undrawn). */
+  .wrong-solve-x .wrong-solve-arm {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
 .wrong-solve-label {
   margin: 0;
   font-family: var(--font-display);

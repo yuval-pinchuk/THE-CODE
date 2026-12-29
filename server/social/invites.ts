@@ -109,12 +109,16 @@ export function createRoomInvite(
     return { ok: false, status: 403, code: "blocked" };
   }
 
+  const room = getRoom(roomCode);
+  // Source of truth: the sender holds a seat in this room (kept during the
+  // reconnect grace too). The in-memory presence map is only a fallback,
+  // because a stale socket disconnect can clear it while the user is seated.
+  const seatedSender = Boolean(room?.players.some((p) => p.socialUserId === me.id));
   const myRoom = getUserRoom(me.id);
-  if (!myRoom || myRoom !== roomCode) {
+  if (!seatedSender && (!myRoom || myRoom !== roomCode)) {
     return { ok: false, status: 403, code: "not_in_lobby" };
   }
 
-  const room = getRoom(roomCode);
   if (!room || room.vsComputer) {
     return { ok: false, status: 409, code: "room_closed" };
   }

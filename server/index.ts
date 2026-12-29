@@ -970,7 +970,11 @@ io.on("connection", (socket) => {
     const socialUserId = unbindSocketUser(socket.id) ?? data.socialUserId;
     data.socialUserId = undefined;
     if (socialUserId) {
-      setUserRoom(socialUserId, null);
+      // A retired socket (replaced by a newer one that re-took the seat) must not
+      // wipe the room mapping of the user's still-connected socket.
+      if (socketIdsForUser(socialUserId).length === 0) {
+        setUserRoom(socialUserId, null);
+      }
       syncSocialPresence(socialUserId);
     }
     handleDisconnect(

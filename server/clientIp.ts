@@ -14,6 +14,13 @@ function firstHeaderValue(value: string | string[] | undefined): string | undefi
   return undefined;
 }
 
+/** True when this process is running on Fly.io (edge sets/overwrites Fly-Client-IP). */
+export function isFlyRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return Boolean(env.FLY_APP_NAME || env.FLY_ALLOC_ID);
+}
+
 /**
  * Normalize a candidate IP from a proxy header or socket.
  * Strips brackets/`IPv4:port`, unwraps IPv4-mapped IPv6 (`::ffff:`), caps length.
@@ -56,19 +63,32 @@ export function normalizeClientIp(raw: string): string | null {
   return null;
 }
 
+function socketIp(req: Request): string {
+  const remote = req.socket?.remoteAddress;
+  if (typeof remote === "string") {
+    const normalized = normalizeClientIp(remote);
+    if (normalized) return normalized;
+  }
+  return "unknown";
+}
+
 /**
  * Client IP for per-IP rate limits.
  *
- * Prefer `Fly-Client-IP`: Fly's edge proxy sets this itself and overwrites any
- * client-supplied value, so it is trustworthy on Fly. When that header is
- * absent (local/dev), use the **rightmost** `X-Forwarded-For` hop — the address
- * appended by the immediate trusted proxy — never the leftmost (spoofable).
- * Finally fall back to the socket peer.
+ * On Fly (`FLY_APP_NAME` / `FLY_ALLOC_ID`): prefer `Fly-Client-IP` — Fly's edge
+ * proxy sets this itself and overwrites any client-supplied value — then the
+ * **rightmost** `X-Forwarded-For` hop (appended by the trusted proxy), never
+ * the leftmost (spoofable). Off Fly (local, CI, direct reachability): ignore
+ * forwarded headers entirely and use the socket peer, so spoofed XFF /
+ * Fly-Client-IP cannot bypass rate limits.
  *
- * Does not use Express `req.ip` / `trust proxy`; callers pass the raw request
- * so behavior stays explicit and independent of Express proxy settings.
+ * Does not use Express `req.ip` / `trust proxy`.
  */
 export function clientIp(req: Request): string {
+  if (!isFlyRuntime()) {
+    return socketIp(req);
+  }
+
   const fly = firstHeaderValue(req.headers["fly-client-ip"]);
   if (fly) {
     const normalized = normalizeClientIp(fly);
@@ -88,11 +108,5 @@ export function clientIp(req: Request): string {
     }
   }
 
-  const remote = req.socket?.remoteAddress;
-  if (typeof remote === "string") {
-    const normalized = normalizeClientIp(remote);
-    if (normalized) return normalized;
-  }
-
-  return "unknown";
+  return socketIp(req);
 }

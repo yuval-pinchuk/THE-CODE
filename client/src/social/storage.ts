@@ -14,6 +14,20 @@ export function writeDeviceToken(token: string): void {
   safeLocalStorage.setItem(TOKEN_KEY, token);
 }
 
+/**
+ * Persist a bootstrap-issued device token without clobbering a different token
+ * already saved in this browser. Recovery/delete must clearDeviceToken() first.
+ * Returns true when the local token matches `token` after the call.
+ */
+export function persistBootstrapDeviceToken(token: string): boolean {
+  const existing = readDeviceToken();
+  if (existing && existing !== token) {
+    return false;
+  }
+  writeDeviceToken(token);
+  return readDeviceToken() === token;
+}
+
 export function clearDeviceToken(): void {
   safeLocalStorage.removeItem(TOKEN_KEY);
   safeLocalStorage.removeItem(USER_KEY);

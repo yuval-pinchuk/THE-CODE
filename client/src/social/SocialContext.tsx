@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -20,8 +21,8 @@ import {
 } from "./api";
 import {
   clearDeviceToken,
+  persistBootstrapDeviceToken,
   readDeviceToken,
-  writeDeviceToken,
   writeSocialUserId,
 } from "./storage";
 
@@ -101,6 +102,10 @@ const NAME_KEY = "ofiny_name";
 
 export function SocialProvider({ children }: { children: ReactNode }) {
   const { avatar } = useAvatar();
+  const avatarRef = useRef(avatar);
+  avatarRef.current = avatar;
+  /** Monotonic id so a slower bootstrap cannot overwrite a newer one. */
+  const bootstrapGenRef = useRef(0);
   const [ready, setReady] = useState(false);
   const [account, setAccount] = useState<AccountSnapshot | null>(null);
   const [friends, setFriends] = useState<FriendCard[]>([]);
@@ -144,9 +149,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyAccount = useCallback((snapshot: AccountSnapshot) => {
+    // A late parallel bootstrap can mint a second guest. Never replace a token
+    // this browser already owns — recovery/delete clear first.
+    if (snapshot.deviceToken) {
+      const kept = persistBootstrapDeviceToken(snapshot.deviceToken);
+      if (!kept) return;
+    }
     setAccount(snapshot);
     writeSocialUserId(snapshot.userId);
-    if (snapshot.deviceToken) writeDeviceToken(snapshot.deviceToken);
     // Keep ofiny_name in sync with @handle so rooms/rejoins use one identity.
     const handle = typeof snapshot.handle === "string" ? snapshot.handle.trim().replace(/^@+/, "") : "";
     if (handle) {
@@ -213,19 +223,22 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAccount = useCallback(async () => {
+    const gen = ++bootstrapGenRef.current;
     try {
       const displayName = safeLocalStorage.getItem(NAME_KEY) || undefined;
       const snapshot = await bootstrapAccount({
         deviceToken: readDeviceToken() || undefined,
         displayName,
-        avatar,
+        avatar: avatarRef.current,
       });
+      // Drop superseded in-flight boots (Strict Mode remount, HandleModal, etc.).
+      if (gen !== bootstrapGenRef.current) return null;
       applyAccount(snapshot);
       return snapshot;
     } catch {
       return null;
     }
-  }, [applyAccount, avatar]);
+  }, [applyAccount]);
 
   const resetLocalAccount = useCallback(() => {
     clearDeviceToken();
@@ -254,6 +267,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+    // Boot once on mount; refreshAccount is stable (avatar read via ref).
   }, [authSocket, refreshAccount, refreshFriends]);
 
   useEffect(() => {

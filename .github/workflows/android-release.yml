@@ -220,6 +220,22 @@ jobs:
           printf 'versionCode=%s\nversionName=%s\napplicationId=com.yuvalpinchuk.ninelock\n' \
             "$ANDROID_VERSION_CODE" "$ANDROID_VERSION_NAME" \
             > android/app/build/outputs/bundle/release/VERSION.txt
+      - name: Verify native debug symbols in AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(android/app/build/outputs/bundle/release/*.aab)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one AAB to check for native debug symbols"
+            exit 1
+          fi
+          AAB="${files[0]}"
+          if ! unzip -l "$AAB" | grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/'; then
+            echo '::error::AAB is missing native debug symbols (BUNDLE-METADATA/com.android.tools.build.debugsymbols)'
+            exit 1
+          fi
+          unzip -l "$AAB" | grep 'com.android.tools.build.debugsymbols' | head -n 20
       - name: Remove injected google-services.json
         if: always()
         run: rm -f android/app/google-services.json

@@ -80,6 +80,13 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Package native debug symbols into the AAB for Play Console
+            // (BUNDLE-METADATA/com.android.tools.build.debugsymbols/). AGP 8+
+            // assignment syntax. Gradle installs the AGP-default NDK on the
+            // CI runner when extracting symbols from dependency .so files.
+            ndk {
+                debugSymbolLevel = 'FULL'
+            }
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }

@@ -151,11 +151,33 @@
 [data-board-theme] .digit-chip { background: var(--bt-key-bg); color: var(--bt-key-fg); box-shadow: 0 4px 0 var(--bt-key-shadow); border: var(--bt-key-border, 0); }
 [data-board-theme] .digit-chip:disabled { background: var(--bt-key-disabled-bg); color: var(--bt-key-disabled-fg); box-shadow: none; text-decoration: line-through; }
 [data-board-theme] .toggle { background: var(--bt-toggle-bg); }
+[data-board-theme] .toggle button { color: var(--bt-muted); }
 [data-board-theme] .toggle button.active { background: var(--bt-toggle-active-bg); color: var(--bt-toggle-active-fg); }
 [data-board-theme] .chip { background: var(--bt-chip-bg); color: var(--bt-chip-fg); }
 [data-board-theme] .history-row-btn { background: var(--bt-history-row-bg); color: var(--bt-ink); }
 [data-board-theme] .legend,
 [data-board-theme] .muted { color: var(--bt-muted); }
+/* Game-screen chrome: Classic navy/muted/#b3322e fail on dark theme canvases.
+   Remap to theme ink/muted; Lock uses --bt-wrong (coral family, ≥ 3:1 large text). */
+[data-board-theme] .brand { color: var(--bt-ink); }
+[data-board-theme] .brand span { color: var(--bt-wrong); }
+[data-board-theme] .tagline { color: var(--bt-muted); }
+[data-board-theme] .target-chip { color: var(--bt-ink); }
+[data-board-theme] .target-chip strong { color: var(--bt-wrong); }
+[data-board-theme] .banner { color: var(--bt-ink); }
+[data-board-theme] .queued-guess-btn { color: var(--bt-ink); }
+[data-board-theme] .panel h2 { color: var(--bt-ink); }
+[data-board-theme] .notes-instruction { color: var(--bt-muted); }
+[data-board-theme] .notes-legend { color: var(--bt-ink); }
+[data-board-theme] .btn-ghost { color: var(--bt-ink); }
+[data-board-theme] .btn-secondary {
+  color: var(--bt-ink);
+  border-color: var(--bt-ink);
+}
+[data-board-theme] .deduction-reset[aria-disabled="true"] {
+  color: var(--bt-muted);
+  border-color: var(--bt-muted);
+}
 /* History line chips: never use Classic navy on dark theme panels (≥ 4.5:1). */
 [data-board-theme="vault"] .nl-history-filter__chip,
 [data-board-theme="blueprint"] .nl-history-filter__chip,

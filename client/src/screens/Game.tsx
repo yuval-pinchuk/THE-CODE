@@ -162,7 +162,9 @@ export default function Game({
   }
   const [wrongSolveFlash, setWrongSolveFlash] = useState(false);
   const [dismissedCelebrationKey, setDismissedCelebrationKey] = useState<string | null>(null);
-  const [historyFilter, setHistoryFilter] = useState<string>("all");
+  const [historyFilter, setHistoryFilter] = useState<string>(() =>
+    state.players.some((p) => p.id === playerId) ? playerId : "all",
+  );
   const [lineFilter, setLineFilter] = useState<LineKey>("all");
   const [coinMarks, setCoinMarks] = useState<CoinMarksMap>({});
   const [markingGuess, setMarkingGuess] = useState<
@@ -183,6 +185,8 @@ export default function Game({
   const [crossedBoard, setCrossedBoard] = useState<boolean[][][] | null>(() =>
     readCrossed(notesKey),
   );
+  /** Notes locked digits for guess-line prefill (tour → null). */
+  const [lockedBoard, setLockedBoard] = useState<LockedBoard | null>(null);
   const seenHistoryId = useRef<string | null | undefined>(undefined);
   const lastCrossedEmitRef = useRef<string>("");
   const lastLockedEmitRef = useRef<string>("");
@@ -303,14 +307,20 @@ export default function Game({
       });
     }
 
-    // DeductionMatrix owns locked-board emits while Notes is mounted.
-    if (!tour && view !== "notes") {
+    // Keep GuessPanel prefill in sync even when Notes is unmounted.
+    {
       const locked = notes.locked.map((row) => [...row]) as LockedBoard;
-      const lockedKey = `${notesKey}:${JSON.stringify(locked)}`;
-      if (lockedKey !== lastLockedEmitRef.current) {
-        lastLockedEmitRef.current = lockedKey;
-        if (locked.some((row) => row.some((digit) => digit !== null))) {
-          void updateLockedBoard({ locked });
+      setLockedBoard((prev) =>
+        prev && JSON.stringify(prev) === JSON.stringify(locked) ? prev : locked,
+      );
+      // DeductionMatrix owns locked-board emits while Notes is mounted.
+      if (!tour && view !== "notes") {
+        const lockedKey = `${notesKey}:${JSON.stringify(locked)}`;
+        if (lockedKey !== lastLockedEmitRef.current) {
+          lastLockedEmitRef.current = lockedKey;
+          if (locked.some((row) => row.some((digit) => digit !== null))) {
+            void updateLockedBoard({ locked });
+          }
         }
       }
     }
@@ -427,9 +437,12 @@ export default function Game({
     setQueuedGuess(null);
   }, [state.roundId]);
 
-  // Reset line filter on new round / new target (leaving the screen unmounts state).
+  // Reset player + line filters on new round / new target (leaving the screen unmounts state).
   useEffect(() => {
+    setHistoryFilter(state.players.some((p) => p.id === playerId) ? playerId : "all");
     setLineFilter("all");
+    // Only round/target changes remount the default — keep in-round chip choice across tabs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: players/playerId read at reset time
   }, [state.roundId, state.yourTargetId]);
 
   useEffect(() => {
@@ -696,7 +709,11 @@ export default function Game({
                 {filteredHistory.length === 0 ? (
                   lineFilter === "all" ? (
                     <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
-                      {t("noMovesFilter")}
+                      {historyFilter === playerId &&
+                      playerFilteredHistory.length === 0 &&
+                      state.history.length > 0
+                        ? t("historyOnlyMeEmpty")
+                        : t("noMovesFilter")}
                     </p>
                   ) : null
                 ) : (
@@ -722,6 +739,7 @@ export default function Game({
               )}
               solvedLines={solvedLines}
               onLockedChange={(locked) => {
+                setLockedBoard(locked);
                 if (!tour) void updateLockedBoard({ locked });
               }}
               onCrossedChange={(crossed) => {
@@ -799,6 +817,7 @@ export default function Game({
           disabled={busy}
           myTurn={myTurn}
           crossed={crossedBoard}
+          locked={tour ? null : lockedBoard}
           queued={queuedGuess}
           onQueue={setQueuedGuess}
           onCancelQueue={() => setQueuedGuess(null)}

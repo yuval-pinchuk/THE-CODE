@@ -1,9 +1,14 @@
-import { useMemo, useState } from "react";
-import type { Axis, LineValues } from "@shared/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Axis, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
+import {
+  applyLockedPrefill,
+  firstEmptySlot,
+} from "@shared/lockedPrefill";
 import { playSound } from "../audio/soundEngine";
 import DigitTray from "./DigitTray";
 import { clearDigit, nextEmptyIndex, placeDigit } from "../digitPlace";
+import type { MessageKey } from "../copy";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 
@@ -43,6 +48,11 @@ type Props = {
   myTurn: boolean;
   /** Crosses from the deduction board; null when there's no saved board. */
   crossed: boolean[][][] | null;
+  /**
+   * Digits locked as large on the notes board. Prefills matching guess slots.
+   * Tour / GuidePlay passes null. soleSurvivor does not prefill.
+   */
+  locked?: LockedBoard | null;
   queued: QueuedGuess | null;
   onGuess: (axis: Axis, index: number, values: LineValues) => void;
   onQueue: (guess: QueuedGuess) => void;
@@ -58,6 +68,7 @@ export default function GuessPanel({
   disabled,
   myTurn,
   crossed,
+  locked = null,
   queued,
   onGuess,
   onQueue,
@@ -70,6 +81,12 @@ export default function GuessPanel({
   const [line, setLine] = useState<LineChoice | null>(null);
   const [values, setValues] = useState<(number | null)[]>([null, null, null]);
   const [selected, setSelected] = useState<number | null>(0);
+  const [prefilled, setPrefilled] = useState<Set<number>>(() => new Set());
+  const prefilledRef = useRef(prefilled);
+  prefilledRef.current = prefilled;
+  const [liveKey, setLiveKey] = useState<MessageKey | null>(null);
+  const [liveN, setLiveN] = useState(0);
+  const liveClearRef = useRef<number | null>(null);
 
   const used = useMemo(
     () => new Set(values.filter((v): v is number => v !== null)),
@@ -77,18 +94,60 @@ export default function GuessPanel({
   );
   const blocked = useMemo(() => blockedDigits(line, crossed), [line, crossed]);
 
+  function announcePrefill(n: number) {
+    if (liveClearRef.current) window.clearTimeout(liveClearRef.current);
+    if (n <= 0) {
+      setLiveKey(null);
+      return;
+    }
+    setLiveN(n);
+    setLiveKey(n === 1 ? "guessPrefillLiveOne" : "guessPrefillLiveMany");
+    liveClearRef.current = window.setTimeout(() => setLiveKey(null), 2500);
+  }
+
   function chooseLine(choice: LineChoice) {
     playSound("tap");
-    // Drop any picked digit that can't go in the new line.
+    if (lineBlocked(choice.label)) return;
     const nextBlocked = blockedDigits(choice, crossed);
+    const kept = values.map((v) => (v !== null && nextBlocked.has(v) ? null : v));
+    const applied = applyLockedPrefill(kept, new Set(), choice, locked, "chooseLine");
     setLine(choice);
-    setValues((prev) => prev.map((v) => (v !== null && nextBlocked.has(v) ? null : v)));
+    setValues(applied.values);
+    setPrefilled(applied.prefilled);
+    const empty = firstEmptySlot(applied.values);
+    setSelected(empty ?? 0);
+    announcePrefill(applied.filledCount);
   }
+
+  // Lock changes mid-guess: sync prefilled slots without overwriting typed digits.
+  useEffect(() => {
+    if (!line || lineBlocked(line.label)) return;
+    setValues((prev) => {
+      const applied = applyLockedPrefill(prev, prefilledRef.current, line, locked, "sync");
+      const sameValues = applied.values.every((v, i) => v === prev[i]);
+      const prevPref = prefilledRef.current;
+      const samePref =
+        applied.prefilled.size === prevPref.size &&
+        [...applied.prefilled].every((i) => prevPref.has(i));
+      if (sameValues && samePref) return prev;
+      setPrefilled(applied.prefilled);
+      return applied.values;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync on lock/line only
+  }, [locked, line]);
 
   function pickDigit(d: number) {
     if (blocked.has(d) || selected === null) return;
     const next = placeDigit(values, selected, d);
     setValues(next);
+    setPrefilled((prev) => {
+      const n = new Set(prev);
+      n.delete(selected);
+      for (let i = 0; i < 3; i++) {
+        if (next[i] !== values[i] && i !== selected) n.delete(i);
+      }
+      return n;
+    });
     const empty = nextEmptyIndex(next, selected);
     setSelected(empty ?? selected);
   }
@@ -97,6 +156,11 @@ export default function GuessPanel({
     // Clearing a filled cell also selects it, so the next digit goes into that cell.
     if (values[index] !== null) {
       setValues(clearDigit(values, index));
+      setPrefilled((prev) => {
+        const n = new Set(prev);
+        n.delete(index);
+        return n;
+      });
     }
     setSelected(index);
   }
@@ -105,6 +169,8 @@ export default function GuessPanel({
     setValues([null, null, null]);
     setSelected(0);
     setLine(null);
+    setPrefilled(new Set());
+    setLiveKey(null);
   }
 
   function submit() {
@@ -131,6 +197,7 @@ export default function GuessPanel({
     setLine(choice ?? null);
     const next = queued.values.map((v) => (nextBlocked.has(v) ? null : v));
     setValues(next);
+    setPrefilled(new Set());
     const empty = next.findIndex((v) => v === null);
     setSelected(empty === -1 ? 0 : empty);
     onCancelQueue();
@@ -181,13 +248,19 @@ export default function GuessPanel({
       <div className="guess-slots" dir="ltr">
         {values.map((v, i) => {
           const slot = i + 1;
-          const name = v === null ? t("guessSlotEmpty", { n: slot }) : t("guessSlotFilled", { n: slot, digit: v });
+          const isPref = prefilled.has(i) && v !== null;
+          const name =
+            v === null
+              ? t("guessSlotEmpty", { n: slot })
+              : isPref
+                ? t("guessSlotPrefilled", { digit: v })
+                : t("guessSlotFilled", { n: slot, digit: v });
           const isSelected = selected === i;
           return (
             <button
               key={i}
               type="button"
-              className={`guess-slot ${v ? "filled" : ""} ${isSelected ? "active" : ""}`}
+              className={`guess-slot ${v ? "filled" : ""} ${isSelected ? "active" : ""} ${isPref ? "prefilled" : ""}`}
               disabled={disabled}
               aria-selected={isSelected}
               aria-label={isSelected ? `${name}${t("selectedSuffix")}` : name}
@@ -197,6 +270,15 @@ export default function GuessPanel({
             </button>
           );
         })}
+      </div>
+      <div className="sr-only" aria-live="polite">
+        {liveKey ? (
+          liveKey === "guessPrefillLiveOne" ? (
+            <RichText id="guessPrefillLiveOne" />
+          ) : (
+            <RichText id="guessPrefillLiveMany" values={{ n: liveN }} />
+          )
+        ) : null}
       </div>
 
       <DigitTray used={used} blocked={blocked} onPick={pickDigit} disabled={disabled} />

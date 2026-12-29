@@ -180,6 +180,52 @@ describe("HistoryLineFilter Game + Daily wiring (source)", { concurrency: false 
     assert.match(daily, /\[attempt\.dailyDate,\s*attempt\.challengeNo,\s*attempt\.startedAt\]/);
   });
 
+  test("Game defaults player history filter to only-me with spectator fallback", () => {
+    assert.match(
+      game,
+      /useState<string>\(\(\)\s*=>\s*[\s\S]*?state\.players\.some\(\(p\)\s*=>\s*p\.id === playerId\)\s*\?\s*playerId\s*:\s*"all"/,
+    );
+    assert.match(
+      game,
+      /setHistoryFilter\(state\.players\.some\(\(p\)\s*=>\s*p\.id === playerId\)\s*\?\s*playerId\s*:\s*"all"\)/,
+    );
+    assert.match(game, /countLineGuesses\(playerFilteredHistory\)/);
+    assert.match(game, /historyOnlyMeEmpty/);
+    assert.doesNotMatch(daily, /historyFilter|historyOnlyMeEmpty|setHistoryFilter/);
+    assert.equal(copy.historyOnlyMeEmpty, "No guesses from you yet. Tap All to see everyone's.");
+    assert.equal(
+      hebrew.historyOnlyMeEmpty,
+      'עוד אין ניחושים שלכם. אפשר לבחור "הכול" כדי לראות את כולם.',
+    );
+  });
+
+  test("only-me line counts exclude other players' guesses", () => {
+    clearRoomsForTests();
+    const a = startVsComputer("Ada", "easy", 0, "sock-only-me-a");
+    assert.equal(a.ok, true);
+    if (!a.ok) return;
+    const code = a.room.code;
+    const bot = getRoom(code)!.players.find((p) => p.isBot)!;
+    bot.secretGrid = botGrid;
+    assert.equal(setCode(code, a.playerId, humanGrid).ok, true);
+    getRoom(code)!.turnPlayerId = a.playerId;
+    assert.equal(guessLine(code, a.playerId, "col", 0, [1, 2, 3]).ok, true);
+    // Bot also guesses on its turn.
+    getRoom(code)!.turnPlayerId = bot.id;
+    assert.equal(guessLine(code, bot.id, "col", 1, [9, 8, 7]).ok, true);
+
+    const pub = toPublicState(getRoom(code)!, a.playerId);
+    const newest = [...pub.history].reverse();
+    const onlyMe = newest.filter((e) => e.playerId === a.playerId);
+    const allCounts = countLineGuesses(newest);
+    const meCounts = countLineGuesses(onlyMe);
+    assert.ok(allCounts.A + allCounts.B >= 2);
+    assert.equal(meCounts.A, 1);
+    assert.equal(meCounts.B, 0);
+    assert.ok(meCounts.A < allCounts.A + allCounts.B);
+    clearRoomsForTests();
+  });
+
   test("CSS keeps one nowrap row, width auto chips, and group tints", () => {
     assert.match(css, /\.nl-history-filter\s*\{[^}]*flex-wrap:\s*nowrap/s);
     assert.match(css, /\[dir="rtl"\]\s*\.nl-history-filter\s*\{\s*flex-direction:\s*row-reverse/);

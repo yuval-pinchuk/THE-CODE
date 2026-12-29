@@ -282,7 +282,12 @@ describe("issue #108 room chat", { concurrency: false }, () => {
     assert.match(cssSource, /--chat-btn-size:\s*44px/);
     assert.match(cssSource, /--chat-btn-gap:\s*8px/);
     assert.match(cssSource, /--chat-sheet-height:\s*60dvh/);
-    assert.match(cssSource, /--chat-keyboard-inset/);
+    assert.match(cssSource, /--vv-height/);
+    assert.match(cssSource, /--kb-inset/);
+    assert.match(cssSource, /--chat-keyboard-inset:\s*var\(--kb-inset\)/);
+    assert.match(cssSource, /\.chat-room-panel/);
+    assert.match(cssSource, /\.chat-scrim \{[\s\S]*padding-bottom:\s*var\(--kb-inset\)/);
+    assert.match(cssSource, /calc\(var\(--vv-height,\s*100dvh\)\s*-\s*env\(safe-area-inset-bottom/);
     assert.match(cssSource, /\.chat-badge \{[\s\S]*unicode-bidi:\s*isolate/);
     assert.match(cssSource, /\.chat-title:focus,\s*\.chat-title:focus-visible \{\s*outline:\s*none/);
     assert.match(cssSource, /prefers-reduced-motion:\s*reduce/);

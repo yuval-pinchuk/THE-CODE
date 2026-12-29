@@ -24,14 +24,20 @@
   --chat-badge-min: 20px;
   --chat-badge-font: 12px;
   --chat-badge-ring: 2px solid #fff8ef;
+  /* Prefer dvh + live --vv-height; cap with 100% of the fixed scrim so Android
+     WebView vh bugs cannot push the composer under the gesture nav bar.
+     Do not bake var(--vv-height) into another custom property on :root — inherited
+     custom props resolve against :root and ignore the scrim's live --vv-height. */
+  --vv-height: 100dvh;
   --chat-sheet-height: 60dvh;
-  --chat-sheet-max-height: calc(100dvh - 72px);
+  --chat-sheet-max-height: calc(100dvh - env(safe-area-inset-bottom, 0px));
   --chat-sheet-bg: #fff8ef;
   --chat-sheet-radius: 22px 22px 0 0;
   --chat-sheet-shadow: 0 -12px 32px rgba(11, 61, 74, 0.22);
   --chat-backdrop: rgba(11, 61, 74, 0.38);
   --chat-sheet-z: 40;
-  --chat-keyboard-inset: 0px;
+  --kb-inset: 0px;
+  --chat-keyboard-inset: var(--kb-inset);
   --chat-avatar-size: 24px;
   --chat-bubble-other-bg: #ffffff;
   --chat-bubble-other-border: 1.5px solid #e3dccf;
@@ -3030,15 +3036,26 @@ html[dir="rtl"] .avatar-root {
   align-items: flex-end;
   justify-content: center;
   background: var(--chat-backdrop);
-  padding-bottom: var(--chat-keyboard-inset);
+  /* Lift the sheet above the IME; sheet keeps safe-area padding for the gesture bar. */
+  padding-bottom: var(--kb-inset);
+  box-sizing: border-box;
 }
 
 .chat-sheet {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   width: min(480px, 100%);
-  height: var(--chat-sheet-height);
-  max-height: var(--chat-sheet-max-height);
+  /* 100% caps vh against the real WebView/scrim height (Android gesture bar).
+     --vv-height is read here (not via an intermediate :root var) so keyboard
+     open/close updates max-height from the scrim's live visualViewport sync. */
+  height: min(var(--chat-sheet-height), 100%);
+  max-height: min(
+    100%,
+    calc(var(--vv-height, 100dvh) - env(safe-area-inset-bottom, 0px)),
+    var(--chat-sheet-max-height)
+  );
+  overflow: hidden;
   background: var(--chat-sheet-bg);
   color: var(--ink);
   border-radius: var(--chat-sheet-radius);
@@ -3047,6 +3064,15 @@ html[dir="rtl"] .avatar-root {
   padding-inline: 0.85rem;
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   animation: chat-sheet-in 200ms ease-out;
+}
+
+/* Room / friends panels fill leftover sheet height; only the message list scrolls. */
+.chat-room-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 @keyframes chat-sheet-in {
@@ -3519,8 +3545,14 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .social-friends-sheet.dm-sheet {
-  /* Composer already pads for the gesture bar — avoid double inset. */
+  /* Composer owns the gesture-bar pad; scrim owns --kb-inset. */
   padding-bottom: 0;
+  box-sizing: border-box;
+  height: auto;
+  flex: 1 1 auto;
+  max-height: min(100%, calc(var(--vv-height, 100dvh) - env(safe-area-inset-bottom, 0px)));
+  min-height: 0;
+  overflow: hidden;
 }
 
 .social-friends-head {
@@ -4869,11 +4901,18 @@ html[dir="rtl"] .chat-send svg {
   z-index: 58;
 }
 
+.dm-sheet-scrim {
+  /* Overrides friends-scrim padding shorthand bottom:0; lifts DM above the IME. */
+  padding-bottom: var(--kb-inset);
+  box-sizing: border-box;
+}
+
 .dm-sheet-head {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   padding: 0.65rem 0.75rem;
+  flex: 0 0 auto;
 }
 
 .dm-sheet-head-meta {
@@ -4908,12 +4947,15 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .dm-sheet-body {
-  flex: 1;
-  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 0.35rem 0.85rem 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+  -webkit-overflow-scrolling: touch;
 }
 
 .dm-day-label {
@@ -5008,8 +5050,10 @@ html[dir="rtl"] .chat-send svg {
 }
 
 .dm-composer {
+  flex: 0 0 auto;
   padding-top: 0.55rem;
   padding-inline: 0.75rem;
+  /* Gesture bar only — --kb-inset is applied on .dm-sheet-scrim. */
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(11, 61, 74, 0.08);
   background: rgba(255, 248, 239, 0.96);
@@ -5421,6 +5465,7 @@ html[dir="rtl"] .chat-send svg {
   align-items: center;
   gap: 0.35rem;
   padding: 0.55rem 0.65rem;
+  flex: 0 0 auto;
 }
 
 .dm-sheet-head .social-icon-btn,
@@ -6307,6 +6352,8 @@ html[dir="rtl"] .chat-send svg {
 
 .msg-friends-panel {
   flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

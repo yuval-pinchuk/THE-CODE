@@ -147,19 +147,24 @@ public class MainActivity extends BridgeActivity {
             Insets bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
+            // Edge-to-edge (decorFitsSystemWindows=false) ignores adjustResize; pad
+            // the WebView by the IME inset so fixed bottom composers stay visible.
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottom = Math.max(bars.bottom, ime.bottom);
             if (view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
                 if (lp.leftMargin != bars.left || lp.topMargin != bars.top
-                    || lp.rightMargin != bars.right || lp.bottomMargin != bars.bottom) {
-                    lp.setMargins(bars.left, bars.top, bars.right, bars.bottom);
+                    || lp.rightMargin != bars.right || lp.bottomMargin != bottom) {
+                    lp.setMargins(bars.left, bars.top, bars.right, bottom);
                     view.setLayoutParams(lp);
                 }
             } else {
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, bottom);
             }
             return new WindowInsetsCompat.Builder(windowInsets)
                 .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
                 .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                 .build();
         });
         ViewCompat.requestApplyInsets(webView);

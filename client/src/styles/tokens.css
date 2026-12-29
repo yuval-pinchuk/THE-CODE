@@ -174,6 +174,46 @@
   color: var(--bt-ink);
   border-color: var(--bt-ink);
 }
+/* Cream modals (.modal background: var(--cream)): dark-theme --bt-ink /
+   --bt-label are for dark play surfaces only. Pin Classic navy/ink/muted
+   inside every cream modal so headings, body, ghost buttons, and in-modal
+   grid labels stay ≥ 4.5:1. Board labels outside .modal keep --bt-label.
+   Classic unchanged (these rules only apply under [data-board-theme]). */
+[data-board-theme] .modal {
+  color: var(--ink);
+}
+[data-board-theme] .modal h1,
+[data-board-theme] .modal h2,
+[data-board-theme] .modal h3,
+[data-board-theme] .modal .celebration-title,
+[data-board-theme] .modal .guess-result-title,
+[data-board-theme] .modal .social-dialog-title {
+  color: var(--navy);
+}
+[data-board-theme] .modal .celebration-sub,
+[data-board-theme] .modal .guess-result-kicker,
+[data-board-theme] .modal .muted,
+[data-board-theme] .modal .social-dialog-body,
+[data-board-theme] .modal .daily-intro-body {
+  color: var(--muted);
+}
+[data-board-theme] .modal .results-coins,
+[data-board-theme] .modal .confirm-detail {
+  color: var(--ink);
+}
+[data-board-theme] .modal .btn-ghost,
+[data-board-theme] .modal .btn-secondary,
+[data-board-theme] .modal .solve-modal-close {
+  color: var(--navy);
+}
+[data-board-theme] .modal .btn-secondary {
+  border-color: var(--navy);
+}
+/* In-modal grid labels only — board labels keep theme --bt-label above. */
+[data-board-theme] .modal .grid-col-label,
+[data-board-theme] .modal .grid-row-label {
+  color: var(--navy);
+}
 [data-board-theme] .deduction-reset[aria-disabled="true"] {
   color: var(--bt-muted);
   border-color: var(--bt-muted);
@@ -251,6 +291,160 @@
   .vfx-layer canvas { display: none !important; }
   .vfx-lightning .vfx-arc, .vfx-vault .vfx-dial { display: none !important; }
   .vfx-lightning .vfx-pulse, .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
+}
+
+/* ---------- Shop FX mini-loop (CSS only, 2400ms cycle) ---------- */
+:root { --fx-cycle: 2400ms; }
+
+.fx-mini-loop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fx-mini-solve {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28%;
+  height: 28%;
+  margin: -14% 0 0 -14%;
+  border-radius: 5px;
+  box-shadow: 0 0 0 0 transparent;
+  opacity: 0;
+  transform: scale(1);
+  animation: fx-mini-solve var(--fx-cycle) infinite;
+  animation-play-state: paused;
+}
+
+.fx-mini-classic-glow {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 184, 162, 0.55), transparent 70%);
+  opacity: 0;
+  animation: fx-mini-classic var(--fx-cycle) infinite;
+  animation-play-state: paused;
+}
+
+.fx-mini-confetti i {
+  position: absolute;
+  top: 8%;
+  left: calc(8% + (var(--fx-i, 0) * 10%));
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: fx-mini-fall var(--fx-cycle) infinite;
+  animation-delay: calc(700ms + var(--fx-i, 0) * 40ms);
+  animation-play-state: paused;
+}
+
+.fx-mini-scale {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  transform: scale(0.33);
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+.fx-mini-scale .vfx-pulse,
+.fx-mini-scale .vfx-arc,
+.fx-mini-scale .vfx-beam,
+.fx-mini-scale .vfx-dial {
+  animation-duration: 1300ms;
+  animation-delay: 700ms;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+
+/* Drive the 2.4s loop by re-triggering hero keyframes every cycle via a wrapper pulse. */
+.fx-mini-scale.vfx-lightning,
+.fx-mini-scale.vfx-vault {
+  animation: fx-mini-cycle-tick var(--fx-cycle) infinite;
+  animation-play-state: paused;
+}
+
+.cosmetic-tile.is-visible .fx-mini-solve,
+.cosmetic-tile.is-visible .fx-mini-classic-glow,
+.cosmetic-tile.is-visible .fx-mini-confetti i,
+.cosmetic-tile.is-visible .fx-mini-scale,
+.cosmetic-tile.is-visible .fx-mini-scale .vfx-pulse,
+.cosmetic-tile.is-visible .fx-mini-scale .vfx-arc,
+.cosmetic-tile.is-visible .fx-mini-scale .vfx-beam,
+.cosmetic-tile.is-visible .fx-mini-scale .vfx-dial {
+  animation-play-state: running;
+}
+
+.fx-paused .fx-mini-solve,
+.fx-paused .fx-mini-classic-glow,
+.fx-paused .fx-mini-confetti i,
+.fx-paused .fx-mini-scale,
+.fx-paused .fx-mini-scale .vfx-pulse,
+.fx-paused .fx-mini-scale .vfx-arc,
+.fx-paused .fx-mini-scale .vfx-beam,
+.fx-paused .fx-mini-scale .vfx-dial {
+  animation-play-state: paused !important;
+}
+
+@keyframes fx-mini-solve {
+  0%, 16.66% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+  16.67% { opacity: 1; transform: scale(1); box-shadow: 0 0 8px rgba(45, 184, 162, 0.55); }
+  22% { opacity: 1; transform: scale(1.08); box-shadow: 0 0 10px rgba(45, 184, 162, 0.65); }
+  29.16% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+  100% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes fx-mini-classic {
+  0%, 29.16% { opacity: 0; }
+  35% { opacity: 0.7; }
+  70% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes fx-mini-fall {
+  0%, 29.16% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+  35% { opacity: 1; }
+  75% { transform: translateY(90px) rotate(240deg); opacity: 0; }
+  100% { transform: translateY(90px) rotate(240deg); opacity: 0; }
+}
+
+@keyframes fx-mini-cycle-tick {
+  0%, 100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-mini-solve,
+  .fx-mini-classic-glow,
+  .fx-mini-confetti i,
+  .fx-mini-scale,
+  .fx-mini-scale .vfx-pulse,
+  .fx-mini-scale .vfx-arc,
+  .fx-mini-scale .vfx-beam,
+  .fx-mini-scale .vfx-dial {
+    animation: none !important;
+  }
+  .fx-mini-classic-glow { opacity: 0.7; }
+  .fx-mini-confetti i {
+    opacity: 0.5;
+    transform: translateY(40px) rotate(120deg);
+  }
+  .fx-mini-scale .vfx-pulse,
+  .fx-mini-scale .vfx-beam,
+  .fx-mini-scale .vfx-dial {
+    opacity: 1;
+    transform: none;
+  }
+  .fx-mini-scale.vfx-lightning .vfx-arc,
+  .fx-mini-scale.vfx-vault .vfx-dial {
+    display: block !important;
+    opacity: 1;
+  }
 }
 
 /* ---------- Sticker tray (chat + DM) ---------- */

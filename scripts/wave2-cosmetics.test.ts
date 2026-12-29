@@ -605,3 +605,72 @@ describe("Wave 2 sticker assets on disk", () => {
     }
   });
 });
+
+describe("Shop fixes 2026-12-29 — price, preview vs equip, FX loop", () => {
+  const shopSource = readFileSync(path.join(repoRoot, "client/src/screens/AvatarShop.tsx"), "utf8");
+  const fxMini = readFileSync(path.join(repoRoot, "client/src/components/FxMiniLoop.tsx"), "utf8");
+  const tokens = readFileSync(path.join(repoRoot, "client/src/styles/tokens.css"), "utf8");
+  const globalCss = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+  const copyEn = readFileSync(path.join(repoRoot, "client/src/copy.ts"), "utf8");
+  const copyHe = readFileSync(path.join(repoRoot, "client/src/i18n/he.ts"), "utf8");
+
+  test("sticker pack shows price row and missing-coins copy (not avatarNotEnough)", () => {
+    assert.match(shopSource, /sticker-price-row/);
+    assert.match(shopSource, /stickerBuy/);
+    assert.match(shopSource, /shopMissingCoins/);
+    assert.match(shopSource, /stickerOwned/);
+    assert.doesNotMatch(
+      shopSource.slice(shopSource.indexOf("function StickerPackCard")),
+      /avatarNotEnough/,
+    );
+    assert.match(copyEn, /stickerBuy:\s*"Buy · \{price\}"/);
+    assert.match(copyHe, /stickerBuy:\s*"קנייה · \{price\}"/);
+    assert.match(copyHe, /shopMissingCoins:\s*"חסרים \{n\} מטבעות"/);
+    assert.match(globalCss, /\.sticker-price-row/);
+    assert.match(globalCss, /background:\s*#e6e0d6/);
+  });
+
+  test("cosmetic cards use compact mini-board (no keys) and hide tier on card", () => {
+    assert.match(shopSource, /compact\?: boolean/);
+    assert.match(shopSource, /compact \? null/);
+    assert.match(shopSource, /<MiniBoardPreview themeId=\{item\.id as ThemeId\} compact \/>/);
+    assert.match(globalCss, /\.cosmetic-tile \.cosmetic-mini-keys \{\s*display:\s*none;/);
+    assert.match(globalCss, /\.cosmetic-tile \.cosmetic-tier \{\s*display:\s*none;/);
+    assert.match(globalCss, /\.cosmetic-tile-preview \{[\s\S]*overflow:\s*hidden/);
+    assert.match(globalCss, /min-height:\s*196px/);
+    assert.match(shopSource, /cosmetic-fx-desc/);
+  });
+
+  test("FX mini loop is CSS-only with 2400ms cycle, visibility pause, no canvas in cards", () => {
+    const fxCode = fxMini.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    assert.match(fxMini, /fx-mini-loop/);
+    assert.doesNotMatch(fxCode, /<canvas|requestAnimationFrame|lottie|\.gif/i);
+    assert.match(tokens, /--fx-cycle:\s*2400ms/);
+    assert.match(tokens, /@keyframes fx-mini-fall/);
+    assert.match(tokens, /animation-play-state:\s*paused/);
+    assert.match(tokens, /prefers-reduced-motion:\s*reduce/);
+    assert.match(shopSource, /IntersectionObserver/);
+    assert.match(shopSource, /fx-paused/);
+    assert.match(shopSource, /is-visible/);
+    assert.match(shopSource, /FxMiniLoop/);
+    assert.doesNotMatch(shopSource, /cosmetic-fx-badge/);
+  });
+
+  test("preview vs equip: owned taps preview; equip only via useCosmetic/equipAccessory; equipped clears", () => {
+    assert.match(shopSource, /function onCosmeticTileTap/);
+    assert.match(shopSource, /function onAccessoryTileTap/);
+    assert.match(shopSource, /useCosmetic/);
+    assert.match(shopSource, /equipAccessory/);
+    assert.match(shopSource, /backToCurrent/);
+    assert.match(shopSource, /chipPreview/);
+    assert.match(shopSource, /chipInUse/);
+    assert.match(shopSource, /avatar-back-current/);
+    // Owned path must not call onEquip/equip immediately from the tile click table.
+    assert.match(shopSource, /setCosmeticTryId\(item\.id\)/);
+    assert.match(shopSource, /setTryOn\(\{ slot: item\.slot, id: item\.id \}\)/);
+    assert.match(copyEn, /useCosmetic:\s*"Use"/);
+    assert.match(copyHe, /useCosmetic:\s*"להפעיל"/);
+    assert.match(copyEn, /backToCurrent:\s*"Back to current"/);
+    assert.match(copyHe, /backToCurrent:\s*"חזרה למה שבשימוש"/);
+  });
+});

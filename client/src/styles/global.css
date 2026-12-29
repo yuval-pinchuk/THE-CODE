@@ -2820,14 +2820,44 @@ html[dir="rtl"] .avatar-root {
   font-weight: 800;
 }
 
-.avatar-buy {
-  width: 100%;
-  margin: 0.2rem 0 0.7rem;
+.avatar-trying-badge.is-in-use {
+  background: transparent;
+  color: #0b3d4a;
+  border: 2px solid #0b3d4a;
 }
 
-.avatar-buy:disabled {
-  background: #5c5348;
-  color: #fff8ef;
+.avatar-back-current {
+  display: block;
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0 auto 0.35rem;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  background: none;
+  color: #0b3d4a;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.avatar-buy {
+  display: flex;
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0.2rem auto 0.7rem;
+  min-width: 200px;
+  justify-content: center;
+}
+
+.avatar-buy:disabled,
+.avatar-buy[aria-disabled="true"],
+.sticker-pack-buy.is-unaffordable:disabled {
+  background: #e6e0d6;
+  color: #3d3428;
+  border: 2px solid #c8bba8;
+  opacity: 1;
 }
 
 .avatar-tabs {
@@ -6764,52 +6794,96 @@ html[dir="rtl"] .chat-send svg {
 
 .avatar-grid.cosmetic-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 .avatar-grid.sticker-shop-grid {
   grid-template-columns: 1fr;
 }
+.cosmetic-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 6px;
+  gap: 0;
+  min-height: 196px;
+  position: relative;
+  overflow: hidden;
+}
+.cosmetic-tile.is-fx {
+  min-height: 214px;
+}
 .cosmetic-tile-preview {
   width: 100%;
+  height: 104px;
+  flex: 0 0 104px;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  margin-bottom: 6px;
 }
-.cosmetic-tile .cosmetic-mini-board {
-  width: 96px;
-  height: 96px;
+.cosmetic-tile .cosmetic-mini-board,
+.cosmetic-fx-thumb .cosmetic-mini-board {
+  width: 86px;
+  height: 86px;
+  grid-template-rows: 1fr;
+  gap: 0;
+  overflow: hidden;
+}
+.cosmetic-tile .cosmetic-mini-grid {
+  gap: 4px;
+}
+.cosmetic-tile .cosmetic-mini-cell {
+  font-size: 13px;
+  border-radius: 5px;
+}
+.cosmetic-tile .cosmetic-mini-keys {
+  display: none;
+}
+.cosmetic-fx-thumb {
+  position: relative;
+  width: 86px;
+  height: 86px;
+}
+.cosmetic-tile .avatar-tile-name {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  height: 20px;
+  text-wrap: unset;
+}
+.cosmetic-fx-desc {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  height: 16px;
+  font-weight: 600;
+  color: #5c5348;
+  margin-top: 2px;
+}
+.cosmetic-tile .avatar-tile-state {
+  justify-content: center;
+  height: 20px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.cosmetic-tile .cosmetic-tier {
+  display: none;
 }
 .cosmetic-tier {
   font-size: 0.75rem;
   font-weight: 700;
   color: #5c5348;
-}
-.cosmetic-fx-thumb {
-  position: relative;
-  width: 96px;
-  height: 96px;
-}
-.cosmetic-fx-thumb .cosmetic-mini-board {
-  width: 96px;
-  height: 96px;
-}
-.cosmetic-fx-badge {
-  position: absolute;
-  inset: 18% 18%;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0.55;
-}
-.cosmetic-fx-badge.fx-fx_classic {
-  background: radial-gradient(circle, rgba(45,184,162,0.45), transparent 70%);
-}
-.cosmetic-fx-badge.fx-fx_gold_confetti {
-  background: radial-gradient(circle, rgba(245,197,24,0.55), rgba(255,107,74,0.25) 60%, transparent 75%);
-}
-.cosmetic-fx-badge.fx-fx_lightning {
-  background: radial-gradient(circle, rgba(92,225,207,0.6), transparent 70%);
-  box-shadow: 0 0 0 2px rgba(45,184,162,0.35);
-}
-.cosmetic-fx-badge.fx-fx_vault_unlock {
-  background: conic-gradient(from 20deg, rgba(232,197,110,0.55), transparent 40%, rgba(245,197,24,0.4), transparent 75%);
 }
 .sticker-pack-card {
   display: flex;
@@ -6824,6 +6898,33 @@ html[dir="rtl"] .chat-send svg {
   margin: 0;
   font-size: 0.85rem;
   color: #5c5348;
+}
+.sticker-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #12323c;
+}
+.sticker-price-row .coin-glyph {
+  width: 16px;
+  height: 16px;
+}
+.sticker-pack-buy {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 200px;
+  border-radius: 999px;
+  font-weight: 800;
+}
+.sticker-owned-state {
+  color: #1a7f6e;
+  font-weight: 800;
 }
 .sticker-free-row {
   display: flex;

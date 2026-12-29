@@ -27,6 +27,7 @@ const equipFx = params.get("fx") || "fx_classic";
 const preview = params.get("preview");
 const locale = (params.get("lang") || "he") as "he" | "en";
 const hat = params.get("hat");
+const finish = params.get("finish");
 
 localStorage.setItem(
   "ofiny_economy_v1",
@@ -51,6 +52,7 @@ localStorage.setItem(
     body: "body_orange",
     face: "face_wink",
     hat: hat || null,
+    finish: finish || null,
   }),
 );
 localStorage.setItem("ninelock_locale", locale);

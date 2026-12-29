@@ -1155,13 +1155,15 @@ button {
 
 .wrong-solve-arm {
   fill: none;
-  /* Classic Lock red #b3322e: ≥ 3:1 as a graphic on the coral-tinted wrong-solve backdrop.
+  /* Classic wrong-solve red #9e2f2a (same token as .hist-solve-wrong): ≥ 3.3:1
+     on the lightest settled header pixels under the coral flash (~#dcac9a).
      Dark themes remap via [data-board-theme] .wrong-solve-arm → --bt-wrong. */
-  stroke: #b3322e;
+  stroke: #9e2f2a;
   stroke-width: 14;
   stroke-linecap: round;
   stroke-dasharray: 90;
   stroke-dashoffset: 90;
+  opacity: 1;
 }
 
 .wrong-solve-arm-a {

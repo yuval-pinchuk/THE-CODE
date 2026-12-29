@@ -160,7 +160,7 @@ describe("dark board-theme game-screen text contrast", () => {
       globalCss,
       /\.deduction-reset\[aria-disabled="true"\]\s*\{[^}]*color:\s*#3a5862/m,
     );
-    assert.match(globalCss, /\.wrong-solve-arm\s*\{[^}]*stroke:\s*#b3322e/m);
+    assert.match(globalCss, /\.wrong-solve-arm\s*\{[^}]*stroke:\s*#9e2f2a/m);
     assert.match(globalCss, /\.wrong-solve-label\s*\{[^}]*color:\s*var\(--ink\)/m);
   });
 
@@ -168,7 +168,8 @@ describe("dark board-theme game-screen text contrast", () => {
     // Tagline is 16px / weight 700 — not large text → 4.5:1.
     const muted = "#3a5862";
     const ink = "#12323c";
-    const arm = "#b3322e";
+    // Same red as .hist-solve-wrong — clears ≥ 3.3:1 on settled header pink under the flash.
+    const arm = "#9e2f2a";
     // Lightest/darkest pixels behind tagline & inactive tabs (text hidden), Classic cream gradient.
     const textSurfaces = [
       { name: "tagline 360 lightest", hex: "#c7e2d6" },
@@ -186,18 +187,22 @@ describe("dark board-theme game-screen text contrast", () => {
       assert.ok(r >= 4.5, `Classic muted on ${surface.name} is ${r.toFixed(2)}:1 (need 4.5)`);
       console.log(`Classic muted on ${surface.name}: ${r.toFixed(2)}`);
     }
-    // Wrong-solve coral-tinted backdrop samples (element hidden), Classic.
-    const wrongSurfaces = [
-      { name: "arm lightest", hex: "#f5c5b6" },
-      { name: "arm darkest", hex: "#e0bbab" },
-      { name: "label center", hex: "#f0c3b3" },
+    // Settled header pink under coral flash (QA-sampled range) + older flash samples.
+    // Spec: ≥ 3.3:1 vs the LIGHTEST settled bg adjacent to the arms; ≥ 3:1 elsewhere.
+    const wrongSurfaces: Array<{ name: string; hex: string; armNeed: number }> = [
+      { name: "settled lightest", hex: "#dcac9a", armNeed: 3.3 },
+      { name: "settled mid", hex: "#d7a896", armNeed: 3 },
+      { name: "settled darkest", hex: "#d3a491", armNeed: 3 },
+      { name: "arm lightest", hex: "#f5c5b6", armNeed: 3 },
+      { name: "arm darkest", hex: "#e0bbab", armNeed: 3 },
+      { name: "label center", hex: "#f0c3b3", armNeed: 3 },
     ];
     for (const surface of wrongSurfaces) {
       const armRatio = contrastRatio(arm, surface.hex);
       const labelRatio = contrastRatio(ink, surface.hex);
       assert.ok(
-        armRatio >= 3,
-        `Classic wrong-solve-arm on ${surface.name} is ${armRatio.toFixed(2)}:1 (need 3)`,
+        armRatio >= surface.armNeed,
+        `Classic wrong-solve-arm on ${surface.name} is ${armRatio.toFixed(2)}:1 (need ${surface.armNeed})`,
       );
       assert.ok(
         labelRatio >= 4.5,

@@ -210,57 +210,100 @@ describe("dark board-theme game-screen text contrast", () => {
     });
   }
 
-  test("victory celebration dialog pins Classic navy/ink/muted on cream under dark themes", () => {
-    // Cream modal must NOT use dark-theme --bt-ink (≈1:1 on cream).
-    assert.match(
-      tokensCss,
-      /\[data-board-theme\]\s*\.celebration-modal\s+\.btn-ghost\s*\{[^}]*color:\s*var\(--navy\)/,
-    );
-    assert.match(
-      tokensCss,
-      /\[data-board-theme\]\s*\.celebration-modal\s+\.celebration-title\s*\{[^}]*color:\s*var\(--navy\)/,
-    );
-    assert.match(
-      tokensCss,
-      /\[data-board-theme\]\s*\.celebration-modal\s+\.celebration-sub/,
-    );
-    assert.match(
-      tokensCss,
-      /\[data-board-theme\]\s*\.celebration-modal\s+\.results-coins\s*\{[^}]*color:\s*var\(--ink\)/,
-    );
+  /** Cream `.modal` subclasses in TSX (all inherit `.modal { background: cream }`). */
+  const CREAM_MODALS = [
+    "celebration-modal",
+    "confirm-modal",
+    "solve-modal",
+    "guess-result-modal",
+    "assignment-modal",
+    "settlement-modal",
+    "social-handle-modal",
+    "daily-intro",
+    "daily-archive-modal",
+    "daily-expired",
+    "coin-marks-modal",
+  ] as const;
+
+  test("all cream .modal surfaces pin Classic navy/ink under [data-board-theme]", () => {
     assert.match(globalCss, /\.modal\s*\{[^}]*background:\s*var\(--cream\)/m);
-    assert.match(globalCss, /\.celebration-title\s*\{[^}]*color:\s*var\(--navy\)/m);
-    assert.match(globalCss, /\.btn-ghost\s*\{[^}]*color:\s*var\(--navy\)/m);
+    assert.match(tokensCss, /\[data-board-theme\]\s*\.modal\s*\{[^}]*color:\s*var\(--ink\)/);
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal h2[\s\S]*?color:\s*var\(--navy\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal \.btn-ghost[\s\S]*?color:\s*var\(--navy\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal \.grid-col-label[\s\S]*?color:\s*var\(--navy\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal \.grid-row-label[\s\S]*?color:\s*var\(--navy\)/,
+    );
+    // Board labels outside .modal still use theme --bt-label.
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.grid-col-label,\s*\n\[data-board-theme\]\s*\.grid-row-label\s*\{\s*color:\s*var\(--bt-label\)/,
+    );
+    // Every known cream-modal class appears in client sources (markup or CSS).
+    const clientTree = [
+      globalCss,
+      readFileSync(path.join(repoRoot, "client/src/components/ConfirmDialog.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/components/SolveCelebration.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/screens/Game.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/daily/DailyIntroDialog.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/daily/ArchiveModal.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/daily/DailyPlayScreen.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/social/HandleModal.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/components/AssignmentCircle.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/components/SettlementPopup.tsx"), "utf8"),
+      readFileSync(path.join(repoRoot, "client/src/components/HistoryCoinMarksModal.tsx"), "utf8"),
+    ].join("\n");
+    for (const name of CREAM_MODALS) {
+      assert.match(clientTree, new RegExp(name), `cream modal class ${name} exists in client`);
+    }
   });
 
   for (const theme of DARK_THEMES) {
-    test(`${theme}: victory dialog text/buttons ≥ 4.5:1 on cream (not theme ink)`, () => {
+    test(`${theme}: every cream modal heading/body/button/grid-label ≥ 4.5:1`, () => {
       const t = loadThemeTokens(tokensCss, theme);
       const cream = "#fff8ef";
       const classicNavy = "#0b3d4a";
       const classicInk = "#12323c";
       const classicMuted = "#3a5862";
+      const label = parseHex(readVar(extractThemeBlock(tokensCss, theme), "bt-label"))!;
 
-      const beforeBtn = contrastRatio(t.ink, cream);
-      const afterBtn = contrastRatio(classicNavy, cream);
-      const afterTitle = contrastRatio(classicNavy, cream);
-      const afterSub = contrastRatio(classicMuted, cream);
-      const afterCoins = contrastRatio(classicInk, cream);
+      const beforeInk = contrastRatio(t.ink, cream);
+      const beforeLabel = contrastRatio(label, cream);
+      const afterNavy = contrastRatio(classicNavy, cream);
+      const afterInk = contrastRatio(classicInk, cream);
+      const afterMuted = contrastRatio(classicMuted, cream);
 
+      assert.ok(beforeInk < 4.5, `${theme} bug: theme ink on cream ${beforeInk.toFixed(2)}:1`);
       assert.ok(
-        beforeBtn < 4.5,
-        `${theme} documents the bug: theme ink on cream is ${beforeBtn.toFixed(2)}:1`,
+        beforeLabel < 4.5,
+        `${theme} bug: theme label on cream ${beforeLabel.toFixed(2)}:1`,
       );
+      assert.ok(afterNavy >= 4.5, `${theme} navy on cream ${afterNavy.toFixed(2)}:1`);
+      assert.ok(afterInk >= 4.5, `${theme} ink on cream ${afterInk.toFixed(2)}:1`);
+      assert.ok(afterMuted >= 4.5, `${theme} muted on cream ${afterMuted.toFixed(2)}:1`);
+
+      // Board labels (outside modal) still pass on dark canvas with theme label.
+      const boardLabel = contrastRatio(label, t.canvas);
       assert.ok(
-        afterBtn >= 4.5,
-        `${theme} ghost button navy on cream is ${afterBtn.toFixed(2)}:1 (need 4.5)`,
+        boardLabel >= 4.5,
+        `${theme} board --bt-label on canvas ${boardLabel.toFixed(2)}:1 (must stay themed)`,
       );
-      assert.ok(afterTitle >= 4.5, `${theme} title ${afterTitle.toFixed(2)}:1`);
-      assert.ok(afterSub >= 4.5, `${theme} subtitle ${afterSub.toFixed(2)}:1`);
-      assert.ok(afterCoins >= 4.5, `${theme} coins ${afterCoins.toFixed(2)}:1`);
-      console.log(
-        `${theme} victory dialog cream: before ink ${beforeBtn.toFixed(2)} → after navy ${afterBtn.toFixed(2)} (title ${afterTitle.toFixed(2)} sub ${afterSub.toFixed(2)} coins ${afterCoins.toFixed(2)})`,
-      );
+
+      for (const modal of CREAM_MODALS) {
+        console.log(
+          `${theme} .${modal} cream: before ink ${beforeInk.toFixed(2)} / label ${beforeLabel.toFixed(2)} → after navy ${afterNavy.toFixed(2)} ink ${afterInk.toFixed(2)} muted ${afterMuted.toFixed(2)}`,
+        );
+      }
     });
   }
 });

@@ -174,23 +174,44 @@
   color: var(--bt-ink);
   border-color: var(--bt-ink);
 }
-/* Victory dialog stays cream (.modal). Dark-theme --bt-ink is for dark
-   play surfaces only — pin Classic navy/ink/muted so ghost buttons and copy
-   stay ≥ 4.5:1 on cream (obsidian/vault/blueprint). Classic unchanged. */
-[data-board-theme] .celebration-modal {
+/* Cream modals (.modal background: var(--cream)): dark-theme --bt-ink /
+   --bt-label are for dark play surfaces only. Pin Classic navy/ink/muted
+   inside every cream modal so headings, body, ghost buttons, and in-modal
+   grid labels stay ≥ 4.5:1. Board labels outside .modal keep --bt-label.
+   Classic unchanged (these rules only apply under [data-board-theme]). */
+[data-board-theme] .modal {
   color: var(--ink);
 }
-[data-board-theme] .celebration-modal .celebration-title {
+[data-board-theme] .modal h1,
+[data-board-theme] .modal h2,
+[data-board-theme] .modal h3,
+[data-board-theme] .modal .celebration-title,
+[data-board-theme] .modal .guess-result-title,
+[data-board-theme] .modal .social-dialog-title {
   color: var(--navy);
 }
-[data-board-theme] .celebration-modal .celebration-sub,
-[data-board-theme] .celebration-modal .guess-result-kicker {
+[data-board-theme] .modal .celebration-sub,
+[data-board-theme] .modal .guess-result-kicker,
+[data-board-theme] .modal .muted,
+[data-board-theme] .modal .social-dialog-body,
+[data-board-theme] .modal .daily-intro-body {
   color: var(--muted);
 }
-[data-board-theme] .celebration-modal .results-coins {
+[data-board-theme] .modal .results-coins,
+[data-board-theme] .modal .confirm-detail {
   color: var(--ink);
 }
-[data-board-theme] .celebration-modal .btn-ghost {
+[data-board-theme] .modal .btn-ghost,
+[data-board-theme] .modal .btn-secondary,
+[data-board-theme] .modal .solve-modal-close {
+  color: var(--navy);
+}
+[data-board-theme] .modal .btn-secondary {
+  border-color: var(--navy);
+}
+/* In-modal grid labels only — board labels keep theme --bt-label above. */
+[data-board-theme] .modal .grid-col-label,
+[data-board-theme] .modal .grid-row-label {
   color: var(--navy);
 }
 [data-board-theme] .deduction-reset[aria-disabled="true"] {

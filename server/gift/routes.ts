@@ -1,7 +1,7 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import { getSocialDb } from "../db/index.js";
 import { findUserByToken, touchLastSeen, type UserRow } from "../social/account.js";
-import { clientIp } from "../social/routes.js";
+import { clientIp } from "../clientIp.js";
 import {
   allowGiftRequest,
   checkGiftLockout,

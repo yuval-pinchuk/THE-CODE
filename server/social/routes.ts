@@ -1,4 +1,5 @@
 import type { Express, NextFunction, Request, Response } from "express";
+import { clientIp } from "../clientIp.js";
 import { getSocialDb } from "../db/index.js";
 import {
   bootstrapAccount,
@@ -69,6 +70,8 @@ import {
 } from "./achievements.js";
 import { shopItem } from "../../shared/avatar.js";
 import { maybePushDm, maybePushRoomInvite, saveSocialFcmToken } from "./socialPush.js";
+
+export { clientIp };
 
 export type SocialRouteHooks = {
   /** Disconnect old sockets after recovery / account delete. */
@@ -152,17 +155,6 @@ function emitInviteExpired(
       state: row.state,
     });
   }
-}
-
-/** Prefer Fly's trusted client IP; fall back to XFF / socket (dev/tests). */
-export function clientIp(req: Request): string {
-  const fly = req.headers["fly-client-ip"];
-  if (typeof fly === "string" && fly.trim()) return fly.trim();
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim()) {
-    return forwarded.split(",")[0]!.trim();
-  }
-  return req.socket.remoteAddress ?? "unknown";
 }
 
 function sendRateLimited(res: Response, retryAfterSec: number): void {

@@ -44,6 +44,12 @@ if (hasReleaseSigning) {
 android {
     namespace = "com.yuvalpinchuk.ninelock"
     compileSdk = rootProject.ext.compileSdkVersion
+    // Pin to the ubuntu-24.04 runner default NDK (image 20261129.29.1:
+    // ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/27.3.13750724).
+    // AGP 8.13 defaults to 27.0.12077973, which is not preinstalled; without
+    // a matching NDK, stripReleaseDebugSymbols / extractReleaseNativeDebugMetadata
+    // silently no-op ("Unable to strip... packaging them as they are").
+    ndkVersion = "27.3.13750724"
     defaultConfig {
         // Approved Play applicationId. Do not change it after the first upload.
         applicationId "com.yuvalpinchuk.ninelock"
@@ -80,12 +86,16 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Package native debug symbols into the AAB for Play Console
-            // (BUNDLE-METADATA/com.android.tools.build.debugsymbols/). AGP 8+
-            // assignment syntax. Gradle installs the AGP-default NDK on the
-            // CI runner when extracting symbols from dependency .so files.
+            // Ask AGP to package native debug symbols into the AAB
+            // (BUNDLE-METADATA/com.android.tools.build.debugsymbols/).
+            // SYMBOL_TABLE (not FULL): the only native lib today is AndroidX
+            // libdatastore_shared_counter.so, which ships without DWARF; FULL
+            // needs .debug_* sections. SYMBOL_TABLE produces .sym files when
+            // a .symtab exists. That AAR is already fully stripped (no .symtab
+            // either, only .dynsym), so extract may still yield nothing — keep
+            // the setting so future unstripped native deps are packaged.
             ndk {
-                debugSymbolLevel = 'FULL'
+                debugSymbolLevel = 'SYMBOL_TABLE'
             }
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release

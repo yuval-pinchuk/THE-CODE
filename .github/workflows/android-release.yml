@@ -179,6 +179,23 @@ jobs:
           fi
           echo "GOOGLE_SERVICES_INJECTED=true" >> "$GITHUB_ENV"
           echo "Injected android/app/google-services.json from secret (JSON validated)."
+      - name: Confirm pinned NDK is on the runner
+        run: |
+          set -euo pipefail
+          # Must match android/app/build.gradle ndkVersion. Preinstalled on
+          # ubuntu-24.04 image 20261129.29.1 (ANDROID_NDK / ANDROID_NDK_HOME).
+          ndk_ver="27.3.13750724"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$sdk_root" ]; then
+            echo "::error::ANDROID_SDK_ROOT / ANDROID_HOME is unset; cannot locate NDK ${ndk_ver}"
+            exit 1
+          fi
+          ndk_dir="${sdk_root}/ndk/${ndk_ver}"
+          if [ ! -d "$ndk_dir" ]; then
+            echo "::error::Pinned NDK ${ndk_ver} is not installed at ${ndk_dir}. Update ndkVersion or install ndk;${ndk_ver}."
+            exit 1
+          fi
+          echo "Using preinstalled NDK at ${ndk_dir}"
       - name: Build unsigned AAB
         working-directory: android
         run: |
@@ -220,7 +237,7 @@ jobs:
           printf 'versionCode=%s\nversionName=%s\napplicationId=com.yuvalpinchuk.ninelock\n' \
             "$ANDROID_VERSION_CODE" "$ANDROID_VERSION_NAME" \
             > android/app/build/outputs/bundle/release/VERSION.txt
-      - name: Verify native debug symbols in AAB
+      - name: Check native debug symbols in AAB
         shell: bash
         run: |
           set -euo pipefail
@@ -231,9 +248,15 @@ jobs:
             exit 1
           fi
           AAB="${files[0]}"
+          # Warning (not failure): the only native lib is AndroidX
+          # libdatastore_shared_counter.so, which ships fully stripped (no
+          # .symtab / .debug_*; only .dynsym). AGP cannot invent metadata for
+          # that AAR even with a pinned NDK + debugSymbolLevel=SYMBOL_TABLE.
+          # When extractable symbols appear (app or dependency .so with
+          # .symtab), this path will be present and is listed below.
           if ! unzip -l "$AAB" | grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/'; then
-            echo '::error::AAB is missing native debug symbols (BUNDLE-METADATA/com.android.tools.build.debugsymbols)'
-            exit 1
+            echo '::warning::AAB has no BUNDLE-METADATA/com.android.tools.build.debugsymbols (expected while the only native lib is pre-stripped AndroidX datastore). Play may still warn; cannot fake symbols.'
+            exit 0
           fi
           unzip -l "$AAB" | grep 'com.android.tools.build.debugsymbols' | head -n 20
       - name: Remove injected google-services.json

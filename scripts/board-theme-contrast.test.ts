@@ -209,4 +209,58 @@ describe("dark board-theme game-screen text contrast", () => {
       }
     });
   }
+
+  test("victory celebration dialog pins Classic navy/ink/muted on cream under dark themes", () => {
+    // Cream modal must NOT use dark-theme --bt-ink (≈1:1 on cream).
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.celebration-modal\s+\.btn-ghost\s*\{[^}]*color:\s*var\(--navy\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.celebration-modal\s+\.celebration-title\s*\{[^}]*color:\s*var\(--navy\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.celebration-modal\s+\.celebration-sub/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.celebration-modal\s+\.results-coins\s*\{[^}]*color:\s*var\(--ink\)/,
+    );
+    assert.match(globalCss, /\.modal\s*\{[^}]*background:\s*var\(--cream\)/m);
+    assert.match(globalCss, /\.celebration-title\s*\{[^}]*color:\s*var\(--navy\)/m);
+    assert.match(globalCss, /\.btn-ghost\s*\{[^}]*color:\s*var\(--navy\)/m);
+  });
+
+  for (const theme of DARK_THEMES) {
+    test(`${theme}: victory dialog text/buttons ≥ 4.5:1 on cream (not theme ink)`, () => {
+      const t = loadThemeTokens(tokensCss, theme);
+      const cream = "#fff8ef";
+      const classicNavy = "#0b3d4a";
+      const classicInk = "#12323c";
+      const classicMuted = "#3a5862";
+
+      const beforeBtn = contrastRatio(t.ink, cream);
+      const afterBtn = contrastRatio(classicNavy, cream);
+      const afterTitle = contrastRatio(classicNavy, cream);
+      const afterSub = contrastRatio(classicMuted, cream);
+      const afterCoins = contrastRatio(classicInk, cream);
+
+      assert.ok(
+        beforeBtn < 4.5,
+        `${theme} documents the bug: theme ink on cream is ${beforeBtn.toFixed(2)}:1`,
+      );
+      assert.ok(
+        afterBtn >= 4.5,
+        `${theme} ghost button navy on cream is ${afterBtn.toFixed(2)}:1 (need 4.5)`,
+      );
+      assert.ok(afterTitle >= 4.5, `${theme} title ${afterTitle.toFixed(2)}:1`);
+      assert.ok(afterSub >= 4.5, `${theme} subtitle ${afterSub.toFixed(2)}:1`);
+      assert.ok(afterCoins >= 4.5, `${theme} coins ${afterCoins.toFixed(2)}:1`);
+      console.log(
+        `${theme} victory dialog cream: before ink ${beforeBtn.toFixed(2)} → after navy ${afterBtn.toFixed(2)} (title ${afterTitle.toFixed(2)} sub ${afterSub.toFixed(2)} coins ${afterCoins.toFixed(2)})`,
+      );
+    });
+  }
 });

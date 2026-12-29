@@ -246,7 +246,8 @@
   background: color-mix(in srgb, var(--bt-label) 14%, transparent);
 }
 [data-board-theme] .wrong-solve-arm { stroke: var(--bt-wrong); }
-[data-board-theme] .wrong-solve-label { color: var(--bt-wrong); }
+/* Label is text (≥ 4.5:1). Theme --bt-wrong can fall short on the coral flash; --bt-ink clears it. */
+[data-board-theme] .wrong-solve-label { color: var(--bt-ink); }
 /* Medals keep their own gold #C9A227 / silver #AEB6BF fills (>= 5.0:1 on every themed tile). Do not recolor. */
 
 /* ---------- Victory FX overlay ---------- */

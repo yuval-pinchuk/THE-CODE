@@ -258,6 +258,30 @@ test("#102: no-handle play actions open the handle gate once and keep the room c
   });
 });
 
+test("#102: Later (resume without handle) proceeds with the pending create-room action", async () => {
+  const needs: string[] = [];
+  await withLobby(null, { playerHandle: null, onNeedHandle: () => needs.push("need") }, async (dom, calls) => {
+    await dom.click("Create room");
+    assert.equal(calls.length, 0);
+    assert.deepEqual(needs, ["need"]);
+    await dom.rerender({ handleModalOpen: true });
+    // Simulate HandleModal "אחר כך": close modal while providing a guest resume identity.
+    await dom.rerender({ handleModalOpen: false, resumePlayHandle: "Player" });
+    assert.deepEqual(calls, [{ name: "Player", code: "", intent: "create" }]);
+  });
+});
+
+test("#102: canceling the handle modal (no resume) drops the pending play action", async () => {
+  const needs: string[] = [];
+  await withLobby(null, { playerHandle: null, onNeedHandle: () => needs.push("need") }, async (dom, calls) => {
+    await dom.click("Create room");
+    assert.equal(calls.length, 0);
+    await dom.rerender({ handleModalOpen: true });
+    await dom.rerender({ handleModalOpen: false, resumePlayHandle: null });
+    assert.equal(calls.length, 0, "backdrop/Escape cancel must not fire the pending action");
+  });
+});
+
 test("#102: failed join retries need a manual tap or Enter; typing never joins", async () => {
   await withLobby("Ada", {}, async (dom, calls) => {
     await dom.type("#code", "1234");

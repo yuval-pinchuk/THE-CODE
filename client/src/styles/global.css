@@ -1155,7 +1155,9 @@ button {
 
 .wrong-solve-arm {
   fill: none;
-  stroke: var(--bt-wrong, var(--coral-deep));
+  /* Classic Lock red #b3322e: ≥ 3:1 as a graphic on the coral-tinted wrong-solve backdrop.
+     Dark themes remap via [data-board-theme] .wrong-solve-arm → --bt-wrong. */
+  stroke: #b3322e;
   stroke-width: 14;
   stroke-linecap: round;
   stroke-dasharray: 90;
@@ -1175,7 +1177,9 @@ button {
   font-family: var(--font-display);
   font-size: 1.85rem;
   font-weight: 700;
-  color: var(--bt-wrong, var(--coral-deep));
+  /* Classic: no existing red clears 4.5:1 on the coral-tinted backdrop; --ink does.
+     Dark themes remap via [data-board-theme] .wrong-solve-label → --bt-ink. */
+  color: var(--ink);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   animation: wrong-label-pop 0.35s ease 0.2s both;

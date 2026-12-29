@@ -79,7 +79,7 @@ type Props = {
   /** Fresh handle from HandleModal.onSaved — continues a pending play action. */
   resumePlayHandle?: string | null;
   onResumePlayHandleConsumed?: () => void;
-  /** True while HandleModal is open — cancel clears a pending play action. */
+  /** True while HandleModal is open — backdrop/Escape cancel clears pending; Later resumes via resumePlayHandle. */
   handleModalOpen?: boolean;
 };
 

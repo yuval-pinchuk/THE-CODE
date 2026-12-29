@@ -101,6 +101,11 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable("x-powered-by");
+// Intentionally leave `trust proxy` unset. Per-IP rate limits use
+// server/clientIp.ts (Fly-Client-IP, then rightmost XFF) instead of req.ip,
+// so Express proxy settings cannot silently change client IP selection.
+
+
 
 /** Lightweight CSP compatible with the Vite SPA, Socket.IO, and Capacitor WebView. */
 const CONTENT_SECURITY_POLICY = [

@@ -101,6 +101,11 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable("x-powered-by");
+// Intentionally leave `trust proxy` unset. Per-IP rate limits use
+// server/clientIp.ts (Fly headers only when FLY_APP_NAME/FLY_ALLOC_ID are set;
+// otherwise socket.remoteAddress) instead of req.ip.
+
+
 
 /** Lightweight CSP compatible with the Vite SPA, Socket.IO, and Capacitor WebView. */
 const CONTENT_SECURITY_POLICY = [
@@ -964,7 +969,11 @@ io.on("connection", (socket) => {
     const socialUserId = unbindSocketUser(socket.id) ?? data.socialUserId;
     data.socialUserId = undefined;
     if (socialUserId) {
-      setUserRoom(socialUserId, null);
+      // A retired socket (replaced by a newer one that re-took the seat) must not
+      // wipe the room mapping of the user's still-connected socket.
+      if (socketIdsForUser(socialUserId).length === 0) {
+        setUserRoom(socialUserId, null);
+      }
       syncSocialPresence(socialUserId);
     }
     handleDisconnect(

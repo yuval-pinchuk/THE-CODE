@@ -16,6 +16,7 @@ import {
 } from "../components/StickerTray";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
+import { useKeyboardInset } from "../keyboardInset";
 import { useDialogA11y } from "../useDialogA11y";
 import { DM_MAX_LENGTH } from "../../../shared/dm";
 import { isStickerId, stickerFallbackHe, type StickerId } from "../../../shared/cosmetics";
@@ -92,6 +93,7 @@ export default function DmSheet({
   const dialogRef = useDialogA11y(true, onBack);
   useBackHandler(onBack, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
+  useKeyboardInset(dialogRef);
 
   const [messages, setMessages] = useState<DmMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -594,6 +596,7 @@ export default function DmSheet({
                   maxLength={DM_MAX_LENGTH + 20}
                   placeholder={placeholder}
                   aria-label={placeholder}
+                  dir={draft ? "ltr" : "auto"}
                   disabled={!canSend || busy}
                   onChange={(event) => setDraft(event.target.value)}
                 />

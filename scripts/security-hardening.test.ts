@@ -329,21 +329,64 @@ describe("account bootstrap/recover rate limits", { concurrency: false }, () => 
     closeSocialDb({ unlink: true });
   });
 
-  test("fly-client-ip takes precedence over x-forwarded-for", () => {
-    const req = {
-      headers: {
-        "fly-client-ip": " 203.0.113.10 ",
-        "x-forwarded-for": "198.51.100.1, 198.51.100.2",
-      },
-      socket: { remoteAddress: "127.0.0.1" },
-    } as unknown as Request;
-    assert.equal(clientIp(req), "203.0.113.10");
+  test("off Fly: spoofed XFF / Fly-Client-IP ignored; socket used", () => {
+    const prevApp = process.env.FLY_APP_NAME;
+    const prevAlloc = process.env.FLY_ALLOC_ID;
+    delete process.env.FLY_APP_NAME;
+    delete process.env.FLY_ALLOC_ID;
+    try {
+      const spoofed = {
+        headers: {
+          "fly-client-ip": "8.8.8.8",
+          "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+        },
+        socket: { remoteAddress: "127.0.0.1" },
+      } as unknown as Request;
+      assert.equal(clientIp(spoofed), "127.0.0.1");
+    } finally {
+      if (prevApp === undefined) delete process.env.FLY_APP_NAME;
+      else process.env.FLY_APP_NAME = prevApp;
+      if (prevAlloc === undefined) delete process.env.FLY_ALLOC_ID;
+      else process.env.FLY_ALLOC_ID = prevAlloc;
+    }
+  });
 
-    const xffOnly = {
-      headers: { "x-forwarded-for": "198.51.100.9, 10.0.0.1" },
-      socket: { remoteAddress: "127.0.0.1" },
-    } as unknown as Request;
-    assert.equal(clientIp(xffOnly), "198.51.100.9");
+  test("on Fly: Fly-Client-IP preferred; rightmost XFF fallback", () => {
+    const prevApp = process.env.FLY_APP_NAME;
+    const prevAlloc = process.env.FLY_ALLOC_ID;
+    process.env.FLY_APP_NAME = "nine-lock";
+    delete process.env.FLY_ALLOC_ID;
+    try {
+      assert.equal(
+        clientIp({
+          headers: {
+            "fly-client-ip": " 203.0.113.10 ",
+            "x-forwarded-for": "198.51.100.1, 198.51.100.2",
+          },
+          socket: { remoteAddress: "127.0.0.1" },
+        } as unknown as Request),
+        "203.0.113.10",
+      );
+      assert.equal(
+        clientIp({
+          headers: { "x-forwarded-for": "198.51.100.9, 10.0.0.1" },
+          socket: { remoteAddress: "127.0.0.1" },
+        } as unknown as Request),
+        "10.0.0.1",
+      );
+      assert.equal(
+        clientIp({
+          headers: { "x-forwarded-for": "198.51.100.1, 203.0.113.9:54321" },
+          socket: { remoteAddress: "127.0.0.1" },
+        } as unknown as Request),
+        "203.0.113.9",
+      );
+    } finally {
+      if (prevApp === undefined) delete process.env.FLY_APP_NAME;
+      else process.env.FLY_APP_NAME = prevApp;
+      if (prevAlloc === undefined) delete process.env.FLY_ALLOC_ID;
+      else process.env.FLY_ALLOC_ID = prevAlloc;
+    }
   });
 
   test("allowAccountRecover is stricter than bootstrap", () => {

@@ -40,11 +40,16 @@ export default function LobbyInvitePicker({ roomCode, seatedSocialIds, onClose }
       if (err instanceof SocialApiError) {
         if (err.code === "room_full" || err.code === "room_started" || err.code === "room_closed") {
           setToast(t(`dmCard${err.code === "room_full" ? "Full" : err.code === "room_started" ? "Started" : "Closed"}` as "dmCardFull"));
-        } else {
+        } else if (err.code === "not_in_lobby") {
+          setToast(t("dmInviteHint"));
+        } else if (err.code === "offline") {
           setToast(t("friendsOffline"));
+        } else {
+          // Server answered with an error: not a network problem.
+          setToast(t("unexpected"));
         }
       } else {
-        setToast(t("friendsOffline"));
+        setToast(t("unexpected"));
       }
     } finally {
       setBusyId(null);

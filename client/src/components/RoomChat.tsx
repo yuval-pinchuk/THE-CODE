@@ -18,6 +18,7 @@ import { registerChatSheet } from "../chatGate";
 import { QUICK_CHAT_IDS, QUICK_CHAT_KEYS } from "../chatQuick";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
+import { useKeyboardInset } from "../keyboardInset";
 import type { FriendCard } from "../social/api";
 import { DmIcon } from "../social/icons";
 import { openPlayerCard } from "../social/openPlayerCard";
@@ -219,30 +220,7 @@ export default function RoomChatSheet({
 
   useBackHandler(onClose, true, BackPriority.chat);
   useEffect(() => registerChatSheet(), []);
-
-  useEffect(() => {
-    const root = dialogRef.current;
-    if (!root) return;
-    const vv = window.visualViewport;
-    const sync = () => {
-      if (!vv) {
-        root.style.setProperty("--chat-keyboard-inset", "0px");
-        return;
-      }
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      root.style.setProperty("--chat-keyboard-inset", `${Math.round(inset)}px`);
-    };
-    sync();
-    vv?.addEventListener("resize", sync);
-    vv?.addEventListener("scroll", sync);
-    window.addEventListener("resize", sync);
-    return () => {
-      vv?.removeEventListener("resize", sync);
-      vv?.removeEventListener("scroll", sync);
-      window.removeEventListener("resize", sync);
-      root.style.setProperty("--chat-keyboard-inset", "0px");
-    };
-  }, [dialogRef]);
+  useKeyboardInset(dialogRef);
 
   useLayoutEffect(() => {
     const el = listRef.current;
@@ -447,7 +425,12 @@ export default function RoomChatSheet({
         ) : null}
 
         {showRoom ? (
-          <div id={roomPanelId} role="tabpanel" aria-labelledby={`${roomPanelId}-tab`}>
+          <div
+            id={roomPanelId}
+            role="tabpanel"
+            aria-labelledby={`${roomPanelId}-tab`}
+            className="chat-room-panel"
+          >
             {muted ? (
               <div className="chat-muted-banner" role="status">
                 {t("chatMutedBanner")}

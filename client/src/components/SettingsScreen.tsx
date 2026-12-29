@@ -1,9 +1,18 @@
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useInstalledVersion } from "../appVersion";
+import { useAvatarOptional } from "../avatar/AvatarContext";
+import { giftRedemptionApplied } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
+import { filterGiftCodeTyping } from "../gift/normalize";
+import {
+  clearPendingGiftCode,
+  readPendingGiftCode,
+  savePendingGiftCode,
+} from "../gift/pending";
 import { useI18n } from "../i18n/I18nProvider";
+import { RichText } from "../i18n/RichText";
 import {
   alertsView,
   disableAlerts,
@@ -25,18 +34,26 @@ import SoundQuickToggle from "./SoundQuickToggle";
 import { useDialogA11y } from "../useDialogA11y";
 import ConfirmDialog from "./ConfirmDialog";
 import {
+  bootstrapAccount,
   createRecoveryCode,
   deleteAccount,
   fetchMyStats,
   putStatsPrivacy,
   recoverAccount,
+  redeemGiftCode,
   setHidePresence,
   SocialApiError,
 } from "../social/api";
 import { copyText } from "../social/copyText";
 import { CopyIcon } from "../social/icons";
 import { useSocialOptional } from "../social/SocialContext";
-import { clearDeviceToken, writeDeviceToken, writeSocialUserId } from "../social/storage";
+import {
+  clearDeviceToken,
+  readDeviceToken,
+  writeDeviceToken,
+  writeSocialUserId,
+} from "../social/storage";
+import type { MessageKey } from "../copy";
 
 const CONTACT_EMAIL = "ninelock.app@gmail.com";
 const SWIPE_CLOSE_PX = 48;
@@ -118,9 +135,29 @@ type Props = {
   onChangeHandle?: () => void;
 };
 
+type GiftMsg =
+  | { kind: "ok" | "recovered"; n: number }
+  | { kind: "err"; key: MessageKey; m?: number };
+
+function GiftCoinGlyph() {
+  return (
+    <svg className="coin-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="#f5c518" stroke="#8a6d0b" strokeWidth="2" />
+      <path
+        d="M12 7.5 v9 M9.2 9.2 h4.2 a2 2 0 0 1 0 4 H9.6"
+        fill="none"
+        stroke="#8a6d0b"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onChangeHandle }: Props) {
   const { t, locale, setLocale } = useI18n();
   const social = useSocialOptional();
+  const avatarApi = useAvatarOptional();
   const version = useInstalledVersion();
   const dialogRef = useDialogA11y(true, onClose);
   const midGame = mode === "sheet";
@@ -139,10 +176,16 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
   const [restoreCode, setRestoreCode] = useState("");
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [giftCode, setGiftCode] = useState("");
+  const [giftBusy, setGiftBusy] = useState(false);
+  const [giftMsg, setGiftMsg] = useState<GiftMsg | null>(null);
+  const [giftAnim, setGiftAnim] = useState(false);
   const wasMyTurn = useRef(myTurn);
   const drag = useRef<{ y: number; pointerId: number } | null>(null);
+  const giftInFlight = useRef(false);
   const languageHelpId = useId();
   const guideHelpId = useId();
+  const giftMsgId = useId();
 
   useBackHandler(onClose, true, BackPriority.settings);
 
@@ -207,6 +250,119 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
     if (!myTurn) setShowTurn(false);
     wasMyTurn.current = myTurn;
   }, [myTurn, midGame]);
+
+  async function runGiftRedeem(rawCode: string, opts?: { silent?: boolean }) {
+    const code = filterGiftCodeTyping(rawCode);
+    if (code.length < 6 || giftInFlight.current) return;
+    giftInFlight.current = true;
+    setGiftBusy(true);
+    if (!opts?.silent) setGiftMsg(null);
+    savePendingGiftCode(code);
+
+    const applyOk = (res: { redemption_id: string; coins: number; status: string }) => {
+      clearPendingGiftCode();
+      const already =
+        avatarApi != null && giftRedemptionApplied(avatarApi.economy, res.redemption_id);
+      const credited = avatarApi?.commitGiftCoins(res.redemption_id, res.coins) ?? false;
+      if (res.status === "already_credited_to_you" && (already || !credited)) {
+        setGiftCode(code);
+        setGiftMsg({ kind: "err", key: "giftAlreadyUsed" });
+        setGiftAnim(false);
+        return;
+      }
+      if (res.status === "already_credited_to_you" && credited) {
+        setGiftCode("");
+        setGiftMsg({ kind: "recovered", n: res.coins });
+        setGiftAnim(true);
+        return;
+      }
+      setGiftCode("");
+      setGiftMsg({ kind: "ok", n: res.coins });
+      setGiftAnim(true);
+    };
+
+    const mapErr = (err: unknown) => {
+      if (!(err instanceof SocialApiError)) {
+        setGiftMsg({ kind: "err", key: "giftServerError" });
+        return;
+      }
+      if (err.code === "offline") {
+        setGiftMsg({ kind: "err", key: "giftOffline" });
+        return;
+      }
+      if (err.code === "rate_limited") {
+        const secs = err.retryAfter ?? 1800;
+        setGiftMsg({
+          kind: "err",
+          key: "giftRateLimited",
+          m: Math.max(1, Math.ceil(secs / 60)),
+        });
+        return;
+      }
+      if (err.code === "fully_used") {
+        setGiftMsg({ kind: "err", key: "giftFullyUsed" });
+        return;
+      }
+      if (err.code === "expired") {
+        setGiftMsg({ kind: "err", key: "giftExpired" });
+        return;
+      }
+      if (err.code === "not_found") {
+        setGiftMsg({ kind: "err", key: "giftNotFound" });
+        return;
+      }
+      if (err.status >= 500) {
+        setGiftMsg({ kind: "err", key: "giftServerError" });
+        return;
+      }
+      setGiftMsg({ kind: "err", key: "giftOffline" });
+    };
+
+    try {
+      let res;
+      try {
+        res = await redeemGiftCode(code);
+      } catch (err) {
+        if (err instanceof SocialApiError && err.code === "unauthorized") {
+          const token = readDeviceToken();
+          const boot = await bootstrapAccount(token ? { deviceToken: token } : {});
+          if (boot.deviceToken) writeDeviceToken(boot.deviceToken);
+          if (social) {
+            social.authSocket();
+            void social.refreshAccount();
+          }
+          res = await redeemGiftCode(code);
+        } else {
+          throw err;
+        }
+      }
+      applyOk(res);
+    } catch (err) {
+      mapErr(err);
+    } finally {
+      giftInFlight.current = false;
+      setGiftBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (midGame) return;
+    const pending = readPendingGiftCode();
+    if (!pending) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    setGiftCode(pending);
+    void runGiftRedeem(pending, { silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- retry once on Settings open
+  }, [midGame]);
+
+  function onGiftSubmit(event?: FormEvent) {
+    event?.preventDefault();
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setGiftMsg({ kind: "err", key: "giftOffline" });
+      return;
+    }
+    void runGiftRedeem(giftCode);
+  }
 
   async function onNotifyToggle() {
     if (busy) return;
@@ -430,6 +586,69 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
           </div>
           <SwitchRow label={t("vibration")} checked={vibrate} disabled={false} onToggle={toggleVibrate} />
           <SwitchRow label={t("settingsSound")} checked={sound} disabled={false} onToggle={toggleSound} />
+          {!midGame ? (
+            <>
+              <h3 className="settings-section">{t("giftTitle")}</h3>
+              <form className="settings-gift-row" onSubmit={onGiftSubmit}>
+                <input
+                  className="field settings-gift-input"
+                  dir={giftCode ? "ltr" : "auto"}
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  maxLength={24}
+                  placeholder={t("giftPlaceholder")}
+                  aria-label={t("giftTitle")}
+                  aria-describedby={giftMsgId}
+                  value={giftCode}
+                  readOnly={giftBusy}
+                  onChange={(event) => {
+                    setGiftCode(filterGiftCodeTyping(event.target.value));
+                    if (giftMsg) setGiftMsg(null);
+                  }}
+                  onFocus={(event) => {
+                    event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" });
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary settings-gift-btn"
+                  disabled={giftBusy || filterGiftCodeTyping(giftCode).length < 6}
+                >
+                  {giftBusy ? t("giftRedeeming") : t("giftRedeem")}
+                </button>
+              </form>
+              <div
+                id={giftMsgId}
+                className={`settings-gift-msg${giftMsg?.kind === "err" ? " is-err" : giftMsg ? " is-ok" : ""}`}
+                role="status"
+                aria-live="polite"
+              >
+                {giftMsg?.kind === "ok" || giftMsg?.kind === "recovered" ? (
+                  <span className={`daily-coin-pill${giftAnim ? " is-anim" : ""}`}>
+                    <GiftCoinGlyph />
+                    <span>
+                      <RichText
+                        id={giftMsg.kind === "ok" ? "giftSuccess" : "giftRecovered"}
+                        values={{ n: giftMsg.n }}
+                      />
+                    </span>
+                  </span>
+                ) : null}
+                {giftMsg?.kind === "err" ? (
+                  <>
+                    <span aria-hidden="true">⚠</span>
+                    <span>
+                      <RichText id={giftMsg.key} values={{ m: giftMsg.m }} />
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            </>
+          ) : null}
           {!midGame && social ? (
             <>
               <h3 className="settings-section">{t("yourHandle")}</h3>

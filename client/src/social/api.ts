@@ -123,11 +123,17 @@ export class SocialApiError extends Error {
   suggestions?: string[];
   daysLeft?: number;
   todayDate?: string;
+  retryAfter?: number;
 
   constructor(
     status: number,
     code: string,
-    extras?: { suggestions?: string[]; daysLeft?: number; todayDate?: string },
+    extras?: {
+      suggestions?: string[];
+      daysLeft?: number;
+      todayDate?: string;
+      retryAfter?: number;
+    },
   ) {
     super(code);
     this.status = status;
@@ -135,13 +141,14 @@ export class SocialApiError extends Error {
     this.suggestions = extras?.suggestions;
     this.daysLeft = extras?.daysLeft;
     this.todayDate = extras?.todayDate;
+    this.retryAfter = extras?.retryAfter;
   }
 }
 
 async function socialFetch<T>(
   path: string,
   init: RequestInit = {},
-  opts?: { auth?: boolean; token?: string | null },
+  opts?: { auth?: boolean; token?: string | null; timeoutMs?: number },
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body) {
@@ -155,19 +162,38 @@ async function socialFetch<T>(
   }
 
   let res: Response;
+  const timeoutMs = opts?.timeoutMs;
+  const controller = timeoutMs != null ? new AbortController() : null;
+  const timer =
+    controller && timeoutMs != null
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
   try {
-    res = await fetch(`${socialServerUrl()}${path}`, { ...init, headers });
+    res = await fetch(`${socialServerUrl()}${path}`, {
+      ...init,
+      headers,
+      signal: controller?.signal ?? init.signal,
+    });
   } catch {
     throw new SocialApiError(0, "offline");
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
+    const retryAfter =
+      typeof data.retry_after === "number"
+        ? data.retry_after
+        : typeof data.retryAfterSec === "number"
+          ? data.retryAfterSec
+          : undefined;
     throw new SocialApiError(res.status, String(data.code ?? "error"), {
       suggestions: Array.isArray(data.suggestions)
         ? (data.suggestions as string[])
         : undefined,
       daysLeft: typeof data.daysLeft === "number" ? data.daysLeft : undefined,
+      retryAfter,
     });
   }
   return data as T;
@@ -496,4 +522,22 @@ export function postShopPurchase(itemId: string): Promise<{ ok: boolean; purchas
     method: "POST",
     body: JSON.stringify({ itemId }),
   });
+}
+
+export type GiftRedeemResponse = {
+  ok: true;
+  status: "ok" | "already_credited_to_you";
+  redemption_id: string;
+  coins: number;
+};
+
+export function redeemGiftCode(code: string): Promise<GiftRedeemResponse> {
+  return socialFetch(
+    "/api/gift-codes/redeem",
+    {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    },
+    { timeoutMs: 10_000 },
+  );
 }

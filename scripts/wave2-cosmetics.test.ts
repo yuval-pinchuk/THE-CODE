@@ -641,36 +641,45 @@ describe("Shop fixes 2026-12-29 — price, preview vs equip, FX loop", () => {
     assert.match(shopSource, /cosmetic-fx-desc/);
   });
 
-  test("FX mini loop is CSS-only with 2400ms cycle, visibility pause, no canvas in cards", () => {
+  test("FX solve-moment loop is CSS-only with 3200ms cycle, visibility pause, no canvas/grid in cards", () => {
     const fxCode = fxMini.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-    assert.match(fxMini, /fx-mini-loop/);
+    const scene = readFileSync(path.join(repoRoot, "client/src/components/FxSolveScene.tsx"), "utf8");
+    assert.match(fxMini, /FxSolveScene/);
     assert.doesNotMatch(fxCode, /<canvas|requestAnimationFrame|lottie|\.gif/i);
-    assert.match(tokens, /--fx-cycle:\s*2400ms/);
-    assert.match(tokens, /@keyframes fx-mini-fall/);
+    assert.doesNotMatch(scene, /MiniBoardPreview|cosmetic-mini-board/);
+    assert.match(tokens, /--fx-cycle:\s*3200ms/);
+    assert.match(tokens, /@keyframes fx-sc-dlg/);
     assert.match(tokens, /animation-play-state:\s*paused/);
     assert.match(tokens, /prefers-reduced-motion:\s*reduce/);
     assert.match(shopSource, /IntersectionObserver/);
     assert.match(shopSource, /fx-paused/);
     assert.match(shopSource, /is-visible/);
     assert.match(shopSource, /FxMiniLoop/);
+    assert.match(shopSource, /fx-stage/);
+    assert.match(shopSource, /fxSolveCaption/);
     assert.doesNotMatch(shopSource, /cosmetic-fx-badge/);
+    assert.match(shopSource, /FxMiniLoop fxId=\{item\.id as FxId\} themeId=\{equippedThemeId\}/);
+    assert.doesNotMatch(shopSource, /cosmetic-fx-thumb/);
   });
 
-  test("preview vs equip: owned taps preview; equip only via useCosmetic/equipAccessory; equipped clears", () => {
+  test("preview vs equip: owned taps preview; equip only via useCosmetic/equipAccessory; no back link", () => {
     assert.match(shopSource, /function onCosmeticTileTap/);
     assert.match(shopSource, /function onAccessoryTileTap/);
     assert.match(shopSource, /useCosmetic/);
     assert.match(shopSource, /equipAccessory/);
-    assert.match(shopSource, /backToCurrent/);
-    assert.match(shopSource, /chipPreview/);
+    assert.doesNotMatch(shopSource, /avatar-back-current/);
+    assert.doesNotMatch(shopSource, /backToCurrent/);
+    assert.match(shopSource, /chipPreviewInUse/);
     assert.match(shopSource, /chipInUse/);
-    assert.match(shopSource, /avatar-back-current/);
+    assert.doesNotMatch(globalCss, /\.avatar-back-current/);
     // Owned path must not call onEquip/equip immediately from the tile click table.
     assert.match(shopSource, /setCosmeticTryId\(item\.id\)/);
     assert.match(shopSource, /setTryOn\(\{ slot: item\.slot, id: item\.id \}\)/);
     assert.match(copyEn, /useCosmetic:\s*"Use"/);
     assert.match(copyHe, /useCosmetic:\s*"להפעיל"/);
-    assert.match(copyEn, /backToCurrent:\s*"Back to current"/);
-    assert.match(copyHe, /backToCurrent:\s*"חזרה למה שבשימוש"/);
+    assert.match(copyEn, /chipPreviewInUse:/);
+    assert.match(copyHe, /chipPreviewInUse:/);
+    assert.match(copyEn, /fxDescLightning:\s*"Lightning on solve"/);
+    assert.match(copyHe, /fxDescLightning:\s*"ברק טורקיז ברגע הפיצוח"/);
   });
 });

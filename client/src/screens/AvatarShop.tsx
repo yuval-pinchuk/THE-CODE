@@ -34,7 +34,7 @@ import { useAvatar } from "../avatar/AvatarContext";
 import { formatPrice, ownsCosmetic, ownsItem } from "../avatar/economy";
 import Avatar from "../components/Avatar";
 import FxMiniLoop from "../components/FxMiniLoop";
-import { VictoryFxLayer } from "../components/VictoryParticles";
+import FxSolveScene from "../components/FxSolveScene";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDialogA11y } from "../useDialogA11y";
 import type { MessageKey } from "../copy";
@@ -209,6 +209,7 @@ function MiniBoardPreview({ themeId, compact = false }: { themeId: ThemeId; comp
 /** Pause FX mini-loops when scrolled out of view or the document is hidden. */
 function useFxGridVisibility(active: boolean) {
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -216,6 +217,7 @@ function useFxGridVisibility(active: boolean) {
     if (!root) return;
 
     const cards = root.querySelectorAll<HTMLElement>(".cosmetic-tile.is-fx");
+    const stage = stageRef.current;
     const io =
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
@@ -236,9 +238,15 @@ function useFxGridVisibility(active: boolean) {
       // Without IO (tests), treat cards as visible so CSS still mounts.
       if (!io) card.classList.add("is-visible");
     }
+    if (stage) {
+      io?.observe(stage);
+      if (!io) stage.classList.add("is-visible");
+    }
 
     const syncDocPause = () => {
-      root.classList.toggle("fx-paused", Boolean(typeof document !== "undefined" && document.hidden));
+      const hidden = Boolean(typeof document !== "undefined" && document.hidden);
+      root.classList.toggle("fx-paused", hidden);
+      stage?.classList.toggle("fx-paused", hidden);
     };
     syncDocPause();
     document.addEventListener("visibilitychange", syncDocPause);
@@ -246,11 +254,12 @@ function useFxGridVisibility(active: boolean) {
       io?.disconnect();
       document.removeEventListener("visibilitychange", syncDocPause);
       root.classList.remove("fx-paused");
+      stage?.classList.remove("fx-paused", "is-visible");
       for (const card of cards) card.classList.remove("is-visible");
     };
   }, [active]);
 
-  return gridRef;
+  return { gridRef, stageRef };
 }
 
 function exclusiveProgressMap(): Map<string, ExclusiveProgress> {
@@ -304,7 +313,7 @@ export default function AvatarShop({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const buyLock = useRef(false);
-  const fxGridRef = useFxGridVisibility(tab === "effects");
+  const { gridRef: fxGridRef, stageRef: fxStageRef } = useFxGridVisibility(tab === "effects");
   const exclusiveProgress = useMemo(
     () => exclusiveProgressMap(),
     // Recompute when exclusives may have changed (pending unlocks or owned list).
@@ -349,6 +358,21 @@ export default function AvatarShop({
   const accessoryLockedPreview = Boolean(tryOn && tryingItem && !tryingOwned && !tryingExclusive);
   const showInUseChip =
     !previewActive && (showCosmeticPreview || Boolean(activeSlot));
+  const stageFxId: FxId =
+    (fxBurstId ??
+      (tryingCosmetic && isFxId(tryingCosmetic.id) ? tryingCosmetic.id : null) ??
+      equippedFxId) as FxId;
+  const equippedNameOnTab = (() => {
+    if (tab === "effects") return t(COSMETIC_NAME_KEY[equippedFxId] ?? "fxClassic");
+    if (tab === "themes") return t(COSMETIC_NAME_KEY[equippedThemeId] ?? "themeClassic");
+    if (activeSlot) {
+      const id = avatar[activeSlot];
+      const item = id ? shopItem(id) : undefined;
+      if (!item) return t("chipInUse");
+      return locale === "he" ? item.nameHe : item.nameEn;
+    }
+    return t("chipInUse");
+  })();
 
   function clearPreviews() {
     setTryOn(null);
@@ -514,17 +538,25 @@ export default function AvatarShop({
           </p>
         ) : null}
         <div className="avatar-preview-card" aria-live="polite">
-          {showCosmeticPreview ? (
+          {tab === "effects" ? (
+            <div
+              ref={fxStageRef}
+              className="fx-stage is-visible"
+              aria-hidden="true"
+            >
+              <FxSolveScene
+                fxId={stageFxId}
+                themeId={equippedThemeId}
+                variant="stage"
+                avatar={preview}
+                restartKey={fxBurstKey}
+              />
+              <span className="fx-caption">{t("fxSolveCaption")}</span>
+              <span className="visually-hidden">{t("fxSolveCaption")}</span>
+            </div>
+          ) : showCosmeticPreview ? (
             <div className="cosmetic-preview-stage">
               <MiniBoardPreview themeId={previewThemeId} />
-              {tab === "effects" && fxBurstId ? (
-                <VictoryFxLayer
-                  burstKey={`shop-fx-${fxBurstId}-${fxBurstKey}`}
-                  themeId={equippedThemeId}
-                  fxId={fxBurstId}
-                  active
-                />
-              ) : null}
             </div>
           ) : tab === "stickers" ? (
             <div className="sticker-pack-preview" aria-hidden="true">
@@ -536,20 +568,13 @@ export default function AvatarShop({
             <Avatar avatar={preview} name={playerName} size={128} decorative />
           )}
           {previewActive ? (
-            <span className="avatar-trying-badge">{t("chipPreview")}</span>
+            <span className="avatar-trying-badge">
+              {t("chipPreviewInUse", { name: equippedNameOnTab })}
+            </span>
           ) : showInUseChip ? (
             <span className="avatar-trying-badge is-in-use">{t("chipInUse")}</span>
           ) : null}
         </div>
-        {previewActive ? (
-          <button
-            type="button"
-            className="avatar-back-current"
-            onClick={clearPreviews}
-          >
-            {t("backToCurrent")}
-          </button>
-        ) : null}
         {tryOn && tryingItem && tryingExclusive ? (
           <div className="exclusive-hint">
             <p className="exclusive-hint-text">
@@ -787,10 +812,7 @@ export default function AvatarShop({
                   isFx
                   onTap={() => onCosmeticTileTap(item, equippedFxId === item.id)}
                   preview={
-                    <div className="cosmetic-fx-thumb">
-                      <MiniBoardPreview themeId={equippedThemeId} compact />
-                      <FxMiniLoop fxId={item.id as FxId} />
-                    </div>
+                    <FxMiniLoop fxId={item.id as FxId} themeId={equippedThemeId} />
                   }
                 />
               ))

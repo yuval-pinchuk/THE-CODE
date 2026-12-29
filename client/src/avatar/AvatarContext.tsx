@@ -6,6 +6,7 @@ import {
 import type { PublicRoomState } from "@shared/types";
 import {
   applyDailyChallengeReward,
+  applyGiftCodeCoins,
   applyReward,
   applySettlementCoins,
   applyWeekendReward,
@@ -57,6 +58,8 @@ type AvatarApi = {
     rewardBase: number,
     now?: Date,
   ) => { awarded: number; capped: boolean; duplicate: boolean };
+  /** Idempotent gift-code credit by redemption id (does not touch daily cap). */
+  commitGiftCoins: (redemptionId: string, coins: number) => boolean;
 };
 
 const AvatarContext = createContext<AvatarApi | null>(null);
@@ -198,6 +201,19 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
     return { awarded: result.awarded, capped: result.capped, duplicate: result.duplicate };
   }, [noteFailure]);
 
+  const commitGiftCoins = useCallback((redemptionId: string, coins: number) => {
+    let credited = false;
+    setEconomy((prev) => {
+      const next = applyGiftCodeCoins(prev, redemptionId, coins);
+      if (next === prev) return prev;
+      credited = true;
+      economyRef.current = next;
+      noteFailure(saveEconomy(next));
+      return next;
+    });
+    return credited;
+  }, [noteFailure]);
+
   const equippedThemeId = resolveEquippedThemeId(economy);
   const equippedFxId = resolveEquippedFxId(economy);
 
@@ -220,6 +236,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       commitSettlement,
       commitDailyReward,
       commitWeekendReward,
+      commitGiftCoins,
     }),
     [
       avatar,
@@ -239,6 +256,7 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
       commitSettlement,
       commitDailyReward,
       commitWeekendReward,
+      commitGiftCoins,
     ],
   );
 

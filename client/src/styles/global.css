@@ -2439,6 +2439,79 @@ html[dir="rtl"] .settings-back-icon {
   line-height: 1.35;
 }
 
+.settings-gift-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.settings-gift-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 48px;
+  margin-bottom: 0;
+  padding: 0 12px;
+  font: 800 18px ui-monospace, "Roboto Mono", Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-align: left;
+  direction: ltr;
+}
+
+.settings-gift-input::placeholder {
+  color: #8aa0a7;
+  letter-spacing: 0.08em;
+}
+
+.settings-gift-btn {
+  flex: 0 0 104px;
+  width: 104px;
+  min-width: 104px;
+  height: 48px;
+  padding: 0 0.5rem;
+  box-shadow: 0 4px 0 #0e4a40;
+}
+
+.settings-gift-btn:disabled {
+  box-shadow: none;
+}
+
+.settings-gift-msg {
+  min-height: 22px;
+  margin-top: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-gift-msg.is-ok {
+  color: #146357;
+}
+
+.settings-gift-msg.is-err {
+  color: #9a2a14;
+  align-items: flex-start;
+}
+
+.settings-gift-msg .coin-glyph {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.settings-gift-msg .daily-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+}
+
 .settings-row {
   display: flex;
   flex-wrap: wrap;
@@ -2818,28 +2891,17 @@ html[dir="rtl"] .avatar-root {
   color: #fff8ef;
   font-size: 0.75rem;
   font-weight: 800;
+  white-space: nowrap;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 5;
 }
 
 .avatar-trying-badge.is-in-use {
   background: transparent;
   color: #0b3d4a;
   border: 2px solid #0b3d4a;
-}
-
-.avatar-back-current {
-  display: block;
-  width: auto;
-  flex: 0 0 auto;
-  margin: 0 auto 0.35rem;
-  min-height: 44px;
-  padding: 0.35rem 0.75rem;
-  border: 0;
-  background: none;
-  color: #0b3d4a;
-  font: inherit;
-  font-weight: 800;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .avatar-buy {
@@ -6773,6 +6835,42 @@ html[dir="rtl"] .chat-send svg {
 .cosmetic-preview-stage {
   position: relative;
   min-height: 128px;
+}
+
+.fx-stage {
+  position: relative;
+  width: 100%;
+  max-width: 336px;
+  height: 262px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #131b22;
+  margin-top: 22px;
+}
+
+.fx-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  height: 22px;
+  line-height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 248, 239, 0.94);
+  color: #0b3d4a;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 6;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cosmetic-tile.is-fx .cosmetic-tile-preview {
+  position: relative;
+  background: #131b22;
 }
 .sticker-pack-preview {
   display: flex;

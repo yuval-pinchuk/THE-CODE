@@ -165,6 +165,11 @@ export function loadEconomy(): LoadResult<EconomyState> {
         : [],
       equippedThemeId,
       equippedFxId,
+      appliedGiftRedemptionIds: Array.isArray(record.appliedGiftRedemptionIds)
+        ? record.appliedGiftRedemptionIds
+            .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80)
+            .slice(-50)
+        : [],
     },
     preserve: false,
   };
@@ -188,6 +193,7 @@ export function saveEconomy(economy: EconomyState, preserve = false): boolean {
       settledRoundIds: economy.settledRoundIds ?? [],
       equippedThemeId,
       equippedFxId,
+      appliedGiftRedemptionIds: economy.appliedGiftRedemptionIds ?? [],
     },
     preserve,
   );

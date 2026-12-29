@@ -33,6 +33,11 @@ export interface EconomyState {
   equippedThemeId?: ThemeId;
   /** Equipped victory FX (Wave 2). Defaults to Classic. */
   equippedFxId?: FxId;
+  /**
+   * Gift-code redemption ids already credited locally (keep last 50).
+   * Gift coins do NOT touch dailyVsComputerEarned.
+   */
+  appliedGiftRedemptionIds?: string[];
 }
 
 export type RewardKind = "none" | "plus" | "plus-cap" | "cap" | "zero";
@@ -58,6 +63,7 @@ export interface RewardInput {
 }
 
 const SETTLED_ROUND_CAP = 80;
+const GIFT_REDEMPTION_CAP = 50;
 
 export function defaultEconomy(): EconomyState {
   return {
@@ -72,6 +78,7 @@ export function defaultEconomy(): EconomyState {
     settledRoundIds: [],
     equippedThemeId: DEFAULT_THEME_ID,
     equippedFxId: DEFAULT_FX_ID,
+    appliedGiftRedemptionIds: [],
   };
 }
 
@@ -173,6 +180,37 @@ export function applySettlementCoins(
     lastAwardCapped: false,
     settledRoundIds: rememberSettledRound(economy, roundId),
   };
+}
+
+/**
+ * Idempotent gift-code credit. Does not touch the Vs Computer daily cap bucket
+ * or settlement/award round tracking.
+ */
+export function applyGiftCodeCoins(
+  economy: EconomyState,
+  redemptionId: string,
+  coins: number,
+): EconomyState {
+  if (!redemptionId || coins <= 0) return economy;
+  const prev = economy.appliedGiftRedemptionIds ?? [];
+  if (prev.includes(redemptionId)) return economy;
+  const nextIds = [...prev, redemptionId];
+  return {
+    ...economy,
+    v: 1,
+    coins: economy.coins + Math.floor(coins),
+    appliedGiftRedemptionIds:
+      nextIds.length > GIFT_REDEMPTION_CAP
+        ? nextIds.slice(nextIds.length - GIFT_REDEMPTION_CAP)
+        : nextIds,
+  };
+}
+
+export function giftRedemptionApplied(
+  economy: EconomyState,
+  redemptionId: string,
+): boolean {
+  return (economy.appliedGiftRedemptionIds ?? []).includes(redemptionId);
 }
 
 export function localDateString(date: Date): string {

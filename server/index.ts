@@ -65,6 +65,7 @@ import { mountSocialRoutes } from "./social/routes.js";
 import { mountDailyRoutes } from "./daily/routes.js";
 import { mountShopRoutes } from "./shop/routes.js";
 import { mountWeekendRoutes } from "./weekend/routes.js";
+import { mountGiftRoutes } from "./gift/routes.js";
 import { applyVaultHint } from "./hint.js";
 import { findRoomByPlayerId } from "./rooms.js";
 import { socialBadgeFor } from "./social/dms.js";
@@ -1048,6 +1049,7 @@ mountSocialRoutes(app, {
 mountDailyRoutes(app);
 mountShopRoutes(app);
 mountWeekendRoutes(app);
+mountGiftRoutes(app);
 
 app.post("/api/game/hint", (req, res) => {
   const result = applyVaultHint(

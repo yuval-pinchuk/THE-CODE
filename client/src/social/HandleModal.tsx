@@ -19,11 +19,13 @@ function readClientDisplayName(): string | undefined {
 
 type Props = {
   onClose: () => void;
+  /** "אחר כך" / Later — close and continue the gated play action without a handle. */
+  onLater?: () => void;
   onSaved?: (handle: string) => void;
   changing?: boolean;
 };
 
-export default function HandleModal({ onClose, onSaved, changing = false }: Props) {
+export default function HandleModal({ onClose, onLater, onSaved, changing = false }: Props) {
   const { t } = useI18n();
   const { account, applyAccount, refreshAccount, setToast } = useSocial();
   const titleId = useId();
@@ -215,7 +217,15 @@ export default function HandleModal({ onClose, onSaved, changing = false }: Prop
           >
             {t("handleSave")}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              // Later proceeds with the pending play action; backdrop / Escape still cancel via onClose.
+              if (onLater) onLater();
+              else onClose();
+            }}
+          >
             {t("handleLater")}
           </button>
         </div>

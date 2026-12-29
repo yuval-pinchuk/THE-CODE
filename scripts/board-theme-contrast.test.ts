@@ -160,6 +160,58 @@ describe("dark board-theme game-screen text contrast", () => {
       globalCss,
       /\.deduction-reset\[aria-disabled="true"\]\s*\{[^}]*color:\s*#3a5862/m,
     );
+    assert.match(globalCss, /\.wrong-solve-arm\s*\{[^}]*stroke:\s*#9e2f2a/m);
+    assert.match(globalCss, /\.wrong-solve-label\s*\{[^}]*color:\s*var\(--ink\)/m);
+  });
+
+  test("Classic tagline, inactive tabs, wrong-solve arm/label clear WCAG", () => {
+    // Tagline is 16px / weight 700 — not large text → 4.5:1.
+    const muted = "#3a5862";
+    const ink = "#12323c";
+    // Same red as .hist-solve-wrong — clears ≥ 3.3:1 on settled header pink under the flash.
+    const arm = "#9e2f2a";
+    // Lightest/darkest pixels behind tagline & inactive tabs (text hidden), Classic cream gradient.
+    const textSurfaces = [
+      { name: "tagline 360 lightest", hex: "#c7e2d6" },
+      { name: "tagline 390 lightest", hex: "#c4e2d7" },
+      { name: "History tab 360 lightest", hex: "#e3e4da" },
+      { name: "History tab 390 lightest", hex: "#e8e5df" },
+      { name: "My code tab 360 lightest", hex: "#e1e5de" },
+      { name: "My code tab 390 lightest", hex: "#e7e5df" },
+      { name: "tagline 360 darkest", hex: "#dfd3c7" },
+      { name: "History tab 360 darkest", hex: "#deded6" },
+      { name: "My code tab 360 darkest", hex: "#dcdfd7" },
+    ];
+    for (const surface of textSurfaces) {
+      const r = contrastRatio(muted, surface.hex);
+      assert.ok(r >= 4.5, `Classic muted on ${surface.name} is ${r.toFixed(2)}:1 (need 4.5)`);
+      console.log(`Classic muted on ${surface.name}: ${r.toFixed(2)}`);
+    }
+    // Settled header pink under coral flash (QA-sampled range) + older flash samples.
+    // Spec: ≥ 3.3:1 vs the LIGHTEST settled bg adjacent to the arms; ≥ 3:1 elsewhere.
+    const wrongSurfaces: Array<{ name: string; hex: string; armNeed: number }> = [
+      { name: "settled lightest", hex: "#dcac9a", armNeed: 3.3 },
+      { name: "settled mid", hex: "#d7a896", armNeed: 3 },
+      { name: "settled darkest", hex: "#d3a491", armNeed: 3 },
+      { name: "arm lightest", hex: "#f5c5b6", armNeed: 3 },
+      { name: "arm darkest", hex: "#e0bbab", armNeed: 3 },
+      { name: "label center", hex: "#f0c3b3", armNeed: 3 },
+    ];
+    for (const surface of wrongSurfaces) {
+      const armRatio = contrastRatio(arm, surface.hex);
+      const labelRatio = contrastRatio(ink, surface.hex);
+      assert.ok(
+        armRatio >= surface.armNeed,
+        `Classic wrong-solve-arm on ${surface.name} is ${armRatio.toFixed(2)}:1 (need ${surface.armNeed})`,
+      );
+      assert.ok(
+        labelRatio >= 4.5,
+        `Classic wrong-solve-label on ${surface.name} is ${labelRatio.toFixed(2)}:1 (need 4.5)`,
+      );
+      console.log(
+        `Classic wrong-solve ${surface.name}: arm ${armRatio.toFixed(2)} label ${labelRatio.toFixed(2)}`,
+      );
+    }
   });
 
   test("tokens.css wires ink/muted/wrong onto failing game-screen selectors", () => {
@@ -173,6 +225,8 @@ describe("dark board-theme game-screen text contrast", () => {
     assertWired(tokensCss, ".deduction-reset[aria-disabled=\"true\"]", "border-color", "bt-muted");
     assertWired(tokensCss, ".brand span", "color", "bt-wrong");
     assertWired(tokensCss, ".target-chip strong", "color", "bt-wrong");
+    assertWired(tokensCss, ".wrong-solve-arm", "stroke", "bt-wrong");
+    assertWired(tokensCss, ".wrong-solve-label", "color", "bt-ink");
   });
 
   for (const theme of DARK_THEMES) {
@@ -207,6 +261,22 @@ describe("dark board-theme game-screen text contrast", () => {
           `${theme} ${surface.name}: ink ${inkRatio.toFixed(2)} muted ${mutedRatio.toFixed(2)} wrong ${wrongRatio.toFixed(2)} on ${surface.bg}`,
         );
       }
+      // Wrong-solve label is body text on the coral flash → --bt-ink ≥ 4.5.
+      // Arm stays --bt-wrong as a non-text graphic → ≥ 3:1.
+      const flash = blendOver("#e24a2d", 0.28, t.canvas);
+      const labelOnFlash = contrastRatio(t.ink, flash);
+      const armOnFlash = contrastRatio(t.wrong, flash);
+      assert.ok(
+        labelOnFlash >= 4.5,
+        `${theme} wrong-solve-label --bt-ink on flash ${flash} is ${labelOnFlash.toFixed(2)}:1 (need 4.5)`,
+      );
+      assert.ok(
+        armOnFlash >= 3,
+        `${theme} wrong-solve-arm --bt-wrong on flash ${flash} is ${armOnFlash.toFixed(2)}:1 (need 3)`,
+      );
+      console.log(
+        `${theme} wrong-solve flash ${flash}: label(ink) ${labelOnFlash.toFixed(2)} arm(wrong) ${armOnFlash.toFixed(2)}`,
+      );
     });
   }
 

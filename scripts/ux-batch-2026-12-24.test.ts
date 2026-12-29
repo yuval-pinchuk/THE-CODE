@@ -263,8 +263,9 @@ describe("Fix 3 — exclusive shop cards + single checkmark", () => {
     assert.match(shop, /function TrophyGlyph/);
     assert.match(shop, /className="exclusive-trophy"/);
     assert.doesNotMatch(shop, /exclusive-badge/);
-    assert.match(shop, /equipped \? t\("shopExclusiveEquipped"\) : t\("shopExclusiveState"\)/);
-    assert.match(shop, /equipped \? <CheckGlyph \/> : <TrophyGlyph small \/>/);
+    assert.match(shop, /equipped \? t\("cardEquipped"\) : t\("shopExclusiveState"\)/);
+    assert.match(shop, /avatar-check-pop/);
+    assert.match(shop, /TrophyGlyph small/);
     assert.doesNotMatch(css, /\.exclusive-badge\s*\{/);
     assert.match(css, /\.exclusive-trophy\s*\{/);
     assert.match(

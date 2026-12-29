@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Lock-Bot face_starry (excited). Tongue path removed 2026-12-29 (Yuval). -->
+  <g transform="translate(128 128) scale(1.2) translate(-128 -128)">
+    <defs>
+      <radialGradient id="g">
+        <stop offset="0" stop-color="#8ff3e6" stop-opacity="0.5"/>
+        <stop offset="1" stop-color="#8ff3e6" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <!-- Left eye -->
+    <circle cx="105" cy="124" r="17" fill="url(#g)"/>
+    <ellipse cx="105" cy="124" rx="10" ry="12.5" fill="#8ff3e6"/>
+    <circle cx="101.6" cy="119.4" r="4.1" fill="#ffffff"/>
+    <circle cx="108.6" cy="128.8" r="1.9" fill="#ffffff" opacity="0.85"/>
+    <!-- Right eye -->
+    <circle cx="151" cy="124" r="17" fill="url(#g)"/>
+    <ellipse cx="151" cy="124" rx="10" ry="12.5" fill="#8ff3e6"/>
+    <circle cx="147.6" cy="119.4" r="4.1" fill="#ffffff"/>
+    <circle cx="154.6" cy="128.8" r="1.9" fill="#ffffff" opacity="0.85"/>
+    <!-- Star sparkles -->
+    <path d="M90 104 L92 110 L98 110 L93 114 L95 120 L90 116 L85 120 L87 114 L82 110 L88 110 Z" fill="#8ff3e6"/>
+    <path d="M166 104 L168 110 L174 110 L169 114 L171 120 L166 116 L161 120 L163 114 L158 110 L164 110 Z" fill="#8ff3e6"/>
+    <!-- Mint mouth (tongue intentionally omitted) -->
+    <path d="M116 146 Q128 158 140 146" stroke="#8ff3e6" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

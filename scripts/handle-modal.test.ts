@@ -46,6 +46,20 @@ describe("HandleModal availability resilience", () => {
     const src = read("client/src/social/HandleModal.tsx");
     assert.match(src, /disabled=\{onCooldown \|\| saving \|\| available !== true\}/);
   });
+
+  test("Later (אחר כך) calls onLater so the pending play action can proceed", () => {
+    const modal = read("client/src/social/HandleModal.tsx");
+    assert.match(modal, /onLater\?:/);
+    assert.match(modal, /if \(onLater\) onLater\(\)/);
+    assert.match(modal, /handleLater/);
+
+    const app = read("client/src/App.tsx");
+    assert.match(app, /onLater=\{\(\) => \{/);
+    assert.match(app, /setResumePlayHandle\(name\)/);
+    assert.match(app, /playIdentity\(\)/);
+    // Backdrop / Escape still cancel via onClose without resumePlayHandle.
+    assert.match(app, /onClose=\{\(\) => \{/);
+  });
 });
 
 describe("lobby Add Friend row alignment", () => {

@@ -2033,6 +2033,26 @@ function AppShell() {
             }
             handleSavedRef.current = false;
           }}
+          onLater={() => {
+            // Proceed with the gated play action without saving a handle.
+            // Future taps still re-open the modal (no skip flag).
+            const name = playIdentity();
+            setResumePlayHandle(name);
+            const invite = pendingHomeInviteRef.current;
+            pendingHomeInviteRef.current = null;
+            social.setPendingAddTarget(null);
+            if (invite) {
+              void acceptRoomInvite(invite.id)
+                .then((res) => {
+                  void handleJoin(name, res.roomCode, "join");
+                  void social.refreshFriends();
+                })
+                .catch(() => {
+                  void social.refreshFriends();
+                });
+            }
+            social.setHandleOpen(false);
+          }}
           onSaved={(savedHandle) => {
             handleSavedRef.current = true;
             const name = bareHandle(savedHandle);

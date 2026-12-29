@@ -384,3 +384,38 @@ CREATE TABLE IF NOT EXISTS weekend_attempts (
 -- Global leaderboard: WHERE weekend_id = ? AND status = 'solved' ORDER BY solve_ms, guesses_count, finished_at
 CREATE INDEX IF NOT EXISTS ix_weekend_lb
   ON weekend_attempts(weekend_id, solve_ms, guesses_count, finished_at) WHERE status = 'solved';
+
+-- Nine Lock · Coin gift codes (redeemed in Settings) — SQLite migration
+-- Additive + idempotent (IF NOT EXISTS only; no ALTER TABLE), same pattern as the
+-- Weekly Friends Leaderboard block. Append to server/db/schema.sql; migrateSocialDb()
+-- runs schemaSql() on every boot, so existing production DBs get the new tables.
+-- Timestamps are INTEGER epoch milliseconds (same as users.created_at).
+
+CREATE TABLE IF NOT EXISTS gift_codes (
+  code            TEXT PRIMARY KEY,                 -- normalized: uppercase, no spaces/dashes
+  coins           INTEGER NOT NULL CHECK (coins BETWEEN 1 AND 5000),
+  kind            TEXT NOT NULL CHECK (kind IN ('single', 'multi')),
+  max_redemptions INTEGER NOT NULL CHECK (max_redemptions >= 1),
+  redeemed_count  INTEGER NOT NULL DEFAULT 0 CHECK (redeemed_count >= 0),
+  expires_at      INTEGER,                          -- NULL = never expires; expired when now >= expires_at
+  note            TEXT CHECK (note IS NULL OR length(note) <= 200),
+  created_at      INTEGER NOT NULL,
+  disabled        INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+  CHECK (kind <> 'single' OR max_redemptions = 1),
+  CHECK (redeemed_count <= max_redemptions)
+);
+
+-- Alphabet check kept out of SQL so the generator stays the single source of truth:
+-- ^[A-HJ-NP-Z2-9]{8,12}$  (A-Z without I and O, digits 2-9; 32 symbols).
+
+CREATE TABLE IF NOT EXISTS gift_code_redemptions (
+  id          TEXT PRIMARY KEY,                     -- redemption_id returned to the client (UUID)
+  code        TEXT NOT NULL REFERENCES gift_codes(code),
+  user_id     TEXT NOT NULL REFERENCES users(id),   -- social account id from the Bearer device token
+  coins       INTEGER NOT NULL,                     -- snapshot of gift_codes.coins at redemption
+  redeemed_at INTEGER NOT NULL,
+  UNIQUE (code, user_id)                            -- one redemption per code per player
+);
+
+CREATE INDEX IF NOT EXISTS ix_gift_code_redemptions_user
+  ON gift_code_redemptions(user_id, redeemed_at);

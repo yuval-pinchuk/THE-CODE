@@ -246,7 +246,8 @@
   background: color-mix(in srgb, var(--bt-label) 14%, transparent);
 }
 [data-board-theme] .wrong-solve-arm { stroke: var(--bt-wrong); }
-[data-board-theme] .wrong-solve-label { color: var(--bt-wrong); }
+/* Label is text (≥ 4.5:1). Theme --bt-wrong can fall short on the coral flash; --bt-ink clears it. */
+[data-board-theme] .wrong-solve-label { color: var(--bt-ink); }
 /* Medals keep their own gold #C9A227 / silver #AEB6BF fills (>= 5.0:1 on every themed tile). Do not recolor. */
 
 /* ---------- Victory FX overlay ---------- */
@@ -293,157 +294,447 @@
   .vfx-lightning .vfx-pulse, .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
 }
 
-/* ---------- Shop FX mini-loop (CSS only, 2400ms cycle) ---------- */
-:root { --fx-cycle: 2400ms; }
+/* ---------- Shop FX solve-moment loop (CSS only, 3200ms cycle) ---------- */
+:root { --fx-cycle: 3200ms; }
 
-.fx-mini-loop {
+.fx-scene,
+.fx-scene * {
+  animation-timing-function: linear;
+}
+
+.fx-scene {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, #1d3a44, #131b22 75%);
+}
+
+.fx-layer-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  animation: fx-sc-fxfade var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
+.fx-dlg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  background: #fff8ef;
+  color: #12323c;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(11, 61, 74, 0.18);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.6);
+  animation: fx-sc-dlg var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
+.fx-dlg-kicker {
+  margin: 0;
+  color: #3a5862;
+  font-weight: 800;
+}
+
+.fx-dlg-title {
+  margin: 0;
+  font-family: var(--font-display, "Fredoka", "Heebo", system-ui, sans-serif);
+  color: #0b3d4a;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.fx-dlg-coins {
+  margin: 0;
+  font-weight: 800;
+  color: #12323c;
+  line-height: 1.2;
+}
+
+.fx-dlg-ghost {
+  background: rgba(11, 61, 74, 0.06);
+  color: #0b3d4a;
+  border-radius: 999px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fx-stage-scene .fx-dlg {
+  width: 224px;
+  border-radius: 18px;
+  padding: 7px 12px 10px;
+  top: 45%;
+}
+
+.fx-dlg-lb {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 2px;
+  border-radius: 50%;
   overflow: hidden;
 }
 
-.fx-mini-solve {
+.fx-stage-scene .fx-dlg-kicker {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.fx-stage-scene .fx-dlg-title {
+  font-size: 17px;
+  margin: 0 0 3px;
+}
+
+.fx-stage-scene .fx-dlg-coins {
+  font-size: 13px;
+  margin: 0 0 7px;
+}
+
+.fx-stage-scene .fx-dlg-ghost {
+  height: 24px;
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.fx-card-scene .fx-dlg {
+  width: 100px;
+  border-radius: 10px;
+  padding: 4px 5px 5px;
+}
+
+.fx-card-scene .fx-dlg-kicker {
+  font-size: 11px;
+  line-height: 14px;
+  color: #0b3d4a;
+}
+
+.fx-card-scene .fx-dlg-coins {
+  font-size: 10px;
+  margin-top: 1px;
+}
+
+.fx-card-scene .fx-dlg-ghost {
+  height: 5px;
+  margin-top: 3px;
+  width: 80%;
+  margin-inline: auto;
+}
+
+.fx-hero-scale {
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 28%;
-  height: 28%;
-  margin: -14% 0 0 -14%;
-  border-radius: 5px;
-  box-shadow: 0 0 0 0 transparent;
-  opacity: 0;
-  transform: scale(1);
-  animation: fx-mini-solve var(--fx-cycle) infinite;
-  animation-play-state: paused;
+  top: 42%;
+  width: 0;
+  height: 0;
 }
 
-.fx-mini-classic-glow {
-  position: absolute;
-  inset: 18%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(45, 184, 162, 0.55), transparent 70%);
-  opacity: 0;
-  animation: fx-mini-classic var(--fx-cycle) infinite;
-  animation-play-state: paused;
+.fx-stage-scene .fx-hero-scale {
+  transform: scale(0.86);
+  top: 42%;
 }
 
-.fx-mini-confetti i {
-  position: absolute;
-  top: 8%;
-  left: calc(8% + (var(--fx-i, 0) * 10%));
-  width: 4px;
-  height: 6px;
-  border-radius: 1px;
-  opacity: 0;
-  animation: fx-mini-fall var(--fx-cycle) infinite;
-  animation-delay: calc(700ms + var(--fx-i, 0) * 40ms);
-  animation-play-state: paused;
+.fx-card-scene .fx-hero-scale {
+  transform: scale(0.36);
+  top: 46%;
 }
 
-.fx-mini-scale {
+.fx-hero {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 260px;
-  height: 260px;
-  margin: -130px 0 0 -130px;
-  transform: scale(0.33);
-  transform-origin: center center;
   pointer-events: none;
 }
 
-.fx-mini-scale .vfx-pulse,
-.fx-mini-scale .vfx-arc,
-.fx-mini-scale .vfx-beam,
-.fx-mini-scale .vfx-dial {
-  animation-duration: 1300ms;
-  animation-delay: 700ms;
-  animation-iteration-count: infinite;
+.fx-loop-beam {
+  left: 0;
+  top: 0;
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+  background: repeating-conic-gradient(from 0deg, rgba(232, 197, 110, 0.42) 0deg 9deg, rgba(232, 197, 110, 0) 9deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 0 18%, transparent 70%);
+  mask: radial-gradient(circle, #000 0 18%, transparent 70%);
+  opacity: 0;
+  animation: fx-m-beam var(--fx-cycle) linear infinite;
   animation-play-state: paused;
 }
 
-/* Drive the 2.4s loop by re-triggering hero keyframes every cycle via a wrapper pulse. */
-.fx-mini-scale.vfx-lightning,
-.fx-mini-scale.vfx-vault {
-  animation: fx-mini-cycle-tick var(--fx-cycle) infinite;
+.fx-loop-dial {
+  left: 0;
+  top: 0;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  border-radius: 50%;
+  border: 7px solid var(--vfx-champagne, #e8c56e);
+  background: repeating-conic-gradient(#e8c56e 0deg 3deg, transparent 3deg 15deg) border-box;
+  -webkit-mask: radial-gradient(circle, transparent 0 78%, #000 79%);
+  mask: radial-gradient(circle, transparent 0 78%, #000 79%);
+  opacity: 0;
+  animation: fx-m-dial var(--fx-cycle) linear infinite;
   animation-play-state: paused;
 }
 
-.cosmetic-tile.is-visible .fx-mini-solve,
-.cosmetic-tile.is-visible .fx-mini-classic-glow,
-.cosmetic-tile.is-visible .fx-mini-confetti i,
-.cosmetic-tile.is-visible .fx-mini-scale,
-.cosmetic-tile.is-visible .fx-mini-scale .vfx-pulse,
-.cosmetic-tile.is-visible .fx-mini-scale .vfx-arc,
-.cosmetic-tile.is-visible .fx-mini-scale .vfx-beam,
-.cosmetic-tile.is-visible .fx-mini-scale .vfx-dial {
+.fx-loop-pulse {
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+  border-radius: 50%;
+  border: 4px solid var(--vfx-mint, #5ce1cf);
+  box-shadow: 0 0 28px rgba(92, 225, 207, 0.75), inset 0 0 22px rgba(92, 225, 207, 0.45);
+  opacity: 0;
+  animation: fx-m-pulse var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
+.fx-loop-arc {
+  left: 0;
+  top: 0;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  opacity: 0;
+  animation: fx-m-arc var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
+.fx-classic-glow {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 80%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 184, 162, 0.55), transparent 70%);
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
+.fx-pt {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  opacity: 0;
+  animation: fx-p-fly 1500ms linear infinite;
+  animation-delay: calc(600ms + var(--pd, 0ms));
+  animation-play-state: paused;
+}
+
+.fx-pt.late {
+  animation-delay: calc(1500ms + var(--pd, 0ms));
+}
+
+.fx-pt-ribbon {
+  width: 9px;
+  height: 5px;
+  border-radius: 2px;
+}
+
+.fx-pt-dot,
+.fx-pt-speck {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.fx-pt-spark {
+  width: 8px;
+  height: 8px;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.fx-pt-streak {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.fx-pt-triangle {
+  width: 8px;
+  height: 8px;
+  background: transparent !important;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 7px solid currentColor;
+}
+
+.fx-pt-square {
+  width: 7px;
+  height: 7px;
+  background: transparent !important;
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.fx-pt-cross {
+  width: 8px;
+  height: 8px;
+  background:
+    linear-gradient(currentColor, currentColor) center/100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center/2px 100% no-repeat;
+}
+
+.fx-pt-star {
+  width: 9px;
+  height: 9px;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.fx-pt-diamond {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+
+.fx-card-scene .fx-pt-ribbon {
+  width: 6px;
+  height: 3px;
+}
+
+.fx-card-scene .fx-pt-dot,
+.fx-card-scene .fx-pt-speck {
+  width: 5px;
+  height: 5px;
+}
+
+/* Play only when visible (cards via IO; stage defaults .is-visible). */
+.cosmetic-tile.is-visible .fx-dlg,
+.cosmetic-tile.is-visible .fx-layer-wrap,
+.cosmetic-tile.is-visible .fx-loop-beam,
+.cosmetic-tile.is-visible .fx-loop-dial,
+.cosmetic-tile.is-visible .fx-loop-pulse,
+.cosmetic-tile.is-visible .fx-loop-arc,
+.cosmetic-tile.is-visible .fx-classic-glow,
+.cosmetic-tile.is-visible .fx-pt,
+.fx-stage.is-visible .fx-dlg,
+.fx-stage.is-visible .fx-layer-wrap,
+.fx-stage.is-visible .fx-loop-beam,
+.fx-stage.is-visible .fx-loop-dial,
+.fx-stage.is-visible .fx-loop-pulse,
+.fx-stage.is-visible .fx-loop-arc,
+.fx-stage.is-visible .fx-classic-glow,
+.fx-stage.is-visible .fx-pt {
   animation-play-state: running;
 }
 
-.fx-paused .fx-mini-solve,
-.fx-paused .fx-mini-classic-glow,
-.fx-paused .fx-mini-confetti i,
-.fx-paused .fx-mini-scale,
-.fx-paused .fx-mini-scale .vfx-pulse,
-.fx-paused .fx-mini-scale .vfx-arc,
-.fx-paused .fx-mini-scale .vfx-beam,
-.fx-paused .fx-mini-scale .vfx-dial {
+.fx-paused .fx-dlg,
+.fx-paused .fx-layer-wrap,
+.fx-paused .fx-loop-beam,
+.fx-paused .fx-loop-dial,
+.fx-paused .fx-loop-pulse,
+.fx-paused .fx-loop-arc,
+.fx-paused .fx-classic-glow,
+.fx-paused .fx-pt,
+.fx-paused .fx-scene .fx-dlg,
+.fx-paused .fx-scene .fx-layer-wrap,
+.fx-paused .fx-scene .fx-loop-beam,
+.fx-paused .fx-scene .fx-loop-dial,
+.fx-paused .fx-scene .fx-loop-pulse,
+.fx-paused .fx-scene .fx-loop-arc,
+.fx-paused .fx-scene .fx-classic-glow,
+.fx-paused .fx-scene .fx-pt {
   animation-play-state: paused !important;
 }
 
-@keyframes fx-mini-solve {
-  0%, 16.66% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
-  16.67% { opacity: 1; transform: scale(1); box-shadow: 0 0 8px rgba(45, 184, 162, 0.55); }
-  22% { opacity: 1; transform: scale(1.08); box-shadow: 0 0 10px rgba(45, 184, 162, 0.65); }
-  29.16% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
-  100% { opacity: 0; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+@keyframes fx-sc-dlg {
+  0%, 9.375% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  18.75%, 90.625% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  96.875%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
 }
 
-@keyframes fx-mini-classic {
-  0%, 29.16% { opacity: 0; }
-  35% { opacity: 0.7; }
-  70% { opacity: 0; }
-  100% { opacity: 0; }
+@keyframes fx-sc-fxfade {
+  0%, 90.625% { opacity: 1; }
+  96.875%, 100% { opacity: 0; }
 }
 
-@keyframes fx-mini-fall {
-  0%, 29.16% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
-  35% { opacity: 1; }
-  75% { transform: translateY(90px) rotate(240deg); opacity: 0; }
-  100% { transform: translateY(90px) rotate(240deg); opacity: 0; }
+@keyframes fx-m-beam {
+  0%, 18.75% { opacity: 0; transform: rotate(0deg); }
+  34% { opacity: 1; }
+  66% { opacity: 0.85; }
+  90.625% { opacity: 0.8; transform: rotate(34deg); }
+  96.875%, 100% { opacity: 0; transform: rotate(40deg); }
 }
 
-@keyframes fx-mini-cycle-tick {
-  0%, 100% { opacity: 1; }
+@keyframes fx-m-dial {
+  0%, 18.75% { opacity: 0; transform: rotate(-140deg) scale(0.7); }
+  34% { opacity: 1; }
+  62% { transform: rotate(300deg) scale(1); opacity: 1; }
+  90.625% { opacity: 1; transform: rotate(322deg) scale(1.05); }
+  96.875%, 100% { opacity: 0; transform: rotate(330deg) scale(1.08); }
 }
 
+@keyframes fx-m-pulse {
+  0%, 18.75% { opacity: 0; transform: scale(0.35); }
+  32% { opacity: 1; }
+  66% { opacity: 0.55; transform: scale(1.25); }
+  90.625% { opacity: 0.45; transform: scale(1.3); }
+  96.875%, 100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes fx-m-arc {
+  0%, 18.75% { opacity: 0; transform: rotate(-20deg) scale(0.8); }
+  30% { opacity: 1; }
+  60% { opacity: 0.9; }
+  90.625% { opacity: 0.85; transform: rotate(20deg) scale(1.07); }
+  96.875%, 100% { opacity: 0; transform: rotate(25deg) scale(1.1); }
+}
+
+@keyframes fx-m-glow {
+  0%, 18.75% { opacity: 0; }
+  34% { opacity: 0.8; }
+  66% { opacity: 0.5; }
+  90.625% { opacity: 0.45; }
+  96.875%, 100% { opacity: 0; }
+}
+
+@keyframes fx-p-fly {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.4); }
+  8% { opacity: 1; transform: translate(calc(var(--dx) * 0.25), calc(var(--dy) * 0.25 - 6px)) rotate(calc(var(--r) * 0.3)) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1); }
+}
+
+/* Peak frame ≈ 2000ms (62.5%): dialog in, FX at peak. */
 @media (prefers-reduced-motion: reduce) {
-  .fx-mini-solve,
-  .fx-mini-classic-glow,
-  .fx-mini-confetti i,
-  .fx-mini-scale,
-  .fx-mini-scale .vfx-pulse,
-  .fx-mini-scale .vfx-arc,
-  .fx-mini-scale .vfx-beam,
-  .fx-mini-scale .vfx-dial {
+  .fx-dlg,
+  .fx-layer-wrap,
+  .fx-loop-beam,
+  .fx-loop-dial,
+  .fx-loop-pulse,
+  .fx-loop-arc,
+  .fx-classic-glow,
+  .fx-pt {
     animation: none !important;
   }
-  .fx-mini-classic-glow { opacity: 0.7; }
-  .fx-mini-confetti i {
-    opacity: 0.5;
-    transform: translateY(40px) rotate(120deg);
-  }
-  .fx-mini-scale .vfx-pulse,
-  .fx-mini-scale .vfx-beam,
-  .fx-mini-scale .vfx-dial {
+  .fx-dlg {
     opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  .fx-layer-wrap {
+    opacity: 1;
+  }
+  .fx-classic-glow {
+    opacity: 0.55;
+  }
+  .fx-loop-pulse,
+  .fx-loop-beam,
+  .fx-loop-dial,
+  .fx-loop-arc {
+    opacity: 0.75;
     transform: none;
   }
-  .fx-mini-scale.vfx-lightning .vfx-arc,
-  .fx-mini-scale.vfx-vault .vfx-dial {
-    display: block !important;
-    opacity: 1;
+  .fx-pt {
+    opacity: 0.7;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1);
   }
 }
 

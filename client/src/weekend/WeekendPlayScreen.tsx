@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Axis, Grid, LineValues } from "@shared/types";
+import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { BackPriority, useBackHandler } from "../backStack";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -107,6 +107,7 @@ export default function WeekendPlayScreen({
   const timeUpSent = useRef(false);
   const notesKey = notesStorageKey("weekend", "self", weekendId);
   const [crossed, setCrossed] = useState<boolean[][][] | null>(null);
+  const [lockedBoard, setLockedBoard] = useState<LockedBoard | null>(null);
   const guessVisible =
     Boolean(guessPopup) && !solveOpen && !giveUpOpen && !exitOpen;
   const solveDialogRef = useDialogA11y(solveOpen, () => setSolveOpen(false));
@@ -434,6 +435,7 @@ export default function WeekendPlayScreen({
               storageKey={notesKey}
               solvedLines={solvedLines}
               onCrossedChange={setCrossed}
+              onLockedChange={setLockedBoard}
               canOfferSolve
               busy={busy}
               onSolveBoard={(grid) => {
@@ -487,6 +489,7 @@ export default function WeekendPlayScreen({
         disabled={busy}
         myTurn
         crossed={crossed}
+        locked={lockedBoard}
         queued={null}
         onQueue={() => {}}
         onCancelQueue={() => {}}

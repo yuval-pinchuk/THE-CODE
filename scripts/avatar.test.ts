@@ -838,7 +838,8 @@ describe("avatar copy", () => {
       });
       assert.equal(host.querySelector(".avatar-root")?.getAttribute("dir"), "ltr");
       assert.equal(host.querySelector(".avatar-root")?.getAttribute("aria-hidden"), "true");
-      assert.equal(host.textContent?.includes("Finish"), true);
+      assert.equal(host.textContent?.includes("Finish"), false);
+      assert.equal(host.querySelector(".shop-hero") != null, true);
       const hats = [...host.querySelectorAll("[role='tab']")].find((tab) => tab.textContent?.includes("Hats"));
       assert.ok(hats);
       await act(async () => {
@@ -849,7 +850,7 @@ describe("avatar copy", () => {
       await act(async () => {
         beanie.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
       });
-      const buy = host.querySelector(".avatar-buy");
+      const buy = host.querySelector(".shop-hero-cta:not(.is-secondary)");
       assert.ok(buy);
       assert.match(buy.textContent ?? "", /Buy & equip/);
       assert.equal(buy.querySelector("bdi")?.getAttribute("dir"), "ltr");

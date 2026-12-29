@@ -928,6 +928,12 @@ button {
   background: #e8faf6;
 }
 
+/* Match .deduction-cell.locked .deduction-big-digit text tokens only. */
+.guess-slot.prefilled {
+  color: #0b3d4a;
+  font-weight: 800;
+}
+
 .guess-slot.active {
   outline: 3px solid #b3322e;
   outline-offset: 1px;
@@ -1129,9 +1135,11 @@ button {
 }
 
 .wrong-solve-backdrop {
-  align-items: center;
+  /* Anchor the burst in the upper band so X + label stay above mid-screen tabs. */
+  align-items: flex-start;
   z-index: 30;
   background: rgba(226, 74, 45, 0.28);
+  padding-top: clamp(3.5rem, 10svh, 6rem);
 }
 
 .wrong-solve-burst {
@@ -1139,21 +1147,29 @@ button {
   place-items: center;
   gap: 0.55rem;
   animation: wrong-solve-shake 0.45s ease both;
+  margin-inline: auto;
 }
 
 .wrong-solve-x {
-  width: min(9.5rem, 42vw);
-  height: min(9.5rem, 42vw);
+  /* Cap by viewport so stroke + shake stay above the History/My Code/Notes row. */
+  width: min(9.5rem, 34vw, 16svh);
+  height: min(9.5rem, 34vw, 16svh);
+  max-width: min(100%, 9.5rem);
+  max-height: min(100%, 9.5rem);
   filter: drop-shadow(0 10px 18px rgba(226, 74, 45, 0.45));
 }
 
 .wrong-solve-arm {
   fill: none;
-  stroke: var(--bt-wrong, var(--coral-deep));
+  /* Classic wrong-solve red #9e2f2a (same token as .hist-solve-wrong): ≥ 3.3:1
+     on the lightest settled header pixels under the coral flash (~#dcac9a).
+     Dark themes remap via [data-board-theme] .wrong-solve-arm → --bt-wrong. */
+  stroke: #9e2f2a;
   stroke-width: 14;
   stroke-linecap: round;
   stroke-dasharray: 90;
   stroke-dashoffset: 90;
+  opacity: 1;
 }
 
 .wrong-solve-arm-a {
@@ -1164,12 +1180,22 @@ button {
   animation: wrong-x-draw 0.28s ease 0.12s forwards;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  /* Global reduce sets animation:none, which leaves dashoffset at 90 (X undrawn). */
+  .wrong-solve-x .wrong-solve-arm {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
 .wrong-solve-label {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.85rem;
   font-weight: 700;
-  color: var(--bt-wrong, var(--coral-deep));
+  /* Classic: no existing red clears 4.5:1 on the coral-tinted backdrop; --ink does.
+     Dark themes remap via [data-board-theme] .wrong-solve-label → --bt-ink. */
+  color: var(--ink);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   animation: wrong-label-pop 0.35s ease 0.2s both;
@@ -2445,6 +2471,79 @@ html[dir="rtl"] .settings-back-icon {
   line-height: 1.35;
 }
 
+.settings-gift-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.settings-gift-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 48px;
+  margin-bottom: 0;
+  padding: 0 12px;
+  font: 800 18px ui-monospace, "Roboto Mono", Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-align: left;
+  direction: ltr;
+}
+
+.settings-gift-input::placeholder {
+  color: #8aa0a7;
+  letter-spacing: 0.08em;
+}
+
+.settings-gift-btn {
+  flex: 0 0 104px;
+  width: 104px;
+  min-width: 104px;
+  height: 48px;
+  padding: 0 0.5rem;
+  box-shadow: 0 4px 0 #0e4a40;
+}
+
+.settings-gift-btn:disabled {
+  box-shadow: none;
+}
+
+.settings-gift-msg {
+  min-height: 22px;
+  margin-top: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-gift-msg.is-ok {
+  color: #146357;
+}
+
+.settings-gift-msg.is-err {
+  color: #9a2a14;
+  align-items: flex-start;
+}
+
+.settings-gift-msg .coin-glyph {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.settings-gift-msg .daily-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+}
+
 .settings-row {
   display: flex;
   flex-wrap: wrap;
@@ -2814,6 +2913,175 @@ html[dir="rtl"] .avatar-root {
   padding: 0.75rem 0 0.4rem;
 }
 
+/* Fixed-height shop hero — badge / stage / CTA never change page scroll. */
+.shop-hero {
+  box-sizing: border-box;
+  height: 344px;
+  min-height: 344px;
+  max-height: 344px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  contain: layout;
+  margin-bottom: 0.35rem;
+}
+
+.shop-hero-badge-row {
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background: #0b3d4a;
+  color: #fff8ef;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-hero-badge.is-hidden {
+  visibility: hidden;
+}
+
+.shop-hero-badge.is-in-use {
+  background: transparent;
+  color: #0b3d4a;
+  border: 2px solid #0b3d4a;
+}
+
+@keyframes shop-check-pop {
+  from {
+    transform: scale(0.8);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.avatar-check-pop {
+  display: inline-flex;
+  animation: shop-check-pop 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-check-pop {
+    animation: none;
+  }
+}
+
+.shop-hero-stage {
+  height: 220px;
+  min-height: 220px;
+  max-height: 220px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.shop-hero-stage-fade {
+  transition: opacity 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-hero-stage-fade {
+    transition: none;
+  }
+}
+
+.shop-hero-stage .avatar-circle,
+.shop-hero-stage .avatar {
+  width: 168px;
+  height: 168px;
+}
+
+.shop-hero-stage .fx-stage {
+  max-width: 282px;
+  height: 220px;
+  margin-top: 0;
+}
+
+.shop-hero-stage .cosmetic-preview-stage {
+  width: 100%;
+  max-width: 282px;
+  height: 220px;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-stage .cosmetic-preview-stage .cosmetic-mini-board {
+  width: min(196px, 100%);
+  height: min(196px, 100%);
+}
+
+.shop-hero-cta-row {
+  height: 52px;
+  min-height: 52px;
+  max-height: 52px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-hero-cta {
+  width: min(100%, 280px) !important;
+  max-width: min(100%, 280px);
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+  margin: 0;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-hero-cta {
+    transition: none;
+  }
+}
+
+.shop-hero-cta.is-secondary,
+.shop-hero-cta.is-secondary:disabled,
+.shop-hero-cta.is-secondary[aria-disabled="true"] {
+  background: transparent;
+  color: #0b3d4a;
+  border: 2px solid #0b3d4a;
+  box-shadow: none;
+  pointer-events: none;
+  opacity: 1;
+}
+
+.shop-hero-cta:disabled:not(.is-secondary),
+.shop-hero-cta[aria-disabled="true"]:not(.is-secondary),
+.avatar-buy:disabled,
+.avatar-buy[aria-disabled="true"],
+.sticker-pack-buy.is-unaffordable:disabled {
+  background: #e6e0d6;
+  color: #3d3428;
+  border: 2px solid #c8bba8;
+  opacity: 1;
+}
+
 .avatar-trying-badge {
   position: absolute;
   top: 0.35rem;
@@ -2824,28 +3092,17 @@ html[dir="rtl"] .avatar-root {
   color: #fff8ef;
   font-size: 0.75rem;
   font-weight: 800;
+  white-space: nowrap;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 5;
 }
 
 .avatar-trying-badge.is-in-use {
   background: transparent;
   color: #0b3d4a;
   border: 2px solid #0b3d4a;
-}
-
-.avatar-back-current {
-  display: block;
-  width: auto;
-  flex: 0 0 auto;
-  margin: 0 auto 0.35rem;
-  min-height: 44px;
-  padding: 0.35rem 0.75rem;
-  border: 0;
-  background: none;
-  color: #0b3d4a;
-  font: inherit;
-  font-weight: 800;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .avatar-buy {
@@ -2855,15 +3112,6 @@ html[dir="rtl"] .avatar-root {
   margin: 0.2rem auto 0.7rem;
   min-width: 200px;
   justify-content: center;
-}
-
-.avatar-buy:disabled,
-.avatar-buy[aria-disabled="true"],
-.sticker-pack-buy.is-unaffordable:disabled {
-  background: #e6e0d6;
-  color: #3d3428;
-  border: 2px solid #c8bba8;
-  opacity: 1;
 }
 
 .avatar-tabs {
@@ -6836,6 +7084,42 @@ html[dir="rtl"] .chat-send svg {
 .cosmetic-preview-stage {
   position: relative;
   min-height: 128px;
+}
+
+.fx-stage {
+  position: relative;
+  width: 100%;
+  max-width: 336px;
+  height: 262px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #131b22;
+  margin-top: 22px;
+}
+
+.fx-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  height: 22px;
+  line-height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 248, 239, 0.94);
+  color: #0b3d4a;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 6;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cosmetic-tile.is-fx .cosmetic-tile-preview {
+  position: relative;
+  background: #131b22;
 }
 .sticker-pack-preview {
   display: flex;

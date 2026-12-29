@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Axis, Grid, LineValues } from "@shared/types";
+import type { Axis, Grid, LineValues, LockedBoard } from "@shared/types";
 import { COL_LABELS, ROW_LABELS } from "@shared/types";
 import { BackPriority, useBackHandler } from "../backStack";
 import { playGuessResult, playSound } from "../audio/soundEngine";
@@ -104,6 +104,7 @@ export default function DailyPlayScreen({
   const receivedAt = useRef(Date.now());
   const notesKey = notesStorageKey(archive ? "archive" : "daily", "self", attempt.dailyDate);
   const [crossed, setCrossed] = useState<boolean[][][] | null>(null);
+  const [lockedBoard, setLockedBoard] = useState<LockedBoard | null>(null);
   const frozen = expiredOpen;
   const guessVisible =
     Boolean(guessPopup) && !solveOpen && !giveUpOpen && !exitOpen && !expiredOpen;
@@ -440,6 +441,7 @@ export default function DailyPlayScreen({
               storageKey={notesKey}
               solvedLines={solvedLines}
               onCrossedChange={setCrossed}
+              onLockedChange={setLockedBoard}
               canOfferSolve={!frozen}
               busy={busy || frozen}
               onSolveBoard={(grid) => {
@@ -493,6 +495,7 @@ export default function DailyPlayScreen({
         disabled={busy || frozen}
         myTurn={!frozen}
         crossed={crossed}
+        locked={lockedBoard}
         queued={null}
         onQueue={() => {}}
         onCancelQueue={() => {}}

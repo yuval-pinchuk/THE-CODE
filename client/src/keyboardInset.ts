@@ -35,11 +35,24 @@ export function computeVisibleViewportHeight(
 const KB_VAR = "--kb-inset";
 const VV_VAR = "--vv-height";
 const LEGACY_CHAT_VAR = "--chat-keyboard-inset";
+const SHEET_HEIGHT_VAR = "--chat-sheet-height";
+
+/** Keyboard open when the visual viewport is shorter than the layout viewport. */
+export function isKeyboardOpen(
+  innerHeight: number,
+  inset: number,
+  viewport: ViewportLike | null | undefined,
+): boolean {
+  if (inset > 0) return true;
+  if (!viewport || !Number.isFinite(viewport.height)) return false;
+  return viewport.height < innerHeight - 0.5;
+}
 
 /**
  * Keeps `--kb-inset`, `--vv-height`, and legacy `--chat-keyboard-inset` in sync
  * with visualViewport (including when the keyboard closes), and scrolls a
- * focused text field into view.
+ * focused text field into view. When the keyboard is open, overrides
+ * `--chat-sheet-height` so the sheet fills the visible viewport (not 60dvh).
  */
 export function useKeyboardInset(rootRef: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
@@ -47,15 +60,27 @@ export function useKeyboardInset(rootRef: RefObject<HTMLElement | null>): void {
     if (!root) return;
 
     const vv = window.visualViewport;
-    const apply = (inset: number, visibleHeight: number) => {
+    const apply = (inset: number, visibleHeight: number, innerHeight: number) => {
       root.style.setProperty(KB_VAR, `${inset}px`);
       root.style.setProperty(LEGACY_CHAT_VAR, `${inset}px`);
       root.style.setProperty(VV_VAR, `${visibleHeight}px`);
+      const open = isKeyboardOpen(innerHeight, inset, vv ?? { height: visibleHeight, offsetTop: 0 });
+      root.dataset.kbOpen = open ? "1" : "0";
+      if (open) {
+        // Fill the visible band; CSS subtracts safe-area via max-height.
+        root.style.setProperty(SHEET_HEIGHT_VAR, `${visibleHeight}px`);
+      } else {
+        root.style.removeProperty(SHEET_HEIGHT_VAR);
+      }
     };
 
     const sync = () => {
       const inner = window.innerHeight;
-      apply(computeKeyboardInset(inner, vv), computeVisibleViewportHeight(inner, vv));
+      apply(
+        computeKeyboardInset(inner, vv),
+        computeVisibleViewportHeight(inner, vv),
+        inner,
+      );
     };
 
     const onFocusIn = (event: FocusEvent) => {
@@ -79,7 +104,10 @@ export function useKeyboardInset(rootRef: RefObject<HTMLElement | null>): void {
       vv?.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
       root.removeEventListener("focusin", onFocusIn);
-      apply(0, computeVisibleViewportHeight(window.innerHeight, window.visualViewport));
+      const inner = window.innerHeight;
+      apply(0, computeVisibleViewportHeight(inner, window.visualViewport), inner);
+      root.dataset.kbOpen = "0";
+      root.style.removeProperty(SHEET_HEIGHT_VAR);
     };
   }, [rootRef]);
 }

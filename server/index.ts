@@ -102,8 +102,8 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.disable("x-powered-by");
 // Intentionally leave `trust proxy` unset. Per-IP rate limits use
-// server/clientIp.ts (Fly-Client-IP, then rightmost XFF) instead of req.ip,
-// so Express proxy settings cannot silently change client IP selection.
+// server/clientIp.ts (Fly headers only when FLY_APP_NAME/FLY_ALLOC_ID are set;
+// otherwise socket.remoteAddress) instead of req.ip.
 
 
 

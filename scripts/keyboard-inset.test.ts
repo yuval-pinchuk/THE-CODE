@@ -295,6 +295,77 @@ describe(
       await page.close();
     });
 
+    test("room + DM keyboard open at short visible heights 340 and 400", async () => {
+      const geometry: Record<string, { composerBottom: number; visible: number; sheetHeight: number }> =
+        {};
+      for (const kind of ["room", "dm"] as const) {
+        for (const visible of [340, 400] as const) {
+          const page = await openSheet(kind, { width: 360, height: 740 });
+          if (kind === "room") {
+            // Expand the textarea like a focused multi-line draft (QA failure mode).
+            await page.click(".chat-input");
+            await page.type(".chat-input", "שורה אחת\nשורה שתיים\nשורה שלוש");
+          }
+          await simulateKeyboard(page, visible);
+          const m = await page.evaluate((which) => {
+            const scrimSel = which === "room" ? ".chat-scrim" : ".dm-sheet-scrim";
+            const inputSel = which === "room" ? ".chat-input" : ".dm-composer-input";
+            const composerSel = which === "room" ? ".chat-composer" : ".dm-composer";
+            const sheetSel = which === "room" ? ".chat-sheet" : ".dm-sheet";
+            const scrim = document.querySelector(scrimSel) as HTMLElement | null;
+            const input = document.querySelector(inputSel) as HTMLElement | null;
+            const composer = document.querySelector(composerSel) as HTMLElement | null;
+            const sheet = document.querySelector(sheetSel) as HTMLElement | null;
+            const ir = input?.getBoundingClientRect();
+            const cr = composer?.getBoundingClientRect();
+            const sr = sheet?.getBoundingClientRect();
+            return {
+              kbOpen: scrim?.dataset.kbOpen ?? "",
+              inset: scrim ? getComputedStyle(scrim).getPropertyValue("--kb-inset").trim() : "",
+              vv: scrim ? getComputedStyle(scrim).getPropertyValue("--vv-height").trim() : "",
+              inputTop: ir?.top ?? 0,
+              inputBottom: ir?.bottom ?? 0,
+              composerTop: cr?.top ?? 0,
+              composerBottom: cr?.bottom ?? 0,
+              sheetTop: sr?.top ?? 0,
+              sheetBottom: sr?.bottom ?? 0,
+              sheetHeight: sr?.height ?? 0,
+            };
+          }, kind);
+
+          assert.equal(m.kbOpen, "1", `${kind}@${visible}: data-kb-open`);
+          assert.ok(
+            m.composerBottom <= visible + 1,
+            `${kind}@${visible}: composer bottom ${m.composerBottom} > visible ${visible}`,
+          );
+          assert.ok(
+            m.inputBottom <= visible + 1,
+            `${kind}@${visible}: input bottom ${m.inputBottom} > visible ${visible}`,
+          );
+          assert.ok(
+            m.composerTop >= 0 && m.inputTop >= 0,
+            `${kind}@${visible}: composer/input above viewport top`,
+          );
+          assert.ok(
+            m.composerBottom - m.composerTop > 20,
+            `${kind}@${visible}: composer not fully laid out`,
+          );
+
+          geometry[`${kind}-${visible}`] = {
+            composerBottom: m.composerBottom,
+            visible,
+            sheetHeight: m.sheetHeight,
+          };
+
+          const tmp = path.join(ARTIFACTS, `_tmp-${kind}-kb-${visible}.png`);
+          await page.screenshot({ path: tmp });
+          saveShot(tmp, `${kind}-chat-keyboard-360x${visible}.png`);
+          await page.close();
+        }
+      }
+      console.log("SHORT_KB_GEOMETRY", JSON.stringify(geometry));
+    });
+
     test("DM sheet keyboard closed + open", async () => {
       const page = await openSheet("dm", { width: 360, height: 740 });
       const closed = await composerMetrics(page, "dm");

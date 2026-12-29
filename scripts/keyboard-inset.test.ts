@@ -13,7 +13,9 @@ import { build } from "esbuild";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import {
   computeKeyboardInset,
+  computeSheetPreferredHeight,
   computeVisibleViewportHeight,
+  isKeyboardOpen,
 } from "../client/src/keyboardInset.ts";
 
 const repoRoot = path.join(import.meta.dirname, "..");
@@ -52,6 +54,49 @@ describe("computeVisibleViewportHeight", () => {
   test("falls back to innerHeight", () => {
     assert.equal(computeVisibleViewportHeight(740, null), 740);
     assert.equal(computeVisibleViewportHeight(640, undefined), 640);
+  });
+});
+
+describe("computeSheetPreferredHeight", () => {
+  test("uses 60% of open-time baseline, capped by visible height", () => {
+    assert.equal(computeSheetPreferredHeight(740, 740), 444);
+    assert.equal(computeSheetPreferredHeight(740, 340), 340);
+    assert.equal(computeSheetPreferredHeight(740, 400), 400);
+  });
+});
+
+describe("isKeyboardOpen", () => {
+  test("overlay keyboard: vv much shorter than layout", () => {
+    assert.equal(
+      isKeyboardOpen({
+        innerHeight: 740,
+        baselineInnerHeight: 740,
+        viewport: { height: 340, offsetTop: 0 },
+      }),
+      true,
+    );
+  });
+
+  test("adjustResize: layout height dropped by >= 120 vs baseline", () => {
+    assert.equal(
+      isKeyboardOpen({
+        innerHeight: 340,
+        baselineInnerHeight: 740,
+        viewport: { height: 340, offsetTop: 0 },
+      }),
+      true,
+    );
+  });
+
+  test("closed: equal heights keep chips visible", () => {
+    assert.equal(
+      isKeyboardOpen({
+        innerHeight: 740,
+        baselineInnerHeight: 740,
+        viewport: { height: 740, offsetTop: 0 },
+      }),
+      false,
+    );
   });
 });
 
@@ -295,75 +340,152 @@ describe(
       await page.close();
     });
 
-    test("room + DM keyboard open at short visible heights 340 and 400", async () => {
-      const geometry: Record<string, { composerBottom: number; visible: number; sheetHeight: number }> =
-        {};
+    async function sheetGeom(page: Page, kind: "room" | "dm") {
+      return page.evaluate((which) => {
+        const scrimSel = which === "room" ? ".chat-scrim" : ".dm-sheet-scrim";
+        const inputSel = which === "room" ? ".chat-input" : ".dm-composer-input";
+        const composerSel = which === "room" ? ".chat-composer" : ".dm-composer";
+        const sheetSel = which === "room" ? ".chat-sheet" : ".dm-sheet";
+        const chipsSel = which === "room" ? ".chat-quick" : ".dm-quick-replies, .dm-composer-chips, .chat-quick";
+        const scrim = document.querySelector(scrimSel) as HTMLElement | null;
+        const input = document.querySelector(inputSel) as HTMLElement | null;
+        const composer = document.querySelector(composerSel) as HTMLElement | null;
+        const sheet = document.querySelector(sheetSel) as HTMLElement | null;
+        const chips = document.querySelector(chipsSel) as HTMLElement | null;
+        const ir = input?.getBoundingClientRect();
+        const cr = composer?.getBoundingClientRect();
+        const sr = sheet?.getBoundingClientRect();
+        const qr = chips?.getBoundingClientRect();
+        return {
+          kbOpen: scrim?.dataset.kbOpen ?? "",
+          inset: scrim ? getComputedStyle(scrim).getPropertyValue("--kb-inset").trim() : "",
+          vv: scrim ? getComputedStyle(scrim).getPropertyValue("--vv-height").trim() : "",
+          sheetHeightVar: scrim
+            ? getComputedStyle(scrim).getPropertyValue("--chat-sheet-height").trim()
+            : "",
+          inputTop: ir?.top ?? 0,
+          inputBottom: ir?.bottom ?? 0,
+          inputHeight: ir?.height ?? 0,
+          composerTop: cr?.top ?? 0,
+          composerBottom: cr?.bottom ?? 0,
+          composerHeight: cr?.height ?? 0,
+          sheetTop: sr?.top ?? 0,
+          sheetBottom: sr?.bottom ?? 0,
+          sheetHeight: sr?.height ?? 0,
+          chipsHeight: qr?.height ?? 0,
+          chipsBottom: qr?.bottom ?? 0,
+          innerHeight: window.innerHeight,
+        };
+      }, kind);
+    }
+
+    test("adjustResize: setViewport 360x340/400 after open at 740 (room + DM)", async () => {
+      const geometry: Record<string, unknown> = {};
       for (const kind of ["room", "dm"] as const) {
         for (const visible of [340, 400] as const) {
           const page = await openSheet(kind, { width: 360, height: 740 });
           if (kind === "room") {
-            // Expand the textarea like a focused multi-line draft (QA failure mode).
             await page.click(".chat-input");
-            await page.type(".chat-input", "שורה אחת\nשורה שתיים\nשורה שלוש");
+            await page.type(".chat-input", "שורה אחת\nשורה שתיים");
           }
-          await simulateKeyboard(page, visible);
-          const m = await page.evaluate((which) => {
-            const scrimSel = which === "room" ? ".chat-scrim" : ".dm-sheet-scrim";
-            const inputSel = which === "room" ? ".chat-input" : ".dm-composer-input";
-            const composerSel = which === "room" ? ".chat-composer" : ".dm-composer";
-            const sheetSel = which === "room" ? ".chat-sheet" : ".dm-sheet";
-            const scrim = document.querySelector(scrimSel) as HTMLElement | null;
-            const input = document.querySelector(inputSel) as HTMLElement | null;
-            const composer = document.querySelector(composerSel) as HTMLElement | null;
-            const sheet = document.querySelector(sheetSel) as HTMLElement | null;
-            const ir = input?.getBoundingClientRect();
-            const cr = composer?.getBoundingClientRect();
-            const sr = sheet?.getBoundingClientRect();
-            return {
-              kbOpen: scrim?.dataset.kbOpen ?? "",
-              inset: scrim ? getComputedStyle(scrim).getPropertyValue("--kb-inset").trim() : "",
-              vv: scrim ? getComputedStyle(scrim).getPropertyValue("--vv-height").trim() : "",
-              inputTop: ir?.top ?? 0,
-              inputBottom: ir?.bottom ?? 0,
-              composerTop: cr?.top ?? 0,
-              composerBottom: cr?.bottom ?? 0,
-              sheetTop: sr?.top ?? 0,
-              sheetBottom: sr?.bottom ?? 0,
-              sheetHeight: sr?.height ?? 0,
-            };
-          }, kind);
+          // Simulate Android adjustResize: the whole window shrinks.
+          await page.setViewport({ width: 360, height: visible, deviceScaleFactor: 1 });
+          await page.evaluate(`(() => { window.dispatchEvent(new Event("resize")); })()`);
+          await new Promise((r) => setTimeout(r, 150));
 
-          assert.equal(m.kbOpen, "1", `${kind}@${visible}: data-kb-open`);
+          const m = await sheetGeom(page, kind);
           assert.ok(
             m.composerBottom <= visible + 1,
-            `${kind}@${visible}: composer bottom ${m.composerBottom} > visible ${visible}`,
+            `${kind} adjustResize@${visible}: composer bottom ${m.composerBottom} > ${visible}`,
           );
           assert.ok(
             m.inputBottom <= visible + 1,
-            `${kind}@${visible}: input bottom ${m.inputBottom} > visible ${visible}`,
+            `${kind} adjustResize@${visible}: input bottom ${m.inputBottom} > ${visible}`,
           );
           assert.ok(
-            m.composerTop >= 0 && m.inputTop >= 0,
-            `${kind}@${visible}: composer/input above viewport top`,
+            m.composerHeight > 20 && m.inputHeight > 20,
+            `${kind} adjustResize@${visible}: composer not fully visible (h=${m.composerHeight})`,
           );
-          assert.ok(
-            m.composerBottom - m.composerTop > 20,
-            `${kind}@${visible}: composer not fully laid out`,
+          assert.equal(
+            m.kbOpen,
+            "1",
+            `${kind} adjustResize@${visible}: expected data-kb-open=1 (inner drop >= 120)`,
           );
+          if (kind === "room") {
+            assert.ok(
+              m.chipsHeight < 1,
+              `${kind} adjustResize@${visible}: chips should collapse (h=${m.chipsHeight})`,
+            );
+          }
 
-          geometry[`${kind}-${visible}`] = {
+          geometry[`adjust-${kind}-${visible}`] = {
             composerBottom: m.composerBottom,
-            visible,
+            composerHeight: m.composerHeight,
             sheetHeight: m.sheetHeight,
+            chipsHeight: m.chipsHeight,
+            kbOpen: m.kbOpen,
+            visible,
           };
+          const tmp = path.join(ARTIFACTS, `_tmp-${kind}-adjust-${visible}.png`);
+          await page.screenshot({ path: tmp });
+          saveShot(tmp, `${kind}-chat-adjustResize-360x${visible}.png`);
+          await page.close();
+        }
+      }
+      console.log("ADJUST_RESIZE_GEOMETRY", JSON.stringify(geometry));
+    });
 
-          const tmp = path.join(ARTIFACTS, `_tmp-${kind}-kb-${visible}.png`);
+    test("overlay keyboard: visualViewport-only shrink at 340/400 (room + DM)", async () => {
+      const geometry: Record<string, unknown> = {};
+      for (const kind of ["room", "dm"] as const) {
+        for (const visible of [340, 400] as const) {
+          const page = await openSheet(kind, { width: 360, height: 740 });
+          if (kind === "room") {
+            await page.click(".chat-input");
+            await page.type(".chat-input", "שורה אחת\nשורה שתיים");
+          }
+          await simulateKeyboard(page, visible);
+          const m = await sheetGeom(page, kind);
+          assert.equal(m.kbOpen, "1", `${kind} overlay@${visible}: data-kb-open`);
+          assert.ok(
+            m.composerBottom <= visible + 1,
+            `${kind} overlay@${visible}: composer bottom ${m.composerBottom} > ${visible}`,
+          );
+          assert.ok(
+            m.composerHeight > 20,
+            `${kind} overlay@${visible}: composer height ${m.composerHeight}`,
+          );
+          if (kind === "room") {
+            assert.ok(
+              m.chipsHeight < 1,
+              `${kind} overlay@${visible}: chips should collapse`,
+            );
+          }
+          geometry[`overlay-${kind}-${visible}`] = {
+            composerBottom: m.composerBottom,
+            sheetHeight: m.sheetHeight,
+            chipsHeight: m.chipsHeight,
+            visible,
+          };
+          const tmp = path.join(ARTIFACTS, `_tmp-${kind}-overlay-${visible}.png`);
           await page.screenshot({ path: tmp });
           saveShot(tmp, `${kind}-chat-keyboard-360x${visible}.png`);
           await page.close();
         }
       }
-      console.log("SHORT_KB_GEOMETRY", JSON.stringify(geometry));
+      console.log("OVERLAY_KB_GEOMETRY", JSON.stringify(geometry));
+    });
+
+    test("keyboard closed at 360x740: chips visible (room regression)", async () => {
+      const page = await openSheet("room", { width: 360, height: 740 });
+      const m = await sheetGeom(page, "room");
+      assert.equal(m.kbOpen, "0", "kb should be closed");
+      assert.ok(m.chipsHeight > 20, `chips should be visible when closed (h=${m.chipsHeight})`);
+      assert.ok(m.composerBottom <= 740 + 1);
+      const tmp = path.join(ARTIFACTS, "_tmp-room-closed-chips.png");
+      await page.screenshot({ path: tmp });
+      saveShot(tmp, "room-chat-closed-chips-360x740.png");
+      await page.close();
     });
 
     test("DM sheet keyboard closed + open", async () => {

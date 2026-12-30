@@ -32,6 +32,11 @@ describe("computeKeyboardInset", () => {
     assert.equal(computeKeyboardInset(740, { height: 740, offsetTop: 0 }), 0);
   });
 
+  test("vv.height == innerHeight → 0 (native WebView already shrunk; no CSS double-pad)", () => {
+    assert.equal(computeKeyboardInset(400, { height: 400, offsetTop: 0 }), 0);
+    assert.equal(computeKeyboardInset(340, { height: 340, offsetTop: 0 }), 0);
+  });
+
   test("innerHeight - height - offsetTop, floored at 0 and rounded", () => {
     assert.equal(computeKeyboardInset(740, { height: 460, offsetTop: 0 }), 280);
     assert.equal(computeKeyboardInset(740, { height: 400, offsetTop: 40 }), 300);
@@ -195,10 +200,15 @@ describe(
           "import.meta.env.DEV": "true",
           "import.meta.env.VITE_GAME_SERVER_URL": '""',
           "import.meta.env.VITE_PUBLIC_GAME_URL": '"http://127.0.0.1"',
+          __APP_VERSION__: JSON.stringify("1.0.61"),
+          __APP_VERSION_CODE__: JSON.stringify("61"),
         },
       });
       const js = bundled.outputFiles[0].text;
-      const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+      const css = [
+        readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8"),
+        readFileSync(path.join(repoRoot, "client/src/styles/tokens.css"), "utf8"),
+      ].join("\n");
       const html = `<!doctype html>
 <html lang="he" dir="rtl" class="app-ready">
 <head>
@@ -525,6 +535,125 @@ describe(
       saveShot(tmpShort, "dm-sheet-closed-360x640.png");
       await short.close();
       await page.close();
+    });
+
+    test("native-android: --kb-inset stays 0 when visualViewport shrinks", async () => {
+      const page = await openSheet("dm", { width: 360, height: 740 });
+      await page.evaluate(`(() => { document.documentElement.classList.add("native-android"); })()`);
+      await page.evaluate(`(() => { window.dispatchEvent(new Event("resize")); })()`);
+      await simulateKeyboard(page, 400);
+      const m = await composerMetrics(page, "dm");
+      assert.equal(m.inset, "0px", `native-android must keep --kb-inset 0, got ${m.inset}`);
+      assert.ok(m.inputVisible, "DM input visible on native-android");
+      const tmp = path.join(ARTIFACTS, "_tmp-dm-native-android.png");
+      await page.screenshot({ path: tmp });
+      saveShot(tmp, "dm-sheet-native-android-kb-360x740.png");
+      await page.close();
+    });
+
+    test("room chat with keyboard open fills down like DM (data-kb-open stretch)", async () => {
+      const page = await openSheet("room", { width: 360, height: 740 });
+      await page.setViewport({ width: 360, height: 400, deviceScaleFactor: 1 });
+      await page.evaluate(`(() => { window.dispatchEvent(new Event("resize")); })()`);
+      await new Promise((r) => setTimeout(r, 150));
+      const m = await sheetGeom(page, "room");
+      assert.equal(m.kbOpen, "1");
+      assert.ok(
+        m.sheetHeight >= 350,
+        `room sheet should stretch near full visible height, got ${m.sheetHeight}`,
+      );
+      assert.ok(m.composerBottom <= 400 + 1, `composer ${m.composerBottom} > 400`);
+      const tmp = path.join(ARTIFACTS, "_tmp-room-stretch.png");
+      await page.screenshot({ path: tmp });
+      saveShot(tmp, "room-chat-keyboard-stretch-360x400.png");
+      await page.close();
+    });
+
+    test("Settings gift-code field stays visible when viewport shrinks (keyboard)", async () => {
+      const bundled = await build({
+        absWorkingDir: repoRoot,
+        entryPoints: [path.join(repoRoot, "scripts/settings-keyboard-harness.tsx")],
+        bundle: true,
+        format: "iife",
+        platform: "browser",
+        write: false,
+        jsx: "automatic",
+        alias: { "@shared": path.join(repoRoot, "shared") },
+        define: {
+          "import.meta.env.PROD": "false",
+          "import.meta.env.DEV": "true",
+          "import.meta.env.VITE_GAME_SERVER_URL": '""',
+          "import.meta.env.VITE_PUBLIC_GAME_URL": '"http://127.0.0.1"',
+          __APP_VERSION__: JSON.stringify("1.0.61"),
+          __APP_VERSION_CODE__: JSON.stringify("61"),
+        },
+      });
+      const settingsJs = bundled.outputFiles[0].text;
+      const settingsServer = createServer((req, res) => {
+        const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+        if (pathname === "/harness.js") {
+          res.setHeader("content-type", "text/javascript; charset=utf-8");
+          res.end(settingsJs);
+          return;
+        }
+        if (pathname === "/global.css") {
+          res.setHeader("content-type", "text/css; charset=utf-8");
+          res.end(readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8"));
+          return;
+        }
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.end(`<!doctype html><html lang="he" dir="rtl" class="app-ready"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="/global.css"></head>
+<body class="app-ready"><div id="root"></div><script src="/harness.js"></script></body></html>`);
+      });
+      const settingsPort = await listen(settingsServer);
+      const page = await browser.newPage();
+      await page.setViewport({ width: 360, height: 740, deviceScaleFactor: 1 });
+      await page.goto(`http://127.0.0.1:${settingsPort}/`, { waitUntil: "networkidle0" });
+      await page.waitForSelector(".settings-gift-input");
+      // Scroll the gift block into the short band first (same as a user who
+      // focused it), then shrink — mirrors adjustResize + scrollIntoView.
+      await page.evaluate(`(() => {
+        const el = document.querySelector(".settings-gift-input");
+        el?.scrollIntoView({ block: "center", inline: "nearest" });
+      })()`);
+      await page.click(".settings-gift-input");
+      // Simulate Android adjustResize: shrink the window under the keyboard.
+      await page.setViewport({ width: 360, height: 400, deviceScaleFactor: 1 });
+      await page.evaluate(`(() => {
+        window.dispatchEvent(new Event("resize"));
+        const el = document.querySelector(".settings-gift-input");
+        el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      })()`);
+      await new Promise((r) => setTimeout(r, 150));
+      const metrics = await page.evaluate(`(() => {
+        const el = document.querySelector(".settings-gift-input");
+        const btn = document.querySelector(".settings-gift-btn");
+        const ir = el?.getBoundingClientRect();
+        const br = btn?.getBoundingClientRect();
+        return {
+          inputBottom: ir?.bottom ?? 0,
+          inputTop: ir?.top ?? 0,
+          btnBottom: br?.bottom ?? 0,
+          innerHeight: window.innerHeight,
+          visible: Boolean(ir && ir.height > 0 && ir.top >= 0 && ir.bottom <= window.innerHeight + 1),
+        };
+      })()`);
+      assert.ok(metrics.visible, "gift input not visible above keyboard");
+      assert.ok(
+        metrics.inputBottom <= metrics.innerHeight + 1,
+        `gift input bottom ${metrics.inputBottom} > ${metrics.innerHeight}`,
+      );
+      assert.ok(
+        metrics.btnBottom <= metrics.innerHeight + 1,
+        `gift button bottom ${metrics.btnBottom} > ${metrics.innerHeight}`,
+      );
+      const tmp = path.join(ARTIFACTS, "_tmp-settings-gift-kb.png");
+      await page.screenshot({ path: tmp });
+      saveShot(tmp, "settings-gift-keyboard-360x400.png");
+      await page.close();
+      await new Promise<void>((resolve) => settingsServer.close(() => resolve()));
     });
   },
 );

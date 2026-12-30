@@ -79,11 +79,33 @@ export function resetBackStack(): void {
  * Native Back: close the top overlay, otherwise ask the screen handler.
  * The screen handler returns false to exit the app. Any other result keeps it open.
  * Web builds never call this; `useBackButton` skips the listener off-device.
+ *
+ * Soft keyboard: if a text field still holds focus when Capacitor delivers
+ * Back (IME not dismissed by the system first), blur it and keep the sheet
+ * open so the first Back only hides the keyboard.
  */
 export function runNativeBack(
   screenHandler: () => void | boolean,
   exitApp: () => void,
 ): void {
+  // Soft keyboard: blur a focused text field first so Back does not also close
+  // the sheet. Guard for Node unit tests (no DOM / HTMLElement global).
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  if (active && "tagName" in active && "blur" in active) {
+    const el = active as {
+      tagName: string;
+      isContentEditable?: boolean;
+      blur: () => void;
+    };
+    if (
+      el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA" ||
+      Boolean(el.isContentEditable)
+    ) {
+      el.blur();
+      return;
+    }
+  }
   if (consumeBack()) return;
   if (screenHandler() === false) exitApp();
 }

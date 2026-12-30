@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { Capacitor } from "@capacitor/core";
 
 /** Viewport metrics needed to derive the occluded keyboard band. */
 export type ViewportLike = {
@@ -6,10 +7,23 @@ export type ViewportLike = {
   offsetTop: number;
 };
 
+/** True on Capacitor Android — native WebView is already sized above the IME. */
+export function isNativeAndroid(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Pixels covered by the soft keyboard (and browser chrome) under the layout
  * viewport. Uses the classic visualViewport formula so fixed bottom sheets can
- * pad/translate above the IME on Android WebView, Chrome Android, and iOS Safari.
+ * pad/translate above the IME on web and iOS Safari.
+ *
+ * On Capacitor Android the native WebView is already inset for the IME, so
+ * `visualViewport.height === window.innerHeight` and this returns 0 — CSS must
+ * not also add `padding-bottom: var(--kb-inset)` on top of a shrunk WebView.
  */
 export function computeKeyboardInset(
   innerHeight: number,
@@ -17,6 +31,8 @@ export function computeKeyboardInset(
 ): number {
   if (!viewport || !Number.isFinite(innerHeight) || innerHeight <= 0) return 0;
   if (!Number.isFinite(viewport.height) || !Number.isFinite(viewport.offsetTop)) return 0;
+  // WebView already shrunk (adjustResize / native overlap margin): no CSS pad.
+  if (viewport.height === innerHeight && viewport.offsetTop === 0) return 0;
   return Math.max(0, Math.round(innerHeight - viewport.height - viewport.offsetTop));
 }
 
@@ -86,6 +102,10 @@ const SHEET_HEIGHT_VAR = "--chat-sheet-height";
  * Keeps `--kb-inset`, `--vv-height`, and `--chat-sheet-height` in sync with
  * visualViewport + window resize. Sheet height is always bounded by the live
  * visible height (layout correctness). `data-kb-open` only drives chips collapse.
+ *
+ * On native Android (`html.native-android`), the WebView is already sized above
+ * the IME — force `--kb-inset: 0` and `--vv-height` = layout height so sheets
+ * do not double-shrink. Mobile web and iOS keep the visualViewport path.
  */
 export function useKeyboardInset(rootRef: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
@@ -128,6 +148,13 @@ export function useKeyboardInset(rootRef: RefObject<HTMLElement | null>): void {
         resetBaseline();
       }
       const inner = window.innerHeight;
+      const nativeAndroid =
+        document.documentElement.classList.contains("native-android") || isNativeAndroid();
+      if (nativeAndroid) {
+        // Native WebView already ends at the keyboard — no CSS IME pad.
+        apply(0, Math.round(inner), inner);
+        return;
+      }
       apply(
         computeKeyboardInset(inner, vv),
         computeVisibleViewportHeight(inner, vv),

@@ -137,20 +137,31 @@ public class MainActivity extends BridgeActivity {
      * Android 15+ (target 35/36) draws transparent system bars over the app.
      * Pad the WebView by the system-bar insets and paint the leftover strip
      * with the app navy so the nav buttons sit on a solid bar.
+     *
+     * Soft keyboard: keep {@code adjustResize} (needed for IME insets on
+     * API&lt;30). Do not also add {@code ime.bottom} as margin — on older
+     * Android adjustResize already shrank the window, so that double-counted.
+     * Use {@link ImeWebViewInsets} to pad only the real IME/parent overlap.
      */
     private void applySystemBarInsets(WebView webView) {
         View parent = webView.getParent() instanceof View ? (View) webView.getParent() : null;
         if (parent != null) parent.setBackgroundColor(NAV_BAR);
         View content = findViewById(android.R.id.content);
         if (content != null) content.setBackgroundColor(NAV_BAR);
+        final int[] parentLoc = new int[2];
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
             Insets bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
-            // Edge-to-edge (decorFitsSystemWindows=false) ignores adjustResize; pad
-            // the WebView by the IME inset so fixed bottom composers stay visible.
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            int bottom = Math.max(bars.bottom, ime.bottom);
+            View root = view.getRootView();
+            int rootHeight = root != null ? root.getHeight() : 0;
+            View overlapParent = parent != null ? parent : view;
+            overlapParent.getLocationInWindow(parentLoc);
+            int parentBottom = parentLoc[1] + overlapParent.getHeight();
+            int bottom = ImeWebViewInsets.bottomMargin(
+                bars.bottom, ime.bottom, rootHeight, parentBottom
+            );
             if (view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
                 if (lp.leftMargin != bars.left || lp.topMargin != bars.top
@@ -167,6 +178,18 @@ public class MainActivity extends BridgeActivity {
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                 .build();
         });
+        // Late window resize (adjustResize) can land after the first insets
+        // pass; re-apply so a stale IME margin does not linger. Only the
+        // listener mutates layout params, and only when values change.
+        if (parent != null) {
+            parent.addOnLayoutChangeListener(
+                (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+                        v.post(() -> ViewCompat.requestApplyInsets(webView));
+                    }
+                }
+            );
+        }
         ViewCompat.requestApplyInsets(webView);
     }
 }

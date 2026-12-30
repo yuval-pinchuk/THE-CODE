@@ -154,6 +154,20 @@
 [data-board-theme] .toggle button { color: var(--bt-muted); }
 [data-board-theme] .toggle button.active { background: var(--bt-toggle-active-bg); color: var(--bt-toggle-active-fg); }
 [data-board-theme] .chip { background: var(--bt-chip-bg); color: var(--bt-chip-fg); }
+/* Selected line / coin-mark chips: must beat [data-board-theme] .chip (same
+   specificity; tokens.css loads after global.css). Reuse toggle-active tokens. */
+[data-board-theme] .line-picker .chip.selected,
+[data-board-theme] .coin-marks-digits .chip.selected {
+  background: var(--bt-toggle-active-bg);
+  color: var(--bt-toggle-active-fg);
+  font-weight: 900;
+  box-shadow: 0 0 0 2px var(--bt-toggle-active-bg);
+}
+[data-board-theme] .line-picker .chip:focus-visible,
+[data-board-theme] .coin-marks-digits .chip:focus-visible {
+  outline: 3px solid var(--bt-ink);
+  outline-offset: 3px;
+}
 [data-board-theme] .history-row-btn { background: var(--bt-history-row-bg); color: var(--bt-ink); }
 [data-board-theme] .legend,
 [data-board-theme] .muted { color: var(--bt-muted); }

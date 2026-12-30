@@ -148,11 +148,46 @@ export default function DmSheet({
     void load();
   }, [load]);
 
+  const stickBottom = useRef(true);
+
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    if (stickBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages, loading]);
+
+  useEffect(() => {
+    const root = dialogRef.current;
+    const list = listRef.current;
+    if (!root) return;
+    const onScroll = () => {
+      if (!list) return;
+      const dist = list.scrollHeight - list.scrollTop - list.clientHeight;
+      stickBottom.current = dist < 48;
+    };
+    const scrollLatestIfStuck = () => {
+      if (!stickBottom.current || !listRef.current) return;
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA") return;
+      stickBottom.current = true;
+      requestAnimationFrame(scrollLatestIfStuck);
+    };
+    const obs = new MutationObserver(() => {
+      if (root.dataset.kbOpen === "1") scrollLatestIfStuck();
+    });
+    list?.addEventListener("scroll", onScroll, { passive: true });
+    obs.observe(root, { attributes: true, attributeFilter: ["data-kb-open"] });
+    root.addEventListener("focusin", onFocusIn);
+    return () => {
+      list?.removeEventListener("scroll", onScroll);
+      obs.disconnect();
+      root.removeEventListener("focusin", onFocusIn);
+    };
+  }, [dialogRef]);
 
   useEffect(() => {
     let cancelled = false;

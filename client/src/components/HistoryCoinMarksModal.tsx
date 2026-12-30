@@ -104,22 +104,23 @@ export default function HistoryCoinMarksModal({
 
         {focus ? (
           <div className="line-picker coin-marks-digits" dir="ltr">
-            {guessDigits.map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`chip ${
-                  (focus.kind === "gold"
-                    ? marks.gold[focus.index]
-                    : marks.silver[focus.index]) === d
-                    ? "selected"
-                    : ""
-                }`}
-                onClick={() => setMark(focus.kind, focus.index, d)}
-              >
-                {d}
-              </button>
-            ))}
+            {guessDigits.map((d) => {
+              const selected =
+                (focus.kind === "gold"
+                  ? marks.gold[focus.index]
+                  : marks.silver[focus.index]) === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  className={`chip ${selected ? "selected" : ""}`}
+                  aria-pressed={selected}
+                  onClick={() => setMark(focus.kind, focus.index, d)}
+                >
+                  {d}
+                </button>
+              );
+            })}
             <button
               type="button"
               className="chip"

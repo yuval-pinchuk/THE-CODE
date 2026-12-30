@@ -189,6 +189,20 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
 
   useBackHandler(onClose, true, BackPriority.settings);
 
+  // After adjustResize (or overlay IME), keep the focused field in view without
+  // scrolling the Settings header off-screen when nearest fits.
+  useEffect(() => {
+    const onResize = () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return;
+      if (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA") return;
+      if (!dialogRef.current?.contains(active)) return;
+      active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [dialogRef]);
+
   useEffect(() => {
     if (!midGame) return;
     return registerSettingsSheet();
@@ -610,7 +624,8 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
                     if (giftMsg) setGiftMsg(null);
                   }}
                   onFocus={(event) => {
-                    event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" });
+                    // nearest: keep the Settings header on screen when possible.
+                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
                   }}
                 />
                 <button
@@ -738,6 +753,9 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
                   value={restoreCode}
                   aria-label={t("recoveryRestore")}
                   onChange={(event) => setRestoreCode(event.target.value)}
+                  onFocus={(event) => {
+                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
                 />
                 {restoreError ? <p className="settings-note">{restoreError}</p> : null}
                 <button

@@ -781,6 +781,38 @@ async function run() {
   await waitForText("Enter a room");
   if (!(await resumed())) throw new Error("Leaving the restored game exited the app");
   await shot("09-home");
+
+  // v73: gift-code focus must not double-shrink the WebView (teal band).
+  // Keep existing selectors (.settings-gear, .settings-gift-input).
+  const preKbHeight = await evaluate(`window.innerHeight`);
+  await clickSelector(".settings-gear");
+  await waitForSelector(".settings-gift-input");
+  await clickSelector(".settings-gift-input");
+  await delay(2000);
+  const giftKb = await evaluate(`(() => {
+    const el = document.querySelector(".settings-gift-input");
+    const r = el ? el.getBoundingClientRect() : null;
+    return {
+      height: window.innerHeight,
+      visible: Boolean(r && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight + 1),
+    };
+  })()`);
+  if (!(giftKb.height > preKbHeight * 0.5)) {
+    throw new Error(
+      `Settings gift keyboard WebView too short: ${giftKb.height} vs pre ${preKbHeight}`,
+    );
+  }
+  if (!giftKb.visible) {
+    throw new Error("Settings gift input not visible with keyboard open");
+  }
+  await shot("09b-settings-gift-keyboard");
+  note(`gift-kb ok: height ${giftKb.height}/${preKbHeight}`);
+  await pressBack();
+  await waitForImeHidden();
+  await pressBack();
+  await waitForText("Enter a room");
+  await connectCdp();
+
   await pressBack();
   await waitUntilBackground("Home Back");
   await shot("10-home-back");

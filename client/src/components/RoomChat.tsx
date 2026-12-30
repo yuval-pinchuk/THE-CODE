@@ -231,6 +231,33 @@ export default function RoomChatSheet({
     }
   }, [messages, locals, muted, showRoom]);
 
+  // Keep latest messages visible when the keyboard opens (if already stuck to bottom).
+  useEffect(() => {
+    const root = dialogRef.current;
+    if (!root) return;
+    const scrollLatestIfStuck = () => {
+      if (!stickBottom.current) return;
+      const el = listRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA") return;
+      stickBottom.current = true;
+      requestAnimationFrame(scrollLatestIfStuck);
+    };
+    const obs = new MutationObserver(() => {
+      if (root.dataset.kbOpen === "1") scrollLatestIfStuck();
+    });
+    obs.observe(root, { attributes: true, attributeFilter: ["data-kb-open"] });
+    root.addEventListener("focusin", onFocusIn);
+    return () => {
+      obs.disconnect();
+      root.removeEventListener("focusin", onFocusIn);
+    };
+  }, [dialogRef]);
+
   function onListScroll() {
     const el = listRef.current;
     if (!el) return;

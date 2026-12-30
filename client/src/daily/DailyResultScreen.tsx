@@ -7,6 +7,7 @@ import { BackPriority, useBackHandler } from "../backStack";
 import { VictoryFxLayer } from "../components/VictoryParticles";
 import IgnitedFrameFx from "../components/IgnitedFrameFx";
 import FoilCoinsFx from "../components/FoilCoinsFx";
+import LockSnapFx from "../components/LockSnapFx";
 import { playSound } from "../audio/soundEngine";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { useI18n } from "../i18n/I18nProvider";
@@ -92,6 +93,12 @@ export default function DailyResultScreen({
   const [now, setNow] = useState(() => Date.now());
   const receivedAt = useRef(Date.now());
   const reduced = prefersReducedMotion();
+  const needsLockSnap = solved && equippedFxId === "fx_lock_open";
+  const [lockDone, setLockDone] = useState(() => !needsLockSnap);
+
+  useEffect(() => {
+    setLockDone(!needsLockSnap);
+  }, [needsLockSnap, result.dailyDate]);
 
   useBackHandler(onHome, true, BackPriority.screen);
 
@@ -220,6 +227,10 @@ export default function DailyResultScreen({
     board.me.listed &&
     board.me.rank > 50 &&
     !board.rows.some((row) => row.isMe);
+
+  if (needsLockSnap && !lockDone) {
+    return <LockSnapFx onDone={() => setLockDone(true)} />;
+  }
 
   return (
     <section className="daily-result" style={{ position: "relative" }}>

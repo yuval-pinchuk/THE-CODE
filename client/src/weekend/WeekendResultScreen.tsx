@@ -5,6 +5,7 @@ import LabeledGrid from "../components/LabeledGrid";
 import { VictoryFxLayer } from "../components/VictoryParticles";
 import IgnitedFrameFx from "../components/IgnitedFrameFx";
 import FoilCoinsFx from "../components/FoilCoinsFx";
+import LockSnapFx from "../components/LockSnapFx";
 import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
@@ -72,6 +73,12 @@ export default function WeekendResultScreen({
   const [now, setNow] = useState(() => Date.now());
   const receivedAt = useRef(Date.now());
   const reduced = prefersReducedMotion();
+  const needsLockSnap = solved && equippedFxId === "fx_lock_open";
+  const [lockDone, setLockDone] = useState(() => !needsLockSnap);
+
+  useEffect(() => {
+    setLockDone(!needsLockSnap);
+  }, [needsLockSnap, result.weekendId]);
 
   useBackHandler(onHome, true, BackPriority.screen);
 
@@ -217,6 +224,10 @@ export default function WeekendResultScreen({
       event.preventDefault();
       setTab(tab === "global" ? "friends" : "global");
     }
+  }
+
+  if (needsLockSnap && !lockDone) {
+    return <LockSnapFx onDone={() => setLockDone(true)} />;
   }
 
   return (

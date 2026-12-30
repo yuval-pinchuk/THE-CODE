@@ -337,6 +337,11 @@ export default function AvatarShop({
   const [upgradeNotes, setUpgradeNotes] = useState<UpgradedFxId[]>(() =>
     pendingFxUpgrades(economy.ownedItemIds),
   );
+  // Mark as seen on first display (not only dismiss) so the line shows exactly once.
+  useEffect(() => {
+    if (tab !== "effects" || upgradeNotes.length === 0) return;
+    for (const id of upgradeNotes) markFxUpgradeSeen(id);
+  }, [tab, upgradeNotes]);
   const [tabsOverflow, setTabsOverflow] = useState(false);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -892,7 +897,6 @@ export default function AvatarShop({
                     className="btn btn-ghost fx-upgrade-banner-dismiss"
                     style={{ width: "auto", flex: "0 0 auto" }}
                     onClick={() => {
-                      for (const id of upgradeNotes) markFxUpgradeSeen(id);
                       setUpgradeNotes([]);
                     }}
                   >

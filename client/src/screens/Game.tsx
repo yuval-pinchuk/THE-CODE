@@ -24,6 +24,8 @@ import DeductionMatrix, {
   syncSolvedLinesToStorage,
   type SolvedLine,
 } from "../components/DeductionMatrix";
+import { lockedBoardFromNotes, persistSolutionAutofill } from "../notesBoard";
+import { countMyGuesses } from "../myGuessCount";
 import DigitTray from "../components/DigitTray";
 import GuessPanel, { type QueuedGuess } from "../components/GuessPanel";
 import HistAttemptMini from "../components/HistAttemptMini";
@@ -187,6 +189,10 @@ export default function Game({
   );
   /** Notes locked digits for guess-line prefill (tour → null). */
   const [lockedBoard, setLockedBoard] = useState<LockedBoard | null>(null);
+  const [autofillNonce, setAutofillNonce] = useState(0);
+  const [autofillGrid, setAutofillGrid] = useState<Grid | null>(null);
+  const pendingSolveGridRef = useRef<Grid | null>(null);
+  const autofillCelebrationRef = useRef<string | null>(null);
   const seenHistoryId = useRef<string | null | undefined>(undefined);
   const lastCrossedEmitRef = useRef<string>("");
   const lastLockedEmitRef = useRef<string>("");
@@ -341,6 +347,33 @@ export default function Game({
     () => filterHistoryByLine(playerFilteredHistory, lineFilter),
     [playerFilteredHistory, lineFilter],
   );
+
+  const myGuessCount = useMemo(
+    () => countMyGuesses(state.history, playerId),
+    [state.history, playerId],
+  );
+
+  function submitSolveGrid(grid: Grid) {
+    pendingSolveGridRef.current = grid;
+    onSolve(grid);
+  }
+
+  // v74 autofill: when the viewer solved, persist the solution into notes.locked
+  // and publish updateLockedBoard in rooms (solver only).
+  useEffect(() => {
+    if (!showCelebration || !state.celebration) return;
+    if (state.celebration.solverId !== playerId) return;
+    if (autofillCelebrationRef.current === celebrationKey) return;
+    const grid = pendingSolveGridRef.current;
+    if (!grid) return;
+    autofillCelebrationRef.current = celebrationKey;
+    const notes = persistSolutionAutofill(notesKey, grid);
+    const locked = lockedBoardFromNotes(notes);
+    setLockedBoard(locked);
+    setAutofillGrid(grid);
+    setAutofillNonce((n) => n + 1);
+    if (!tour) void updateLockedBoard({ locked });
+  }, [showCelebration, state.celebration, playerId, celebrationKey, notesKey, tour]);
 
   const coinMarksKey = coinMarksStorageKey(
     state.code,
@@ -675,7 +708,17 @@ export default function Game({
         ) : view === "history" ? (
           <>
             <div data-guide="history-panel">
-            <h2>{t("history")}</h2>
+            <div className="history-heading-row">
+              <h2>{t("history")}</h2>
+              {myGuessCount >= 1 ? (
+                <span
+                  className="my-guesses-chip"
+                  aria-label={t("myGuessesCountAria", { n: myGuessCount })}
+                >
+                  <RichText id="myGuessesCount" values={{ n: myGuessCount }} />
+                </span>
+              ) : null}
+            </div>
             {state.history.length === 0 ? (
               <p style={{ margin: 0, color: "var(--muted)", fontWeight: 700 }}>
                 {t("noGuesses")}
@@ -738,6 +781,8 @@ export default function Game({
                 state.roundId ?? "none",
               )}
               solvedLines={solvedLines}
+              autofillGrid={autofillGrid}
+              autofillNonce={autofillNonce}
               onLockedChange={(locked) => {
                 setLockedBoard(locked);
                 if (!tour) void updateLockedBoard({ locked });
@@ -748,7 +793,9 @@ export default function Game({
               }}
               canOfferSolve={myTurn}
               busy={busy}
-              onSolveBoard={onSolve}
+              onSolveBoard={(grid) => {
+                submitSolveGrid(grid);
+              }}
               vaultHint={
                 showVaultHint
                   ? {
@@ -915,7 +962,7 @@ export default function Game({
                 className="btn btn-coral"
                 disabled={used.size !== 9 || busy}
                 onClick={() => {
-                  onSolve(solveGrid as Grid);
+                  submitSolveGrid(solveGrid as Grid);
                   setSolveOpen(false);
                 }}
               >

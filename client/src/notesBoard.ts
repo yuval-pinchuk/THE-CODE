@@ -1,5 +1,12 @@
-import type { Axis, LineValues } from "../../shared/types";
+import type { Axis, Grid, LineValues, LockedBoard } from "../../shared/types";
 import { COL_LABELS, ROW_LABELS } from "../../shared/types";
+import { safeLocalStorage } from "./safeStorage";
+
+/** Autofill entrance timing (named constants — easy to tweak). */
+export const AUTOFILL_ANIM_MS = 80;
+export const AUTOFILL_WRONG_FADE_MS = 40;
+/** Hold the filled board before the win dialog when Lock Snap is not playing. */
+export const AUTOFILL_DIALOG_HOLD_MS = 300;
 
 export type SolvedLine = {
   id: string;
@@ -160,6 +167,58 @@ export function applySolvedLines(notes: NotesState, lines: SolvedLine[]): NotesS
 /** Clear the board, then put 3-gold locks back. Each result is applied once. */
 export function resetNotes(lines: SolvedLine[]): NotesState {
   return applySolvedLines(emptyNotes(), lines);
+}
+
+/**
+ * Fill every cell with the accepted solve grid (Yuval v74: really persist).
+ * Correct existing locks are left alone; wrong locks are replaced; empties fill.
+ */
+export function applySolutionGrid(notes: NotesState, grid: Grid): NotesState {
+  const next = cloneNotes(notes);
+  const before = lockedDigitSet(next);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const digit = grid[r][c];
+      const prev = next.locked[r][c];
+      if (prev === digit) continue;
+      if (prev !== null) {
+        next.locked[r][c] = null;
+        releaseAuto(next, prev);
+      }
+      lockCell(next, r, c, digit);
+    }
+  }
+  cascadeLocks(next);
+  releaseFreed(next, before);
+  return next;
+}
+
+function loadNotesFromStorage(storageKey: string): NotesState {
+  try {
+    const raw = safeLocalStorage.getItem(storageKey);
+    if (!raw) return emptyNotes();
+    return parseNotes(JSON.parse(raw) as unknown);
+  } catch {
+    return emptyNotes();
+  }
+}
+
+/**
+ * Persist the accepted solve grid into notes.locked (Yuval: really saved).
+ * Uses safeLocalStorage so blocked WebViews cannot unmount the app.
+ */
+export function persistSolutionAutofill(storageKey: string, grid: Grid): NotesState {
+  const next = applySolutionGrid(loadNotesFromStorage(storageKey), grid);
+  try {
+    safeLocalStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {
+    /* blocked / quota */
+  }
+  return next;
+}
+
+export function lockedBoardFromNotes(notes: NotesState): LockedBoard {
+  return notes.locked.map((row) => [...row]) as LockedBoard;
 }
 
 function asBoolGrid(value: unknown): boolean[][][] | null {

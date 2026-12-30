@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { playSound } from "../audio/soundEngine";
 import type { CelebrationState } from "@shared/types";
@@ -7,6 +7,9 @@ import { useAvatarOptional } from "../avatar/AvatarContext";
 import { isComputerName, shownPlayerName } from "./PlayerName";
 import RewardLine from "./RewardLine";
 import { VictoryFxLayer } from "./VictoryParticles";
+import LockSnapFx from "./LockSnapFx";
+import IgnitedFrameFx from "./IgnitedFrameFx";
+import FoilCoinsFx from "./FoilCoinsFx";
 import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import { useDialogA11y } from "../useDialogA11y";
@@ -31,6 +34,10 @@ type Props = {
 /** Re-export for RoundResults and older imports. */
 export { ConfettiBurst, VictoryFxLayer } from "./VictoryParticles";
 
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export default function SolveCelebration({
   celebration,
   viewerId,
@@ -46,19 +53,36 @@ export default function SolveCelebration({
   const { t } = useI18n();
   const avatar = useAvatarOptional();
   const isSolver = celebration.solverId === viewerId;
-  // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
-  const onEscape = soloWin ? () => {} : onContinue;
-  useBackHandler(onEscape, true, BackPriority.celebration);
-  const dialogRef = useDialogA11y(true, onEscape, celebration.id);
-  const leaveLabel = vsComputer ? t("exitGame") : t("leaveRoom");
-
   // Paid FX only for the solver; spectators/losers get Classic (fx_classic particles).
   const fxId = isSolver ? avatar?.equippedFxId ?? "fx_classic" : "fx_classic";
   const themeId = avatar?.equippedThemeId ?? "theme_classic";
+  const needsLockSnap = isSolver && fxId === "fx_lock_open";
+  const [lockDone, setLockDone] = useState(!needsLockSnap);
+  const showDialog = !needsLockSnap || lockDone;
+  const reduced = prefersReducedMotion();
+
+  // After a solo win there is no Continue, so Escape must not dismiss into watching the computer.
+  const onEscape = soloWin ? () => {} : onContinue;
+  useBackHandler(onEscape, showDialog, BackPriority.celebration);
+  const dialogRef = useDialogA11y(showDialog, onEscape, celebration.id);
+  const leaveLabel = vsComputer ? t("exitGame") : t("leaveRoom");
+
+  const finishLock = useCallback(() => setLockDone(true), []);
 
   useEffect(() => {
-    if (isSolver) playSound("solve_win");
-  }, [celebration.id, isSolver]);
+    setLockDone(!needsLockSnap);
+  }, [celebration.id, needsLockSnap]);
+
+  useEffect(() => {
+    if (isSolver && showDialog) playSound("solve_win");
+  }, [celebration.id, isSolver, showDialog]);
+
+  const rewardAmount =
+    reward && (reward.kind === "plus" || reward.kind === "plus-cap") ? reward.awarded : 20;
+
+  if (!showDialog) {
+    return <LockSnapFx onDone={finishLock} />;
+  }
 
   return (
     <div
@@ -134,6 +158,10 @@ export default function SolveCelebration({
           </button>
         </div>
       </div>
+      {isSolver && fxId === "fx_lightning" ? <IgnitedFrameFx reduced={reduced} /> : null}
+      {isSolver && fxId === "fx_gold_confetti" ? (
+        <FoilCoinsFx reduced={reduced} rewardAmount={rewardAmount} />
+      ) : null}
     </div>
   );
 }

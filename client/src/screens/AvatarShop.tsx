@@ -27,7 +27,9 @@ import {
   type CosmeticItem,
   type FxId,
   type ThemeId,
+  type UpgradedFxId,
 } from "../../../shared/cosmetics";
+import { markFxUpgradeSeen, pendingFxUpgrades } from "../fxUpgradeSeen";
 import { registerAvatarShop } from "../avatarShopGate";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useAvatar } from "../avatar/AvatarContext";
@@ -101,6 +103,7 @@ const COSMETIC_NAME_KEY: Record<string, MessageKey> = {
   fx_gold_confetti: "fxGoldConfetti",
   fx_lightning: "fxLightning",
   fx_vault_unlock: "fxVaultUnlock",
+  fx_lock_open: "fxLockOpen",
 };
 
 const FX_DESC_KEY: Record<string, MessageKey> = {
@@ -108,6 +111,7 @@ const FX_DESC_KEY: Record<string, MessageKey> = {
   fx_gold_confetti: "fxDescGold",
   fx_lightning: "fxDescLightning",
   fx_vault_unlock: "fxDescVault",
+  fx_lock_open: "fxDescLockOpen",
 };
 
 const SLOT_FOR_TAB: Partial<Record<TabId, ShopSlot>> = {
@@ -330,6 +334,9 @@ export default function AvatarShop({
   const [cosmeticTryId, setCosmeticTryId] = useState<string | null>(null);
   const [fxBurstKey, setFxBurstKey] = useState(0);
   const [fxBurstId, setFxBurstId] = useState<FxId | null>(null);
+  const [upgradeNotes, setUpgradeNotes] = useState<UpgradedFxId[]>(() =>
+    pendingFxUpgrades(economy.ownedItemIds),
+  );
   const [tabsOverflow, setTabsOverflow] = useState(false);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -875,8 +882,25 @@ export default function AvatarShop({
                 />
               ))
             : null}
-          {tab === "effects"
-            ? FX_ITEMS.map((item) => (
+          {tab === "effects" ? (
+            <>
+              {upgradeNotes.length > 0 ? (
+                <div className="fx-upgrade-banner" role="status">
+                  <p className="fx-upgrade-banner-text">{t("fxUpgraded")}</p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost fx-upgrade-banner-dismiss"
+                    style={{ width: "auto", flex: "0 0 auto" }}
+                    onClick={() => {
+                      for (const id of upgradeNotes) markFxUpgradeSeen(id);
+                      setUpgradeNotes([]);
+                    }}
+                  >
+                    {t("skip")}
+                  </button>
+                </div>
+              ) : null}
+              {FX_ITEMS.map((item) => (
                 <CosmeticTile
                   key={item.id}
                   item={item}
@@ -892,8 +916,9 @@ export default function AvatarShop({
                     <FxMiniLoop fxId={item.id as FxId} themeId={equippedThemeId} />
                   }
                 />
-              ))
-            : null}
+              ))}
+            </>
+          ) : null}
           {tab === "stickers" ? (
             <>
               <StickerPackCard

@@ -2785,6 +2785,27 @@ button.settings-row:not([role="switch"]):not(.settings-back)::after {
   color: inherit;
 }
 
+.fx-upgrade-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, #f5c518 18%, #fff8ef);
+  border: 1.5px solid color-mix(in srgb, #f5c518 45%, transparent);
+}
+.fx-upgrade-banner-text {
+  margin: 0;
+  font-weight: 800;
+  color: var(--navy);
+}
+.fx-upgrade-banner-dismiss {
+  width: auto;
+  flex: 0 0 auto;
+}
+
 .avatar-coin-pill {
   display: inline-flex;
   align-items: center;

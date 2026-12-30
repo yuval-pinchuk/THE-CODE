@@ -29,8 +29,19 @@ const MUTED_SELECTORS = [
   ".tagline",
   ".toggle button",
   ".notes-instruction",
-  ".deduction-reset[aria-disabled=\"true\"]",
 ] as const;
+
+/** New v74 state tokens required on :root and every dark theme. */
+const STATE_TOKENS = [
+  "bt-ghost-border",
+  "bt-ghost-bg",
+  "bt-disabled-fg",
+  "bt-focus",
+] as const;
+
+/** Disabled secondary / focus ring: Classic navy on disabled gray. */
+const DISABLED_BG = "#9bb4bb";
+const CLASSIC_NAVY = "#0b3d4a";
 
 function channel(hex: string, offset: number): number {
   return parseInt(hex.slice(offset, offset + 2), 16);
@@ -222,12 +233,132 @@ describe("dark board-theme game-screen text contrast", () => {
     for (const sel of MUTED_SELECTORS) {
       assertWired(tokensCss, sel, "color", "bt-muted");
     }
-    assertWired(tokensCss, ".deduction-reset[aria-disabled=\"true\"]", "border-color", "bt-muted");
     assertWired(tokensCss, ".brand span", "color", "bt-wrong");
     assertWired(tokensCss, ".target-chip strong", "color", "bt-wrong");
     assertWired(tokensCss, ".wrong-solve-arm", "stroke", "bt-wrong");
     assertWired(tokensCss, ".wrong-solve-label", "color", "bt-ink");
   });
+
+  test("v74 state tokens exist on :root and every dark theme", () => {
+    const rootMatch = tokensCss.match(/:root\s*\{([\s\S]*?)\n\}/);
+    assert.ok(rootMatch, ":root block exists");
+    for (const name of STATE_TOKENS) {
+      assert.match(rootMatch[1], new RegExp(`--${name}:`), `:root defines --${name}`);
+    }
+    for (const theme of DARK_THEMES) {
+      const block = extractThemeBlock(tokensCss, theme);
+      for (const name of STATE_TOKENS) {
+        assert.match(block, new RegExp(`--${name}:`), `${theme} defines --${name}`);
+      }
+    }
+  });
+
+  test("v74 ghost / disabled / focus rules use state tokens after base", () => {
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.btn-ghost\s*\{[^}]*border:\s*2px solid var\(--bt-ghost-border\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.btn-ghost\s*\{[^}]*background:\s*var\(--bt-ghost-bg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.btn-secondary:disabled[\s\S]*?color:\s*var\(--bt-disabled-fg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.btn-secondary\[aria-disabled="true"\][\s\S]*?color:\s*var\(--bt-disabled-fg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.deduction-reset\[aria-disabled="true"\][\s\S]*?color:\s*var\(--bt-disabled-fg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*:where\(button, a, \[role="switch"\], select\):focus-visible\s*\{[^}]*outline-color:\s*var\(--bt-focus\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal\s*\.btn-ghost\s*\{[^}]*border:\s*none/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.modal\s*:where\(button, a, select\):focus-visible\s*\{[^}]*outline-color:\s*#0b3d4a/,
+    );
+    // Guess cells stay Classic white — no theme remaps of .guess-slot.
+    assert.doesNotMatch(tokensCss, /\[data-board-theme\][^{]*\.guess-slot/);
+  });
+
+  test("v74 theme lint: required --bt-* usage; no stray hardcoded navy under play selectors", () => {
+    // Component rules under [data-board-theme] that set color/background/border
+    // must prefer var(--bt-*) (cream .modal pins are the Classic exception).
+    const playRules = [
+      ...tokensCss.matchAll(
+        /\[data-board-theme(?:="[^"]+")?\][^{]*\{[^}]+\}/g,
+      ),
+    ].map((m) => m[0]);
+    assert.ok(playRules.length > 10, "expected themed play rules");
+
+    const HARDCODED =
+      /#0b3d4a|#12323c|rgba\(\s*11\s*,\s*61\s*,\s*74/i;
+    const ALLOW_CLASSIC_PIN = /\.modal|bt-disabled-fg:\s*#0b3d4a|bt-focus:\s*#0b3d4a|--bt-disabled-fg|--bt-focus|background:\s*#9bb4bb/;
+
+    for (const rule of playRules) {
+      if (ALLOW_CLASSIC_PIN.test(rule)) continue;
+      if (!/(?:color|background|border(?:-color)?|outline-color|stroke)\s*:/.test(rule)) {
+        continue;
+      }
+      if (HARDCODED.test(rule) && !/var\(--bt-/.test(rule) && !/var\(--navy\)|var\(--ink\)|var\(--muted\)|var\(--cream\)/.test(rule)) {
+        assert.fail(`hardcoded Classic color without token in: ${rule.slice(0, 120)}`);
+      }
+    }
+
+    // Required state tokens must be referenced by play wiring.
+    for (const name of ["bt-ghost-border", "bt-ghost-bg", "bt-disabled-fg", "bt-focus"]) {
+      assert.match(tokensCss, new RegExp(`var\\(--${name}\\)`), `wiring uses var(--${name})`);
+    }
+  });
+
+  for (const theme of DARK_THEMES) {
+    test(`${theme}: ghost border ≥ 3:1, disabled text ≥ 4.5:1, focus ≥ 3:1`, () => {
+      const t = loadThemeTokens(tokensCss, theme);
+      const block = extractThemeBlock(tokensCss, theme);
+      const ghostBorder = parseHex(readVar(block, "bt-ghost-border"))!;
+      const focus = parseHex(readVar(block, "bt-focus"))!;
+      const disabledFg = parseHex(readVar(block, "bt-disabled-fg"))!;
+
+      const borderOnPanel = contrastRatio(ghostBorder, t.panel);
+      const focusOnPanel = contrastRatio(focus, t.panel);
+      const focusOnCanvas = contrastRatio(focus, t.canvas);
+      const disabledOnGray = contrastRatio(disabledFg, DISABLED_BG);
+      const navyOnGray = contrastRatio(CLASSIC_NAVY, DISABLED_BG);
+
+      assert.ok(
+        borderOnPanel >= 3,
+        `${theme} ghost border on panel ${borderOnPanel.toFixed(2)}:1 (need 3)`,
+      );
+      assert.ok(
+        focusOnPanel >= 3,
+        `${theme} focus on panel ${focusOnPanel.toFixed(2)}:1 (need 3)`,
+      );
+      assert.ok(
+        focusOnCanvas >= 3,
+        `${theme} focus on canvas ${focusOnCanvas.toFixed(2)}:1 (need 3)`,
+      );
+      assert.ok(
+        disabledOnGray >= 4.5,
+        `${theme} disabled fg on ${DISABLED_BG} ${disabledOnGray.toFixed(2)}:1 (need 4.5)`,
+      );
+      assert.ok(navyOnGray >= 4.5, `Classic navy on disabled gray ${navyOnGray.toFixed(2)}`);
+      assert.equal(disabledFg.toLowerCase(), CLASSIC_NAVY);
+      assert.equal(focus.toLowerCase(), t.ink.toLowerCase());
+
+      console.log(
+        `${theme} v74 states: ghost-border ${borderOnPanel.toFixed(2)} focus-panel ${focusOnPanel.toFixed(2)} focus-canvas ${focusOnCanvas.toFixed(2)} disabled ${disabledOnGray.toFixed(2)}`,
+      );
+    });
+  }
 
   for (const theme of DARK_THEMES) {
     test(`${theme}: ink/muted/wrong clear WCAG against canvas, panel, tab, chip`, () => {

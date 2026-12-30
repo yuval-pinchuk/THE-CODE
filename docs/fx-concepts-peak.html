@@ -1,0 +1,79 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><style>
+@font-face{font-family:'Heebo';font-weight:500;src:url(../shop-fx-preview-2026-12-29/assets/fonts/XRXI3I6Li01BKofiOc5wtlZ2di8HDDsmRTM.ttf)}
+@font-face{font-family:'Heebo';font-weight:700;src:url(../shop-fx-preview-2026-12-29/assets/fonts/XRXI3I6Li01BKofiOc5wtlZ2di8HDFwmRTM.ttf)}
+@font-face{font-family:'Heebo';font-weight:800;src:url(../shop-fx-preview-2026-12-29/assets/fonts/XRXI3I6Li01BKofiOc5wtlZ2di8HDIkhRTM.ttf)}
+@font-face{font-family:'Fredoka';font-weight:700;src:url(../shop-fx-preview-2026-12-29/assets/fonts/X7nP4b87HvSqjb_WIi2yDCRwoQ_k7367_B-i2yQag0-mac3OFiXMFg.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#e9e2d6;font-family:Heebo,sans-serif;color:#12323c}
+.sheet{direction:ltr;display:flex;gap:24px;padding:20px}
+.col{width:360px}
+.cap{direction:rtl;height:84px;text-align:center}
+.cap b{display:block;font-size:18px;color:#0b3d4a}
+.cap span{font-size:14px;font-weight:700;color:#3a5862}
+.ph{direction:rtl;position:relative;width:360px;height:740px;overflow:hidden;background:#fff8ef;border-radius:18px;border:2px solid #cdbfa9}
+.top{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-weight:800;color:#0b3d4a}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#fff;border:2px solid #e3dccf;position:relative;z-index:6}
+.coin{display:inline-block;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe56a,#f5c518 60%,#c9a227);border:1.5px solid #b8901c}
+.board{position:absolute;left:30px;top:150px;width:300px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;direction:ltr}
+.cell{height:92px;border-radius:14px;background:#fff;border:2px solid #d9cfbf;display:grid;place-items:center;font-family:Fredoka;font-weight:700;font-size:40px;color:#0b3d4a}
+.lbl{position:absolute;font-weight:800;color:#3a5862;font-size:15px}
+.dim{position:absolute;inset:0;background:rgba(11,61,74,.18)}
+.gold{background:linear-gradient(160deg,#ffe56a,#f5c518 55%,#d9a800);border-color:#b8901c;color:#3b2a00;box-shadow:0 0 14px rgba(245,197,24,.55)}
+.flip{transform:scaleX(.45);background:linear-gradient(90deg,#fff8d6,#f5c518);border-color:#b8901c}
+.backdrop{position:absolute;inset:0;background:rgba(11,61,74,.45)}
+.dlg{position:absolute;left:16px;top:215px;width:328px;background:#fff8ef;border-radius:22px;padding:18px;text-align:center;box-shadow:0 12px 32px rgba(11,61,74,.25);z-index:2}
+.lb{width:44px;height:44px;margin:0 auto 4px;position:relative}
+.kicker{margin:0;color:#3a5862;font-weight:700;font-size:15px}
+.title{margin:4px 0 6px;font-family:Fredoka;font-size:24px;color:#0b3d4a}
+.rw{margin:0 0 12px;font-weight:800;font-size:17px;color:#12323c}
+.btn{height:46px;border-radius:14px;display:grid;place-items:center;font-weight:800;margin-top:8px;background:rgba(11,61,74,.06);color:#0b3d4a}
+.btn.p{background:#1a7f6e;color:#fff}
+.front{position:absolute;inset:0;z-index:3;pointer-events:none}
+</style></head><body><div class="sheet" id="sheet"></div>
+<script>
+const S='../shop-fx-preview-2026-12-29/assets/';
+const lockbot = '<div class="lb"><img src="'+S+'shackle/shackle_gold.webp" style="position:absolute;left:9px;top:0;width:26px"><img src="'+S+'bodies/body_teal.webp" style="position:absolute;left:4px;top:12px;width:36px"><img src="'+S+'faces/face_happy.webp" style="position:absolute;left:4px;top:12px;width:36px"></div>';
+const topbar = '<div class="top"><span>Nine Lock</span><span class="pill" dir=ltr><i class="coin"></i>1,240</span></div>';
+const digits=['4','8','2','7','1','9','3','6','5'];
+function board(goldCount, flipIdx){return '<div class="board">'+digits.map((d,i)=>'<div class="cell'+(i<goldCount?' gold':'')+(i===flipIdx?' flip':'')+'">'+d+'</div>').join('')+'</div>';}
+const dlg = '<div class="dlg">'+lockbot+'<p class="kicker">הקוד נפרץ!</p><h2 class="title">הקוד של המחשב נפתר</h2><p class="rw"><bdi dir="ltr">+20</bdi> מטבעות</p><div class="btn p">המשך</div><div class="btn">התחלה מחדש</div><div class="btn">יציאה</div></div>';
+
+// C1 Lock Snap peak ~900ms: shackle open, shockwave, 6 cells gold, 7th flipping
+const shackle = '<svg class="front" viewBox="0 0 360 740"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe56a"/><stop offset="1" stop-color="#d9a800"/></linearGradient></defs>'
+ +'<circle cx="180" cy="300" r="170" fill="none" stroke="#ffe56a" stroke-width="6" opacity=".55"/>'
+ +'<circle cx="180" cy="300" r="215" fill="none" stroke="#f5c518" stroke-width="3" opacity=".3"/>'
+ +'<g transform="translate(180 92)"><path d="M-46,40 L-46,0 A46,46 0 0 1 46,0 L46,40" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round"/></g>'
+ +'<g transform="translate(226 92) rotate(38)"><rect x="-8" y="-46" width="16" height="46" rx="8" fill="url(#g)"/></g>'
+ +'<path d="M262,62 l12,-10 M270,80 l15,-2 M244,50 l4,-14" stroke="#ffe56a" stroke-width="4" stroke-linecap="round"/></svg>';
+const c1 = topbar+'<div class="dim"></div>'+board(6,6)+shackle;
+
+// C2 frame rays peak ~1000ms
+let rays='';
+const cx=180, cy=380;
+for(let i=0;i<16;i++){const a=(i*22.5-90)*Math.PI/180; const dx=Math.cos(a), dy=Math.sin(a);
+ // start at dialog edge
+ const hw=170, hh=172; const t=Math.min(hw/Math.max(Math.abs(dx),1e-3), hh/Math.max(Math.abs(dy),1e-3));
+ const x1=cx+dx*(t+4), y1=cy+dy*(t+4); const len= (Math.abs(dy)>0.6? 120: 0); if(!len && Math.abs(dx)<0.93) continue;
+ const L = len|| 0; if(!L) continue; const x2=cx+dx*(t+L), y2=cy+dy*(t+L);
+ const px=-dy*5, py=dx*5;
+ rays+='<polygon points="'+(x1+px)+','+(y1+py)+' '+(x1-px)+','+(y1-py)+' '+x2+','+y2+'" fill="#f5c518" opacity=".8"/>';}
+const frame='<svg class="front" viewBox="0 0 360 740">'+rays
+ +'<rect x="13" y="212" width="334" height="346" rx="25" fill="none" stroke="#ffe56a" stroke-width="3.5" style="filter:drop-shadow(0 0 6px #f5c518)"/>'
+ +'<circle cx="180" cy="212" r="6" fill="#fff6d8" stroke="#f5c518" stroke-width="2"/>'
+ +'<circle cx="70" cy="558" r="4" fill="#fff6d8"/><circle cx="300" cy="558" r="4" fill="#fff6d8"/>'
+ +'<g fill="#ffe56a"><circle cx="40" cy="150" r="3"/><circle cx="320" cy="140" r="4"/><circle cx="110" cy="640" r="3"/><circle cx="260" cy="660" r="3"/></g></svg>';
+const c2 = topbar+'<div class="backdrop"></div>'+dlg+frame;
+
+// C3 foil + coins peak ~1100ms
+const foil='<div class="front" style="left:16px;top:215px;width:328px;height:346px;border-radius:22px;overflow:hidden;right:auto"><div style="position:absolute;top:-40px;left:120px;width:64px;height:440px;transform:rotate(20deg);background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,246,216,.42),rgba(255,229,106,.30),rgba(255,255,255,0))"></div></div>'
+ +'<div class="front" style="left:13px;top:212px;width:334px;height:352px;right:auto;border-radius:25px;border:2.5px solid #e8c56e"></div>';
+let coins='';
+const pts=[[84,346],[58,344],[32,336],[24,292],[24,242],[26,192],[32,142],[42,98],[58,64],[76,46]];
+pts.forEach((p,i)=>{const s=18-i*0.6; coins+='<i class="coin front" style="position:absolute;right:auto;left:'+p[0]+'px;top:'+p[1]+'px;width:'+s+'px;height:'+s+'px;opacity:'+(1-i*0.04)+'"></i>';});
+const c3 = topbar+'<div class="backdrop"></div>'+dlg.replace('class="rw"','class="rw" style="transform:scale(1.18)"')+foil+coins
+ +'<div class="front" style="position:absolute;left:10px;right:auto;top:8px;width:78px;height:40px;right:auto;border-radius:999px;border:3px solid #ffe56a;box-shadow:0 0 12px #f5c518"></div>';
+
+const cols=[['1 · פתיחת המנעול<br><bdi dir=ltr>Lock Snap</bdi>','לפני חלון הניצחון · 1,800 · שיא ב-900ms',c1],
+ ['2 · מסגרת בוערת וקרניים<br><bdi dir=ltr>Ignited Frame</bdi>','מסביב לחלון · 950 · שיא ב-1,000ms',c2],
+ ['3 · רדיד זהב ומעוף מטבעות<br><bdi dir=ltr>Gold Foil &amp; Coins</bdi>','על החלון · 600 · שיא ב-1,100ms',c3]];
+document.getElementById('sheet').innerHTML=cols.map(c=>'<div class="col"><div class="cap"><b>'+c[0]+'</b><span>'+c[1]+'</span></div><div class="ph">'+c[2]+'</div></div>').join('');
+</script></body></html>

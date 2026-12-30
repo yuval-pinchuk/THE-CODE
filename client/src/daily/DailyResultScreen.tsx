@@ -5,6 +5,8 @@ import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
 import { VictoryFxLayer } from "../components/VictoryParticles";
+import IgnitedFrameFx from "../components/IgnitedFrameFx";
+import FoilCoinsFx from "../components/FoilCoinsFx";
 import { playSound } from "../audio/soundEngine";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import { useI18n } from "../i18n/I18nProvider";
@@ -229,6 +231,8 @@ export default function DailyResultScreen({
           active
         />
       ) : null}
+      {solved && equippedFxId === "fx_lightning" ? <IgnitedFrameFx /> : null}
+      {solved && equippedFxId === "fx_gold_confetti" ? <FoilCoinsFx /> : null}
       <div className="daily-result-hero" style={{ position: "relative", zIndex: 2 }}>
         <Avatar avatar={avatar} name={social.account?.handle ?? "me"} size={64} decorative />
         <div className="daily-result-title-row">

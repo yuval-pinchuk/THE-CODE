@@ -27,8 +27,24 @@ export const FX_IDS = [
   "fx_gold_confetti",
   "fx_lightning",
   "fx_vault_unlock",
+  "fx_lock_open",
 ] as const;
 export type FxId = (typeof FX_IDS)[number];
+
+/** FX ids that were visually upgraded in place (v74). */
+export const UPGRADED_FX_IDS = ["fx_gold_confetti", "fx_lightning"] as const;
+export type UpgradedFxId = (typeof UPGRADED_FX_IDS)[number];
+
+/** Lock-open pre-dialog timings (named constants — easy to tweak). */
+export const LOCK_OPEN_DURATION_MS = 650;
+export const LOCK_OPEN_REDUCED_MS = 300;
+export const LOCK_OPEN_DIM_MS = 80;
+export const LOCK_OPEN_SHACKLE_SETTLE_MS = 330;
+export const LOCK_OPEN_SNAP_MS = 420;
+export const LOCK_OPEN_SHOCKWAVE_END_MS = 640;
+export const LOCK_OPEN_FADE_END_MS = 650;
+export const LOCK_OPEN_CELL_STAGGER_MS = 12;
+export const LOCK_OPEN_CELL_FLIP_MS = 120;
 
 export const STICKER_IDS = [
   "sticker_gg",
@@ -109,16 +125,16 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     kind: "fx",
     price: 600,
     tier: "rare",
-    nameEn: "Gold Confetti",
-    nameHe: "קונפטי זהב",
+    nameEn: "Gold Foil & Coins",
+    nameHe: "רדיד זהב ומעוף מטבעות",
   },
   {
     id: "fx_lightning",
     kind: "fx",
     price: 950,
     tier: "rare",
-    nameEn: "Turquoise Lightning",
-    nameHe: "ברק טורקיז",
+    nameEn: "Ignited Frame & Rays",
+    nameHe: "מסגרת בוערת וקרניים",
   },
   {
     id: "fx_vault_unlock",
@@ -127,6 +143,14 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     tier: "legendary",
     nameEn: "Vault Unlock",
     nameHe: "פתיחת כספת",
+  },
+  {
+    id: "fx_lock_open",
+    kind: "fx",
+    price: 1800,
+    tier: "legendary",
+    nameEn: "Lock Snap",
+    nameHe: "פתיחת המנעול",
   },
   {
     id: STICKER_PACK_ID,
@@ -267,8 +291,8 @@ export type VictoryParticlePlan = {
   motion: ThemeParticleSpec["motion"];
   /** Delay before particles start (ms). Vault unlock uses 250. */
   startDelayMs: number;
-  /** Whether CSS/SVG hero layer (lightning / vault) should render. */
-  heroLayer: "none" | "lightning" | "vault";
+  /** Whether CSS/SVG hero layer should render (behind or on the dialog). */
+  heroLayer: "none" | "ignited" | "foil" | "vault" | "lock";
 };
 
 function clampCount(n: number): number {
@@ -288,24 +312,26 @@ export function resolveVictoryParticlePlan(
   const spec = THEME_PARTICLE_SPECS[themeId];
 
   if (fxId === "fx_gold_confetti") {
+    // v74: Gold Foil & Coins — theme particles at 60% in the bands; foil is the hero.
+    const density = Math.round(spec.baseCount * 0.6);
     return {
       themeId,
       fxId,
       shapeFamily: spec.shapeFamily,
       shapeMix: spec.shapeMix,
-      palette: GOLD_CONFETTI_PALETTE,
-      count: clampCount(95),
+      palette: spec.palette,
+      count: clampCount(density),
       sizeMin: spec.sizeMin,
       sizeMax: spec.sizeMax,
       durationMs: Math.min(1600, Math.max(spec.durationMs, 1400)),
       motion: spec.motion,
       startDelayMs: 0,
-      heroLayer: "none",
+      heroLayer: "foil",
     };
   }
 
   if (fxId === "fx_lightning") {
-    // 50% theme density, clamped into the 35–40 band (Blueprint was rounding to 33).
+    // v74: Ignited Frame & Rays — 50% theme density from dialog edges.
     const density = Math.round(spec.baseCount * 0.5);
     return {
       themeId,
@@ -319,7 +345,7 @@ export function resolveVictoryParticlePlan(
       durationMs: Math.min(1600, spec.durationMs),
       motion: spec.motion,
       startDelayMs: 0,
-      heroLayer: "lightning",
+      heroLayer: "ignited",
     };
   }
 
@@ -339,6 +365,24 @@ export function resolveVictoryParticlePlan(
       motion: spec.motion,
       startDelayMs: VAULT_UNLOCK_PARTICLE_DELAY_MS,
       heroLayer: "vault",
+    };
+  }
+
+  if (fxId === "fx_lock_open") {
+    // Pre-dialog lock snap; particles burst at 100% when the dialog mounts.
+    return {
+      themeId,
+      fxId,
+      shapeFamily: spec.shapeFamily,
+      shapeMix: spec.shapeMix,
+      palette: spec.palette,
+      count: clampCount(spec.baseCount),
+      sizeMin: spec.sizeMin,
+      sizeMax: spec.sizeMax,
+      durationMs: Math.min(1600, spec.durationMs),
+      motion: spec.motion,
+      startDelayMs: 0,
+      heroLayer: "lock",
     };
   }
 

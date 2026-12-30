@@ -10,7 +10,6 @@ import {
   COSMETIC_ITEMS,
   FX_IDS,
   FREE_STICKER_IDS,
-  GOLD_CONFETTI_PALETTE,
   MAX_VICTORY_PARTICLES,
   PACK_STICKER_IDS,
   STICKER_IDS,
@@ -78,9 +77,9 @@ function withDomStorage() {
 }
 
 describe("Wave 2 cosmetics catalog", () => {
-  test("4 themes, 4 FX, sticker pack 500, 6 stickers, 2 free", () => {
+  test("4 themes, 5 FX, sticker pack 500, 6 stickers, 2 free", () => {
     assert.equal(THEME_IDS.length, 4);
-    assert.equal(FX_IDS.length, 4);
+    assert.equal(FX_IDS.length, 5);
     assert.equal(STICKER_IDS.length, 6);
     assert.equal(FREE_STICKER_IDS.length, 2);
     assert.equal(PACK_STICKER_IDS.length, 4);
@@ -93,9 +92,10 @@ describe("Wave 2 cosmetics catalog", () => {
     assert.equal(cosmeticItem("fx_gold_confetti")?.price, 600);
     assert.equal(cosmeticItem("fx_lightning")?.price, 950);
     assert.equal(cosmeticItem("fx_vault_unlock")?.price, 1800);
+    assert.equal(cosmeticItem("fx_lock_open")?.price, 1800);
     assert.equal(boardThemeAttrFor("theme_classic"), null);
     assert.equal(boardThemeAttrFor("theme_vault"), "vault");
-    assert.equal(COSMETIC_ITEMS.length, 9);
+    assert.equal(COSMETIC_ITEMS.length, 10);
   });
 });
 
@@ -140,7 +140,7 @@ describe("AC 19–21 theme-matched victory particles", () => {
     }
   });
 
-  test("all 16 Theme × FX combinations satisfy composition matrix", () => {
+  test("all Theme × FX combinations satisfy composition matrix", () => {
     for (const themeId of THEME_IDS) {
       for (const fxId of FX_IDS) {
         const plan = resolveVictoryParticlePlan(themeId, fxId);
@@ -155,18 +155,19 @@ describe("AC 19–21 theme-matched victory particles", () => {
           assert.equal(plan.heroLayer, "none");
         }
         if (fxId === "fx_gold_confetti") {
-          assert.equal(plan.count, 95);
-          assert.deepEqual([...plan.palette], [...GOLD_CONFETTI_PALETTE]);
-          assert.equal(plan.heroLayer, "none");
+          const expected = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.6);
+          assert.equal(plan.count, expected);
+          assert.deepEqual([...plan.palette], [...THEME_PARTICLE_SPECS[themeId].palette]);
+          assert.equal(plan.heroLayer, "foil");
           assert.equal(plan.startDelayMs, 0);
         }
         if (fxId === "fx_lightning") {
           const raw = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.5);
           const expected = Math.min(40, Math.max(35, raw));
           assert.equal(plan.count, expected);
-          assert.ok(plan.count >= 35 && plan.count <= 40, `lightning density ${plan.count}`);
+          assert.ok(plan.count >= 35 && plan.count <= 40, `ignited density ${plan.count}`);
           assert.equal(plan.startDelayMs, 0);
-          assert.equal(plan.heroLayer, "lightning");
+          assert.equal(plan.heroLayer, "ignited");
         }
         if (fxId === "fx_vault_unlock") {
           const raw = Math.round(THEME_PARTICLE_SPECS[themeId].baseCount * 0.55);
@@ -176,6 +177,12 @@ describe("AC 19–21 theme-matched victory particles", () => {
           assert.equal(plan.startDelayMs, VAULT_UNLOCK_PARTICLE_DELAY_MS);
           assert.equal(plan.startDelayMs, 250);
           assert.equal(plan.heroLayer, "vault");
+        }
+        if (fxId === "fx_lock_open") {
+          assert.equal(plan.count, THEME_PARTICLE_SPECS[themeId].baseCount);
+          assert.deepEqual([...plan.palette], [...THEME_PARTICLE_SPECS[themeId].palette]);
+          assert.equal(plan.heroLayer, "lock");
+          assert.equal(plan.startDelayMs, 0);
         }
       }
     }
@@ -684,7 +691,10 @@ describe("Shop fixes 2026-12-29 — price, preview vs equip, FX loop", () => {
     assert.match(copyHe, /shopBuyUse:\s*"קנו והפעילו · \{price\}"/);
     assert.match(copyEn, /chipPreviewInUse:/);
     assert.match(copyHe, /chipPreviewInUse:/);
-    assert.match(copyEn, /fxDescLightning:\s*"Lightning on solve"/);
-    assert.match(copyHe, /fxDescLightning:\s*"ברק טורקיז ברגע הפיצוח"/);
+    assert.match(copyEn, /fxDescLightning:\s*"Burning frame and rays around the win dialog"/);
+    assert.match(copyHe, /fxDescLightning:\s*"מסגרת בוערת וקרניים סביב חלון הניצחון"/);
+    assert.match(copyEn, /fxLockOpen:\s*"Lock Snap"/);
+    assert.match(copyHe, /fxLockOpen:\s*"פתיחת המנעול"/);
+    assert.match(copyHe, /fxUpgraded:\s*"האפקט שודרג"/);
   });
 });

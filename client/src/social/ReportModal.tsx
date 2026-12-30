@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
+import { useKeyboardInset } from "../keyboardInset";
 import { useDialogA11y } from "../useDialogA11y";
 import { SocialApiError, submitAbuseReport } from "./api";
 import { registerSocialSurface } from "./socialGate";
@@ -23,6 +24,7 @@ export default function ReportModal({
   const { t } = useI18n();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
+  useKeyboardInset(dialogRef);
   useBackHandler(onClose, true, BackPriority.socialNested);
   useEffect(() => registerSocialSurface(), []);
 
@@ -119,6 +121,9 @@ export default function ReportModal({
                 maxLength={300}
                 rows={3}
                 onChange={(event) => setDetails(event.target.value)}
+                onFocus={(event) => {
+                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }}
               />
             </label>
             <label className="dm-report-option">

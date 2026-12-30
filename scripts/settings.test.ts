@@ -82,6 +82,8 @@ before(async () => {
       "import.meta.env.DEV": "true",
       "import.meta.env.VITE_GAME_SERVER_URL": "undefined",
       "import.meta.env.VITE_PUBLIC_GAME_URL": "undefined",
+      __APP_VERSION__: JSON.stringify("1.0.61"),
+      __APP_VERSION_CODE__: JSON.stringify("61"),
     },
     external: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
   });
@@ -291,6 +293,21 @@ test("settings copy is bilingual and the screen matches the spec", async () => {
   assert.equal(APP_VERSION_NAME, "1.0.61");
   assert.equal(APP_VERSION_CODE, "61");
   assert.equal(`Version ${APP_VERSION_NAME} (${APP_VERSION_CODE})`, "Version 1.0.61 (61)");
+
+  // About must not hardcode the version string in the Settings UI source.
+  const settingsSrc = readFileSync(
+    path.join(repoRoot, "client/src/components/SettingsScreen.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(settingsSrc, /1\.0\.61/);
+  assert.match(settingsSrc, /useInstalledVersion/);
+  assert.match(settingsSrc, /settingsVersion/);
+  const appVersionSrc = readFileSync(path.join(repoRoot, "client/src/appVersion.ts"), "utf8");
+  assert.match(appVersionSrc, /__APP_VERSION__/);
+  assert.match(appVersionSrc, /App\.getInfo/);
+  const viteSrc = readFileSync(path.join(repoRoot, "client/vite.config.ts"), "utf8");
+  assert.match(viteSrc, /__APP_VERSION__/);
+  assert.match(viteSrc, /ANDROID_VERSION_NAME/);
 
   const app = readFileSync(path.join(repoRoot, "client/src/App.tsx"), "utf8");
   assert.match(app, /<SettingsGear /);

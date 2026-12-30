@@ -3,6 +3,7 @@ import Avatar from "../components/Avatar";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
+import { useKeyboardInset } from "../keyboardInset";
 import { useDialogA11y } from "../useDialogA11y";
 import { defaultAvatar, sanitizeAvatar } from "../../../shared/avatar";
 import {
@@ -69,6 +70,7 @@ export default function FriendsSheet({
   } = useSocial();
   const titleId = useId();
   const dialogRef = useDialogA11y(true, onClose);
+  useKeyboardInset(dialogRef);
   useBackHandler(onClose, true, BackPriority.friends);
   useEffect(() => registerSocialSurface(), []);
   useEffect(() => {
@@ -275,6 +277,9 @@ export default function FriendsSheet({
             placeholder={t("friendsSearchPlaceholder")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onFocus={(event) => {
+              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") void onSearch();
             }}

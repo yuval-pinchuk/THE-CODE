@@ -479,6 +479,9 @@ export default function Lobby({
                 enterKeyHint="go"
                 maxLength={4}
                 onChange={(e) => handleCodeChange(e.target.value)}
+                onFocus={(e) => {
+                  e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }}
                 placeholder={t("roomCodePlaceholder")}
                 autoComplete="off"
                 aria-label={t("roomCode")}

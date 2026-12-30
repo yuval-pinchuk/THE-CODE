@@ -70,7 +70,11 @@ export default function FindGame({ initialName, lockName, busy, error, onStart, 
               className="field"
               value={name}
               maxLength={20}
+              dir={name ? "ltr" : "auto"}
               onChange={(e) => setName(e.target.value)}
+              onFocus={(e) => {
+                e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
               placeholder={t("yourName")}
               autoComplete="nickname"
               required

@@ -231,18 +231,22 @@ export default function GuessPanel({
         </div>
       ) : null}
       <div className="line-picker" dir="ltr">
-        {LINE_CHOICES.map((choice) => (
-          <button
-            key={choice.label}
-            type="button"
-            className={`chip ${line?.label === choice.label ? "selected" : ""}`}
-            disabled={disabled || lineBlocked(choice.label)}
-            data-guide={`line-${choice.label}`}
-            onClick={() => chooseLine(choice)}
-          >
-            {choice.label}
-          </button>
-        ))}
+        {LINE_CHOICES.map((choice) => {
+          const selected = line?.label === choice.label;
+          return (
+            <button
+              key={choice.label}
+              type="button"
+              className={`chip ${selected ? "selected" : ""}`}
+              aria-pressed={selected}
+              disabled={disabled || lineBlocked(choice.label)}
+              data-guide={`line-${choice.label}`}
+              onClick={() => chooseLine(choice)}
+            >
+              {choice.label}
+            </button>
+          );
+        })}
       </div>
 
       <div className="guess-slots" dir="ltr">

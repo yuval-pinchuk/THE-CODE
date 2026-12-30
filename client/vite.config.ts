@@ -7,6 +7,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const projectRoot = path.resolve(__dirname, "..");
 
+/**
+ * Same sources as android/app/build.gradle: ANDROID_VERSION_NAME / CODE from
+ * the environment, else the same defaults gradle uses when env is unset.
+ * (package.json "version" is the npm package id and is not the app release.)
+ */
+function resolveAppVersion(): { name: string; code: string } {
+  const fromEnvName = process.env.ANDROID_VERSION_NAME?.trim();
+  const fromEnvCode = process.env.ANDROID_VERSION_CODE?.trim();
+  return {
+    name: fromEnvName || "1.0.61",
+    code: fromEnvCode || "61",
+  };
+}
+
 function assertNativeOrigin(key: string, value: string | undefined) {
   let url: URL;
   try {
@@ -41,10 +55,15 @@ export default defineConfig(({ mode }) => {
       assertNativeOrigin(key, env[key]);
     }
   }
+  const appVersion = resolveAppVersion();
   return {
     root: __dirname,
     envDir: projectRoot,
     plugins: [react()],
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion.name),
+      __APP_VERSION_CODE__: JSON.stringify(appVersion.code),
+    },
     resolve: {
       alias: {
         "@shared": path.resolve(__dirname, "../shared"),

@@ -259,6 +259,14 @@ function AppShell() {
     commitReward(state, playerId);
   }, [state, playerId, commitReward]);
 
+  // Native Android: WebView is already sized above the IME — CSS must not
+  // also apply --kb-inset (see keyboardInset.ts + html.native-android).
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+      document.documentElement.classList.add("native-android");
+    }
+  }, []);
+
   // AppShell-level vs-computer stats (never from a modal/tab useEffect).
   useEffect(() => {
     if (!state || !playerId || !state.vsComputer) return;

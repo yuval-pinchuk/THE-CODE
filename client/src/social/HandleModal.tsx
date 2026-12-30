@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { BackPriority, useBackHandler } from "../backStack";
 import { useI18n } from "../i18n/I18nProvider";
 import { safeLocalStorage } from "../safeStorage";
+import { useKeyboardInset } from "../keyboardInset";
 import { useDialogA11y } from "../useDialogA11y";
 import { checkHandleAvailable, putHandle, SocialApiError } from "./api";
 import { bareHandle } from "./displayName";
@@ -31,6 +32,7 @@ export default function HandleModal({ onClose, onLater, onSaved, changing = fals
   const titleId = useId();
   const statusId = useId();
   const dialogRef = useDialogA11y(true, onClose);
+  useKeyboardInset(dialogRef);
   useBackHandler(onClose, true, BackPriority.social);
   useEffect(() => registerSocialSurface(), []);
 
@@ -186,6 +188,9 @@ export default function HandleModal({ onClose, onLater, onSaved, changing = fals
             autoCorrect="off"
             spellCheck={false}
             onChange={(event) => setValue(event.target.value)}
+            onFocus={(event) => {
+              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }}
           />
         </label>
         <p className="social-rules">{t("handleRules")}</p>

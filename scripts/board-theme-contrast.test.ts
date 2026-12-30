@@ -338,6 +338,74 @@ describe("dark board-theme game-screen text contrast", () => {
     }
   });
 
+  test("selected line/coin-mark chips use toggle-active tokens (beats [data-board-theme] .chip)", () => {
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.line-picker\s*\.chip\.selected[\s\S]*?background:\s*var\(--bt-toggle-active-bg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.coin-marks-digits\s*\.chip\.selected[\s\S]*?background:\s*var\(--bt-toggle-active-bg\)/,
+    );
+    assert.match(
+      tokensCss,
+      /\[data-board-theme\]\s*\.line-picker\s*\.chip\.selected[\s\S]*?color:\s*var\(--bt-toggle-active-fg\)/,
+    );
+    assert.match(globalCss, /\.chip\.selected\s*\{[^}]*font-weight:\s*900/m);
+    assert.match(globalCss, /\.chip\.selected\s*\{[^}]*box-shadow:\s*0 0 0 2px var\(--navy\)/m);
+    const guess = readFileSync(path.join(repoRoot, "client/src/components/GuessPanel.tsx"), "utf8");
+    assert.match(guess, /aria-pressed=\{selected\}/);
+    const coin = readFileSync(
+      path.join(repoRoot, "client/src/components/HistoryCoinMarksModal.tsx"),
+      "utf8",
+    );
+    assert.match(coin, /aria-pressed=\{selected\}/);
+  });
+
+  test("Classic selected chip stays navy/white and is distinguishable from unselected", () => {
+    const panel = "#fff8ef";
+    const unselected = blendOver("#1f8a7a", 0.12, panel); // rgba(31,138,122,0.12)
+    const selected = "#0b3d4a";
+    const selectedFg = "#ffffff";
+    const vsUnselected = contrastRatio(selected, unselected);
+    const vsPanel = contrastRatio(selected, panel);
+    const textOnSelected = contrastRatio(selectedFg, selected);
+    assert.ok(vsUnselected >= 3, `Classic selected vs unselected ${vsUnselected.toFixed(2)}`);
+    assert.ok(vsPanel >= 3, `Classic selected vs panel ${vsPanel.toFixed(2)}`);
+    assert.ok(textOnSelected >= 4.5, `Classic text on selected ${textOnSelected.toFixed(2)}`);
+    console.log(
+      `Classic selected chip: vsUnsel ${vsUnselected.toFixed(2)} vsPanel ${vsPanel.toFixed(2)} text ${textOnSelected.toFixed(2)}`,
+    );
+  });
+
+  for (const theme of DARK_THEMES) {
+    test(`${theme}: selected chip (toggle-active) distinguishable from unselected + panel`, () => {
+      const block = extractThemeBlock(tokensCss, theme);
+      const canvas = parseHex(readVar(block, "bt-canvas"))!;
+      const panel = resolveColor(readVar(block, "bt-panel"), canvas);
+      const chipBg = parseHex(readVar(block, "bt-chip-bg"))!;
+      const activeBg = parseHex(readVar(block, "bt-toggle-active-bg"))!;
+      const activeFg = parseHex(readVar(block, "bt-toggle-active-fg"))!;
+      const vsUnselected = contrastRatio(activeBg, chipBg);
+      const vsPanel = contrastRatio(activeBg, panel);
+      const textOnSelected = contrastRatio(activeFg, activeBg);
+      assert.ok(
+        vsUnselected >= 3,
+        `${theme} selected vs unselected ${vsUnselected.toFixed(2)}:1 (need 3)`,
+      );
+      assert.ok(vsPanel >= 3, `${theme} selected vs panel ${vsPanel.toFixed(2)}:1 (need 3)`);
+      assert.ok(
+        textOnSelected >= 4.5,
+        `${theme} text on selected ${textOnSelected.toFixed(2)}:1 (need 4.5)`,
+      );
+      // Must differ from the unselected chip fill (the v72 bug was ratio ≈ 1).
+      assert.notEqual(activeBg.toLowerCase(), chipBg.toLowerCase());
+      console.log(
+        `${theme} selected chip: vsUnsel ${vsUnselected.toFixed(2)} vsPanel ${vsPanel.toFixed(2)} text ${textOnSelected.toFixed(2)}`,
+      );
+    });
+  }
+
   for (const theme of DARK_THEMES) {
     test(`${theme}: every cream modal heading/body/button/grid-label ≥ 4.5:1`, () => {
       const t = loadThemeTokens(tokensCss, theme);

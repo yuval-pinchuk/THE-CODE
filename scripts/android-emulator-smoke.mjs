@@ -784,6 +784,9 @@ async function run() {
 
   // v73: gift-code focus must not double-shrink the WebView (teal band).
   // Keep existing selectors (.settings-gear, .settings-gift-input).
+  // On some CI emulators no soft keyboard appears (height unchanged); do not
+  // treat that as failure, and do not press Back twice (second Back would
+  // leave Home and drop CDP).
   const preKbHeight = await evaluate(`window.innerHeight`);
   await clickSelector(".settings-gear");
   await waitForSelector(".settings-gift-input");
@@ -805,13 +808,28 @@ async function run() {
   if (!giftKb.visible) {
     throw new Error("Settings gift input not visible with keyboard open");
   }
+  const imeOpened = giftKb.height < preKbHeight;
   await shot("09b-settings-gift-keyboard");
-  note(`gift-kb ok: height ${giftKb.height}/${preKbHeight}`);
+  note(
+    `gift-kb ok: height ${giftKb.height}/${preKbHeight}` +
+      (imeOpened ? " (IME opened / WebView shrank)" : " (no IME shrink on this emulator)"),
+  );
   await pressBack();
   await waitForImeHidden();
-  await pressBack();
-  await waitForText("Enter a room");
+  // If IME never opened, the first Back already closed Settings. Only press
+  // again while Settings is still on screen.
+  const settingsStillOpen = await evaluate(
+    `Boolean(document.querySelector(".settings-gift-input"))`,
+  );
+  if (settingsStillOpen) {
+    note("gift-kb: Settings still open after first Back; pressing Back again");
+    await pressBack();
+  } else {
+    note("gift-kb: Settings already closed after first Back");
+  }
   await connectCdp();
+  await waitForText("Enter a room");
+  if (!(await resumed())) throw new Error("Leaving Settings left the app");
 
   await pressBack();
   await waitUntilBackground("Home Back");

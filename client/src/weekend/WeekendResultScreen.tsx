@@ -3,6 +3,9 @@ import { playSound } from "../audio/soundEngine";
 import Avatar from "../components/Avatar";
 import LabeledGrid from "../components/LabeledGrid";
 import { VictoryFxLayer } from "../components/VictoryParticles";
+import IgnitedFrameFx from "../components/IgnitedFrameFx";
+import FoilCoinsFx from "../components/FoilCoinsFx";
+import LockSnapFx from "../components/LockSnapFx";
 import { useAvatar } from "../avatar/AvatarContext";
 import { VS_COMPUTER_DAILY_CAP } from "../avatar/economy";
 import { BackPriority, useBackHandler } from "../backStack";
@@ -70,6 +73,12 @@ export default function WeekendResultScreen({
   const [now, setNow] = useState(() => Date.now());
   const receivedAt = useRef(Date.now());
   const reduced = prefersReducedMotion();
+  const needsLockSnap = solved && equippedFxId === "fx_lock_open";
+  const [lockDone, setLockDone] = useState(() => !needsLockSnap);
+
+  useEffect(() => {
+    setLockDone(!needsLockSnap);
+  }, [needsLockSnap, result.weekendId]);
 
   useBackHandler(onHome, true, BackPriority.screen);
 
@@ -217,6 +226,10 @@ export default function WeekendResultScreen({
     }
   }
 
+  if (needsLockSnap && !lockDone) {
+    return <LockSnapFx onDone={() => setLockDone(true)} />;
+  }
+
   return (
     <section
       className="daily-result weekend-result"
@@ -231,6 +244,8 @@ export default function WeekendResultScreen({
           active
         />
       ) : null}
+      {solved && equippedFxId === "fx_lightning" ? <IgnitedFrameFx /> : null}
+      {solved && equippedFxId === "fx_gold_confetti" ? <FoilCoinsFx /> : null}
       <div className="daily-result-hero" style={{ position: "relative", zIndex: 2 }}>
         <Avatar avatar={avatar} name={social.account?.handle ?? "me"} size={64} decorative />
         {crown ? (

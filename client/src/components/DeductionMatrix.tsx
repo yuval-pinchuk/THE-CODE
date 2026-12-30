@@ -8,10 +8,14 @@ import { useI18n } from "../i18n/I18nProvider";
 import { RichText } from "../i18n/RichText";
 import {
   applySolvedLines,
+  applySolutionGrid,
+  AUTOFILL_ANIM_MS,
+  AUTOFILL_WRONG_FADE_MS,
   boardHasMarks,
   emptyNotes,
   lockDigit,
   parseNotes,
+  persistSolutionAutofill,
   resetNotes,
   soleSurvivor,
   toggleDigit,
@@ -19,6 +23,8 @@ import {
   type NotesState,
   type SolvedLine,
 } from "../notesBoard";
+
+export { persistSolutionAutofill };
 
 export type { SolvedLine };
 
@@ -54,6 +60,12 @@ type Props = {
   onSolveBoard?: (grid: Grid) => void;
   /** Vs Computer + signed-in only — omit entirely elsewhere. */
   vaultHint?: VaultHintControls;
+  /**
+   * When set (with a rising autofillNonce), fill the board from this solve grid
+   * with the v74 entrance animation. Parent owns persistence / room emit.
+   */
+  autofillGrid?: Grid | null;
+  autofillNonce?: number;
 };
 
 /** Spoken cell id: "A X", not "A-X". The hyphen form is only the visible header. */
@@ -158,6 +170,8 @@ function completeBoardGrid(notes: NotesState): Grid | null {
   return seen.size === 9 ? (grid as Grid) : null;
 }
 
+type AutofillKind = "keep" | "wrong" | "empty";
+
 export default function DeductionMatrix({
   storageKey,
   solvedLines = [],
@@ -167,6 +181,8 @@ export default function DeductionMatrix({
   busy = false,
   onSolveBoard,
   vaultHint,
+  autofillGrid = null,
+  autofillNonce = 0,
 }: Props) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<NotesState>(() => loadNotes(storageKey));
@@ -175,6 +191,7 @@ export default function DeductionMatrix({
   const [hintBusy, setHintBusy] = useState(false);
   const [hintCell, setHintCell] = useState<{ row: number; col: number } | null>(null);
   const [live, setLive] = useState("");
+  const [autofillKinds, setAutofillKinds] = useState<Record<string, AutofillKind> | null>(null);
   const pendingLive = useRef<NoteEvent | null>(null);
   const notesRef = useRef(notes);
   notesRef.current = notes;
@@ -185,6 +202,7 @@ export default function DeductionMatrix({
   const vaultHintRef = useRef(vaultHint);
   vaultHintRef.current = vaultHint;
   const lastSentLocked = useRef<string>("");
+  const lastAutofillNonce = useRef(0);
   const solvedRef = useRef(solvedLines);
   solvedRef.current = solvedLines;
   const longPressTimer = useRef<number | null>(null);
@@ -238,6 +256,81 @@ export default function DeductionMatrix({
       return next === prev ? prev : next;
     });
   }, [solvedLines]);
+
+  useEffect(() => {
+    if (!autofillGrid || !autofillNonce || autofillNonce === lastAutofillNonce.current) return;
+    lastAutofillNonce.current = autofillNonce;
+    const prev = notesRef.current;
+    const kinds: Record<string, AutofillKind> = {};
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const key = `${r}${c}`;
+        const before = prev.locked[r][c];
+        const after = autofillGrid[r][c];
+        if (before === after) kinds[key] = "keep";
+        else if (before !== null) kinds[key] = "wrong";
+        else kinds[key] = "empty";
+      }
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const announce = () => setLive(t("boardFilledWithSolution"));
+    const applyFull = () => setNotes((cur) => applySolutionGrid(cur, autofillGrid));
+    if (reduced) {
+      applyFull();
+      announce();
+      setAutofillKinds(null);
+      return;
+    }
+    const hasWrong = Object.values(kinds).includes("wrong");
+    setAutofillKinds(kinds);
+    if (!hasWrong) {
+      // Empties (and any replacements) enter together at t=0.
+      applyFull();
+      announce();
+      const clear = window.setTimeout(() => setAutofillKinds(null), AUTOFILL_ANIM_MS + 40);
+      return () => window.clearTimeout(clear);
+    }
+    // Fill empties at t=0; keep wrong digits for the 0–40ms coral flash.
+    setNotes((cur) => {
+      const staged: NotesState = {
+        crossed: cur.crossed.map((row) => row.map((cell) => [...cell])),
+        locked: cur.locked.map((row) => [...row]),
+        appliedSolvedIds: [...cur.appliedSolvedIds],
+        auto: cur.auto.map((row) => row.map((cell) => [...cell])),
+      };
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (kinds[`${r}${c}`] === "wrong") staged.locked[r][c] = autofillGrid[r][c];
+        }
+      }
+      const filled = applySolutionGrid(staged, autofillGrid);
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (kinds[`${r}${c}`] === "wrong") filled.locked[r][c] = cur.locked[r][c];
+        }
+      }
+      return filled;
+    });
+    announce();
+    const replaceWrong = window.setTimeout(() => {
+      applyFull();
+      const enter: Record<string, AutofillKind> = {};
+      for (const [key, kind] of Object.entries(kinds)) {
+        enter[key] = kind === "wrong" ? "empty" : kind;
+      }
+      setAutofillKinds(enter);
+    }, AUTOFILL_WRONG_FADE_MS);
+    const clear = window.setTimeout(
+      () => setAutofillKinds(null),
+      AUTOFILL_ANIM_MS + AUTOFILL_WRONG_FADE_MS + 40,
+    );
+    return () => {
+      window.clearTimeout(replaceWrong);
+      window.clearTimeout(clear);
+    };
+  }, [autofillGrid, autofillNonce, t]);
 
   useEffect(() => {
     if (!pendingLive.current) return;
@@ -420,11 +513,14 @@ export default function DeductionMatrix({
               const isHintCell =
                 hintCell !== null && hintCell.row === r && hintCell.col === c;
               if (lockedDigit !== null) {
+                const af = autofillKinds?.[`${r}${c}`];
+                const afClass =
+                  af === "wrong" ? " autofill-wrong" : af === "empty" ? " autofill-in" : "";
                 return (
                   <div
                     key={`${rowLabel}${colLabel}`}
                     data-cell={`${colLabel}-${rowLabel}`}
-                    className={`deduction-cell locked${isHintCell ? " hint-cell" : ""}`}
+                    className={`deduction-cell locked${isHintCell ? " hint-cell" : ""}${afClass}`}
                   >
                     <button
                       type="button"

@@ -273,23 +273,6 @@ function drawStar(
   ctx.closePath();
 }
 
-function LightningHero() {
-  return (
-    <>
-      <div className="vfx-pulse" aria-hidden="true" />
-      <svg className="vfx-arc" viewBox="0 0 260 260" aria-hidden="true">
-        <path
-          d="M130 30 L150 90 L190 80 L155 130 L200 160 L140 155 L120 220 L110 150 L60 170 L95 120 L50 95 L105 100 Z"
-          fill="none"
-          stroke="var(--vfx-mint)"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </>
-  );
-}
-
 function VaultHero() {
   return (
     <>
@@ -399,17 +382,18 @@ export function VictoryFxLayer({
   if (!active) return null;
 
   const heroClass =
-    plan.heroLayer === "lightning"
-      ? "vfx-layer vfx-lightning"
-      : plan.heroLayer === "vault"
-        ? "vfx-layer vfx-vault"
-        : "vfx-layer";
+    plan.heroLayer === "vault"
+      ? "vfx-layer vfx-vault"
+      : plan.heroLayer === "foil"
+        ? "vfx-layer vfx-foil"
+        : plan.heroLayer === "ignited"
+          ? "vfx-layer vfx-ignited"
+          : "vfx-layer";
 
   return (
     <div className={heroClass} aria-hidden="true">
       {glowVisible ? <div className="vfx-reduced-glow" /> : null}
       {reducedMotion ? null : <canvas ref={canvasRef} className="confetti-canvas" />}
-      {!reducedMotion && plan.heroLayer === "lightning" ? <LightningHero /> : null}
       {!reducedMotion && plan.heroLayer === "vault" ? <VaultHero /> : null}
     </div>
   );

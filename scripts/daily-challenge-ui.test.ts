@@ -271,7 +271,11 @@ describe("daily guess-result medal popup", () => {
       /className="btn btn-primary"\s+onClick=\{\(\)\s*=>\s*setGuessPopup\(null\)\}/,
     );
     // Cleared before leaving play so a solve/give-up never sticks behind the modal.
-    assert.match(play, /setGuessPopup\(null\);\s*onFinished\(/s);
+    // Solve path may persist autofill into notes.locked before onFinished.
+    assert.match(
+      play,
+      /setGuessPopup\(null\);\s*(?:persistSolutionAutofill\([^;]+;\s*)?onFinished\(/s,
+    );
     assert.match(play, /setGiveUpOpen\(false\);\s*setGuessPopup\(null\);/s);
   });
 

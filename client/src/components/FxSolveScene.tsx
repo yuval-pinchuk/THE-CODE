@@ -5,7 +5,6 @@ import Avatar from "./Avatar";
 import type { AvatarConfig } from "../../../shared/avatar";
 
 const CLASSIC_PALETTE = ["#fff4d6", "#f5c518", "#e85d3f", "#2db8a2", "#d9a800"] as const;
-const GOLD_PALETTE = ["#f5c518", "#ffe56a", "#e8c56e", "#ff6b4a", "#d9a800"] as const;
 const VAULT_PALETTE = ["#5ce1cf", "#2db8a2", "#eef6f6", "#f5c518"] as const;
 const BLUEPRINT_PALETTE = ["#7dd3fc", "#38bdf8", "#e0f2fe", "#f5c518"] as const;
 const OBSIDIAN_PALETTE = ["#e8c56e", "#f5c518", "#ffe56a", "#fff4d6"] as const;
@@ -13,10 +12,10 @@ const OBSIDIAN_PALETTE = ["#e8c56e", "#f5c518", "#ffe56a", "#fff4d6"] as const;
 type ParticleKind = "ribbon" | "dot" | "spark" | "streak" | "triangle" | "square" | "cross" | "star" | "diamond" | "speck";
 
 function themePalette(themeId: ThemeId, fxId: FxId): readonly string[] {
-  if (fxId === "fx_gold_confetti") return GOLD_PALETTE;
   if (themeId === "theme_vault") return VAULT_PALETTE;
   if (themeId === "theme_blueprint") return BLUEPRINT_PALETTE;
   if (themeId === "theme_obsidian") return OBSIDIAN_PALETTE;
+  void fxId;
   return CLASSIC_PALETTE;
 }
 
@@ -36,8 +35,8 @@ function mulberry(seed: number): () => number {
 }
 
 function particleCount(fxId: FxId, compact: boolean): number {
-  if (fxId === "fx_gold_confetti") return compact ? 12 : 22;
-  if (fxId === "fx_classic") return compact ? 9 : 16;
+  if (fxId === "fx_gold_confetti") return compact ? 8 : 14;
+  if (fxId === "fx_classic" || fxId === "fx_lock_open") return compact ? 9 : 16;
   return compact ? 6 : 10;
 }
 
@@ -62,7 +61,7 @@ function Particles({
     const dx = `${(Math.cos(a) * dist).toFixed(1)}px`;
     const dy = `${(Math.sin(a) * dist * (compact ? 0.62 : 0.72)).toFixed(1)}px`;
     const kind = kinds[Math.floor(rnd() * kinds.length)] ?? "dot";
-    const pd = fxId === "fx_vault_unlock" ? 250 : 0;
+    const pd = fxId === "fx_vault_unlock" ? 250 : fxId === "fx_lock_open" ? 650 : 0;
     nodes.push(
       <i
         key={i}
@@ -94,17 +93,50 @@ function Hero({ fxId }: { fxId: FxId }) {
   }
   if (fxId === "fx_lightning") {
     return (
-      <div className="fx-hero-scale">
-        <span className="fx-hero vfx-pulse fx-loop-pulse" />
-        <svg className="fx-hero vfx-arc fx-loop-arc" viewBox="0 0 260 260" aria-hidden="true">
+      <div className="fx-hero-scale fx-ignited-preview" aria-hidden="true">
+        <span className="fx-ignited-border" />
+        {Array.from({ length: 8 }, (_, i) => (
+          <span
+            key={i}
+            className="fx-ignited-ray"
+            style={{ ["--ray-rot" as string]: `${-70 + i * 35}deg` }}
+          />
+        ))}
+      </div>
+    );
+  }
+  if (fxId === "fx_gold_confetti") {
+    return (
+      <div className="fx-hero-scale fx-foil-preview" aria-hidden="true">
+        <span className="fx-foil-border" />
+        <span className="fx-foil-sheen" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} className="fx-foil-coin" style={{ ["--i" as string]: String(i) }} />
+        ))}
+      </div>
+    );
+  }
+  if (fxId === "fx_lock_open") {
+    return (
+      <div className="fx-hero-scale fx-lock-preview" aria-hidden="true">
+        <svg className="fx-lock-shackle" viewBox="0 0 120 140" width="88" height="102">
           <path
-            d="M130 30 L150 90 L190 80 L155 130 L200 160 L140 155 L120 220 L110 150 L60 170 L95 120 L50 95 L105 100 Z"
+            d="M30 62 V48 C30 22 90 22 90 48 V62"
             fill="none"
-            stroke="#5ce1cf"
-            strokeWidth="3"
-            strokeLinejoin="round"
+            stroke="#e8c56e"
+            strokeWidth="10"
+            strokeLinecap="round"
+          />
+          <path
+            d="M90 62 V40"
+            fill="none"
+            stroke="#ffe56a"
+            strokeWidth="10"
+            strokeLinecap="round"
+            transform="rotate(-28 90 62)"
           />
         </svg>
+        <span className="fx-lock-ring" />
       </div>
     );
   }

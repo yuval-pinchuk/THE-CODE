@@ -195,6 +195,76 @@ button {
   font-size: 1.35rem;
 }
 
+.history-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  flex-wrap: nowrap;
+}
+
+.history-heading-row h2 {
+  margin: 0;
+  min-width: 0;
+}
+
+.my-guesses-chip {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--bt-muted, #3a5862);
+  background: var(--bt-panel, rgba(255, 248, 239, 0.92));
+  color: var(--bt-ink, #12323c);
+  font-weight: 800;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deduction-cell.autofill-in .deduction-big-digit {
+  animation: autofill-in 80ms ease-out both;
+}
+
+.deduction-cell.autofill-wrong {
+  animation: autofill-wrong-flash 40ms ease-out both;
+}
+
+@keyframes autofill-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes autofill-wrong-flash {
+  from {
+    background: #b3322e;
+    opacity: 1;
+  }
+  to {
+    background: #b3322e;
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deduction-cell.autofill-in .deduction-big-digit,
+  .deduction-cell.autofill-wrong {
+    animation: none !important;
+  }
+}
+
 .label {
   display: block;
   font-weight: 800;
@@ -2783,6 +2853,27 @@ button.settings-row:not([role="switch"]):not(.settings-back)::after {
   border: 0;
   background: transparent;
   color: inherit;
+}
+
+.fx-upgrade-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, #f5c518 18%, #fff8ef);
+  border: 1.5px solid color-mix(in srgb, #f5c518 45%, transparent);
+}
+.fx-upgrade-banner-text {
+  margin: 0;
+  font-weight: 800;
+  color: var(--navy);
+}
+.fx-upgrade-banner-dismiss {
+  width: auto;
+  flex: 0 0 auto;
 }
 
 .avatar-coin-pill {

@@ -7,6 +7,7 @@ import SoundQuickToggle from "../components/SoundQuickToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
 import Coins from "../components/Coins";
 import DeductionMatrix, { type SolvedLine } from "../components/DeductionMatrix";
+import { persistSolutionAutofill } from "../notesBoard";
 import DigitTray from "../components/DigitTray";
 import GuessPanel from "../components/GuessPanel";
 import HistAttemptMini from "../components/HistAttemptMini";
@@ -289,6 +290,7 @@ export default function DailyPlayScreen({
       const res = await (archive ? guessArchive(body) : guessDaily(body));
       if (res.status === "solved") {
         setGuessPopup(null);
+        persistSolutionAutofill(notesKey, grid);
         onFinished({
           ...attempt,
           status: "solved",

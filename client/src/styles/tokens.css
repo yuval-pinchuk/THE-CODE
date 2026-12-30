@@ -31,6 +31,11 @@
   --bt-chip-bg: #ffffff;
   --bt-chip-fg: #0b3d4a;
   --bt-history-row-bg: #ffffff;
+  /* Button / focus state tokens (Classic = today's global.css look) */
+  --bt-ghost-border: transparent;
+  --bt-ghost-bg: rgba(11, 61, 74, 0.06);
+  --bt-disabled-fg: #0b3d4a;
+  --bt-focus: #0b3d4a;
 
   /* Victory FX */
   --vfx-duration: 1600ms;
@@ -70,6 +75,10 @@
   --bt-chip-bg: #1e3a40;
   --bt-chip-fg: #eef6f6;
   --bt-history-row-bg: #1a2c33;
+  --bt-ghost-border: #b7c9cd;
+  --bt-ghost-bg: color-mix(in srgb, #eef6f6 8%, transparent);
+  --bt-disabled-fg: #0b3d4a;
+  --bt-focus: #eef6f6;
 }
 
 /* שרטוט הנדסי — Blueprint (900) */
@@ -105,6 +114,10 @@
   --bt-chip-bg: #13315a;
   --bt-chip-fg: #f2f8ff;
   --bt-history-row-bg: #13315a;
+  --bt-ghost-border: #bcd3ea;
+  --bt-ghost-bg: color-mix(in srgb, #f2f8ff 8%, transparent);
+  --bt-disabled-fg: #0b3d4a;
+  --bt-focus: #f2f8ff;
 }
 
 /* אובסידיאן זהב — Obsidian Gold (2,200) */
@@ -136,6 +149,10 @@
   --bt-chip-bg: #1e1b16;
   --bt-chip-fg: #f6eedc;
   --bt-history-row-bg: #1c1a16;
+  --bt-ghost-border: #cfc4aa;
+  --bt-ghost-bg: color-mix(in srgb, #f6eedc 8%, transparent);
+  --bt-disabled-fg: #0b3d4a;
+  --bt-focus: #f6eedc;
 }
 
 /* Wiring: play surfaces read the tokens (Classic values equal today's CSS, so no visual change by default). */
@@ -183,10 +200,24 @@
 [data-board-theme] .panel h2 { color: var(--bt-ink); }
 [data-board-theme] .notes-instruction { color: var(--bt-muted); }
 [data-board-theme] .notes-legend { color: var(--bt-ink); }
-[data-board-theme] .btn-ghost { color: var(--bt-ink); }
+[data-board-theme] .btn-ghost {
+  color: var(--bt-ink);
+  border: 2px solid var(--bt-ghost-border);
+  background: var(--bt-ghost-bg);
+}
 [data-board-theme] .btn-secondary {
   color: var(--bt-ink);
   border-color: var(--bt-ink);
+}
+/* State rules immediately after base (specificity ≥ base). */
+[data-board-theme] .btn-secondary:disabled,
+[data-board-theme] .btn-secondary[aria-disabled="true"] {
+  color: var(--bt-disabled-fg);
+  border-color: var(--bt-disabled-fg);
+  background: #9bb4bb;
+}
+[data-board-theme] :where(button, a, [role="switch"], select):focus-visible {
+  outline-color: var(--bt-focus);
 }
 /* Cream modals (.modal background: var(--cream)): dark-theme --bt-ink /
    --bt-label are for dark play surfaces only. Pin Classic navy/ink/muted
@@ -220,8 +251,20 @@
 [data-board-theme] .modal .solve-modal-close {
   color: var(--navy);
 }
+[data-board-theme] .modal .btn-ghost {
+  border: none;
+  background: rgba(11, 61, 74, 0.06);
+}
 [data-board-theme] .modal .btn-secondary {
   border-color: var(--navy);
+}
+[data-board-theme] .modal .btn-secondary:disabled,
+[data-board-theme] .modal .btn-secondary[aria-disabled="true"] {
+  color: var(--navy);
+  border-color: var(--navy);
+}
+[data-board-theme] .modal :where(button, a, select):focus-visible {
+  outline-color: #0b3d4a;
 }
 /* In-modal grid labels only — board labels keep theme --bt-label above. */
 [data-board-theme] .modal .grid-col-label,
@@ -229,8 +272,9 @@
   color: var(--navy);
 }
 [data-board-theme] .deduction-reset[aria-disabled="true"] {
-  color: var(--bt-muted);
-  border-color: var(--bt-muted);
+  color: var(--bt-disabled-fg);
+  border-color: var(--bt-disabled-fg);
+  background: #9bb4bb;
 }
 /* History line chips: never use Classic navy on dark theme panels (≥ 4.5:1). */
 [data-board-theme="vault"] .nl-history-filter__chip,
@@ -267,17 +311,13 @@
 /* ---------- Victory FX overlay ---------- */
 .vfx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
 .vfx-layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-
-/* ברק טורקיז — Turquoise Lightning: radial pulse + spark arcs (<= 1.6s) */
-.vfx-lightning .vfx-pulse {
-  position: absolute; left: 50%; top: 38%; width: 220px; height: 220px; margin: -110px 0 0 -110px;
-  border-radius: 50%; border: 4px solid var(--vfx-mint);
-  box-shadow: 0 0 28px rgba(92, 225, 207, 0.75), inset 0 0 22px rgba(92, 225, 207, 0.45);
-  animation: vfx-pulse 900ms ease-out both;
+.vfx-front {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
 }
-.vfx-lightning .vfx-arc { position: absolute; left: 50%; top: 38%; width: 260px; height: 260px; margin: -130px 0 0 -130px; animation: vfx-arc 1200ms ease-out both; }
-@keyframes vfx-pulse { 0% { transform: scale(0.35); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
-@keyframes vfx-arc { 0% { transform: rotate(-20deg) scale(0.8); opacity: 0; } 20% { opacity: 1; } 60% { opacity: 0.9; } 100% { transform: rotate(25deg) scale(1.1); opacity: 0; } }
 
 /* פתיחת כספת — Vault Unlock: rotating golden dial ring + radiant beam (<= 1.6s) */
 .vfx-vault .vfx-beam {
@@ -298,14 +338,303 @@
 @keyframes vfx-dial { 0% { transform: rotate(-140deg) scale(0.7); opacity: 0; } 30% { opacity: 1; } 75% { transform: rotate(300deg) scale(1); opacity: 1; } 100% { transform: rotate(330deg) scale(1.08); opacity: 0; } }
 @keyframes vfx-beam { 0% { transform: rotate(0deg); opacity: 0; } 25% { opacity: 1; } 80% { opacity: 0.8; } 100% { transform: rotate(40deg); opacity: 0; } }
 
-/* קונפטי זהב — Gold Confetti: reuse ConfettiBurst canvas with palette ["#f5c518","#ffe56a","#e8c56e","#ff6b4a","#fff1c9"], 96 frames max. */
+/* ---------- C1 Lock Snap (pre-dialog) ---------- */
+.lock-snap-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.lock-snap-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--bt-canvas, #131b22);
+  opacity: 0.2;
+  animation: lock-snap-dim 80ms ease-out both;
+}
+.lock-snap-stage {
+  position: relative;
+  width: min(72vw, 220px);
+  aspect-ratio: 1;
+}
+.lock-snap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+}
+.lock-snap-cell {
+  border-radius: 8px;
+  border: 2px solid var(--bt-cell-active-ring, #e8c56e);
+  background: transparent;
+  transform: rotateY(0deg);
+  opacity: 1;
+  animation: lock-snap-flip 120ms ease-out both;
+  transform-style: preserve-3d;
+}
+.lock-snap-cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: var(--bt-toggle-active-bg, #e8c56e);
+  opacity: 0;
+  animation: lock-snap-face 120ms ease-out both;
+  animation-delay: inherit;
+}
+.lock-snap-shackle {
+  position: absolute;
+  left: 50%;
+  top: -18%;
+  transform: translate(-50%, -40%) scale(0.85);
+  filter: drop-shadow(0 0 8px rgba(255, 229, 106, 0.55));
+  animation: lock-snap-drop 250ms ease-out both;
+  animation-delay: 80ms;
+  transform-origin: 50% 40%;
+}
+.lock-snap-shackle-leg {
+  transform-origin: 30px 62px;
+  animation: lock-snap-open 90ms ease-out both;
+  animation-delay: 330ms;
+}
+.lock-snap-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70%;
+  aspect-ratio: 1;
+  margin: -35% 0 0 -35%;
+  border-radius: 50%;
+  border: 3px solid var(--bt-cell-active-ring, #e8c56e);
+  opacity: 0;
+  animation: lock-snap-shock 220ms ease-out both;
+  animation-delay: 420ms;
+}
+@keyframes lock-snap-dim {
+  from { opacity: 0; }
+  to { opacity: 0.2; }
+}
+@keyframes lock-snap-drop {
+  from { transform: translate(-50%, -120%) scale(0.7); opacity: 0; }
+  to { transform: translate(-50%, -40%) scale(1); opacity: 1; }
+}
+@keyframes lock-snap-open {
+  from { transform: rotate(0deg) translateY(0); }
+  to { transform: rotate(-28deg) translateY(-6px); }
+}
+@keyframes lock-snap-shock {
+  0% { transform: scale(0.4); opacity: 0.8; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes lock-snap-flip {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(180deg); }
+}
+@keyframes lock-snap-face {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.lock-snap-root.is-reduced .lock-snap-shackle {
+  animation: none;
+  opacity: 1;
+  transform: translate(-50%, -40%) scale(1);
+}
+.lock-snap-root.is-reduced .lock-snap-shackle-leg {
+  animation: none;
+  transform: rotate(-28deg);
+}
+.lock-snap-root.is-reduced .lock-snap-cell,
+.lock-snap-root.is-reduced .lock-snap-cell::after,
+.lock-snap-root.is-reduced .lock-snap-ring {
+  animation: none;
+}
+.lock-snap-root.is-reduced .lock-snap-ring { opacity: 0; }
+.lock-snap-root.is-reduced .lock-snap-shackle {
+  animation: vfx-static 300ms ease-out both;
+}
+
+/* ---------- C2 Ignited Frame & Rays ---------- */
+.ignited-frame-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(calc(100% - 2rem), 328px);
+  height: min(58%, 380px);
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 10px rgba(245, 197, 24, 0.45));
+}
+.ignited-stroke {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ignited-stroke rect {
+  stroke-dasharray: 50 50;
+  stroke-dashoffset: 50;
+  animation: ignited-draw 500ms ease-out both;
+  animation-delay: 200ms;
+}
+.ignited-stroke-b rect {
+  animation-name: ignited-draw-rev;
+  animation-delay: 200ms;
+}
+.ignited-stroke-a {
+  animation: ignited-glint 800ms linear both;
+  animation-delay: 1400ms;
+}
+.ignited-rays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ignited-ray {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: var(--ray-len, 120px);
+  margin-left: -3px;
+  transform: rotate(var(--ray-rot, 0deg)) translateY(-50%) scaleY(0.2);
+  transform-origin: 50% 0%;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bt-cell-active-ring, #f5c518) 70%, transparent), #f5c518);
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  opacity: 0;
+  animation: ignited-ray 950ms ease-out both;
+}
+@keyframes ignited-draw {
+  from { stroke-dashoffset: 50; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ignited-draw-rev {
+  from { stroke-dashoffset: -50; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ignited-glint {
+  0% { filter: brightness(1); }
+  40% { filter: brightness(1.35); }
+  100% { filter: brightness(1); }
+}
+@keyframes ignited-ray {
+  0% { opacity: 0; transform: rotate(var(--ray-rot, 0deg)) translateY(-40%) scaleY(0.2); }
+  35% { opacity: 0.7; }
+  100% { opacity: 0.35; transform: rotate(var(--ray-rot, 0deg)) translateY(-50%) scaleY(1); }
+}
+.ignited-frame.is-reduced .ignited-stroke rect {
+  animation: none;
+  stroke-dashoffset: 0;
+  stroke-width: 2;
+}
+.ignited-frame.is-reduced .ignited-ray {
+  animation: vfx-static 300ms ease-out both;
+  opacity: 0.35;
+  transform: rotate(var(--ray-rot, 0deg)) translateY(-50%) scaleY(1);
+}
+
+/* ---------- C3 Gold Foil & Coins ---------- */
+.foil-card-tint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(calc(100% - 2rem), 328px);
+  height: min(58%, 380px);
+  transform: translate(-50%, -50%);
+  border-radius: 18px;
+  border: 2px solid #e8c56e;
+  box-shadow: inset 0 0 0 1px rgba(232, 197, 110, 0.25);
+  pointer-events: none;
+}
+.foil-sheen {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(calc(100% - 2rem), 328px);
+  height: min(58%, 380px);
+  transform: translate(-50%, -50%);
+  border-radius: 18px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.foil-sheen::before {
+  content: "";
+  position: absolute;
+  inset-block: -10%;
+  inset-inline-start: -40%;
+  width: 60px;
+  background: linear-gradient(115deg, transparent, rgba(255, 255, 255, 0.35), rgba(232, 197, 110, 0.35), transparent);
+  transform: skewX(-18deg) translateX(0);
+  animation: foil-sheen 800ms ease-in-out both;
+  animation-delay: 300ms;
+}
+.foil-coin {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, #ffe56a, #f5c518 55%, #c9a227);
+  box-shadow: inset 0 0 0 1.5px rgba(121, 90, 10, 0.35);
+  opacity: 0;
+  animation: foil-coin-fly 750ms ease-in both;
+}
+.foil-reward-pop {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 1px;
+  height: 1px;
+  animation: foil-pop 300ms ease-out both;
+  animation-delay: 700ms;
+}
+.foil-coins.is-reduced .foil-sheen::before {
+  animation: none;
+  inset-inline-start: auto;
+  inset-inline-end: 8%;
+  inset-block-start: 6%;
+  width: 48px;
+  height: 28px;
+  opacity: 0.4;
+  transform: none;
+}
+.foil-coins.is-reduced .foil-coin { display: none; }
+@keyframes foil-sheen {
+  from { transform: skewX(-18deg) translateX(0); opacity: 0; }
+  15% { opacity: 1; }
+  to { transform: skewX(-18deg) translateX(420%); opacity: 0; }
+}
+@keyframes foil-coin-fly {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  12% { opacity: 1; transform: translate(calc(var(--coin-dx) * 0.15), calc(var(--coin-dy) * 0.1 - 12px)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--coin-dx), var(--coin-dy)) scale(0.85); }
+}
+@keyframes foil-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+.avatar-coin-pill.is-foil-bump {
+  animation: foil-pill-bump 200ms ease-out both;
+}
+@keyframes foil-pill-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
 
 /* Reduced motion: no particles, no rotation; a single 300ms static glow fade on the solved area. */
 @keyframes vfx-static { 0% { opacity: 0; } 40% { opacity: 0.7; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .vfx-layer canvas { display: none !important; }
-  .vfx-lightning .vfx-arc, .vfx-vault .vfx-dial { display: none !important; }
-  .vfx-lightning .vfx-pulse, .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
+  .vfx-vault .vfx-dial { display: none !important; }
+  .vfx-vault .vfx-beam { animation: vfx-static 300ms ease-out both; transform: none; }
 }
 
 /* ---------- Shop FX solve-moment loop (CSS only, 3200ms cycle) ---------- */
@@ -532,6 +861,101 @@
   animation-play-state: paused;
 }
 
+/* Shop peak-frame previews for v74 FX upgrades */
+.fx-ignited-preview,
+.fx-foil-preview,
+.fx-lock-preview {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.fx-ignited-border,
+.fx-foil-border {
+  position: absolute;
+  left: -110px;
+  top: -70px;
+  width: 220px;
+  height: 140px;
+  border-radius: 16px;
+  border: 2px solid #f5c518;
+  box-shadow: 0 0 12px rgba(245, 197, 24, 0.45);
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+.fx-ignited-ray {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 5px;
+  height: 70px;
+  margin-left: -2px;
+  background: linear-gradient(#ffe56a, transparent);
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  transform: rotate(var(--ray-rot, 0deg)) translateY(-50%);
+  transform-origin: 50% 0%;
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+.fx-foil-sheen {
+  position: absolute;
+  left: -110px;
+  top: -70px;
+  width: 220px;
+  height: 140px;
+  border-radius: 16px;
+  overflow: hidden;
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+.fx-foil-sheen::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 20%;
+  width: 48px;
+  background: linear-gradient(115deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  transform: skewX(-18deg);
+}
+.fx-foil-coin {
+  position: absolute;
+  left: 0;
+  top: -10px;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe56a, #f5c518 60%, #c9a227);
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+  transform: translate(calc((var(--i, 0) - 2.5) * 18px), calc(-40px - var(--i, 0) * 8px));
+}
+.fx-lock-shackle {
+  position: absolute;
+  left: -44px;
+  top: -70px;
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+  filter: drop-shadow(0 0 8px rgba(255, 229, 106, 0.5));
+}
+.fx-lock-ring {
+  position: absolute;
+  left: -55px;
+  top: -55px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  border: 3px solid #e8c56e;
+  opacity: 0;
+  animation: fx-m-glow var(--fx-cycle) linear infinite;
+  animation-play-state: paused;
+}
+
 .fx-pt {
   position: absolute;
   left: 50%;
@@ -628,6 +1052,13 @@
 .cosmetic-tile.is-visible .fx-loop-pulse,
 .cosmetic-tile.is-visible .fx-loop-arc,
 .cosmetic-tile.is-visible .fx-classic-glow,
+.cosmetic-tile.is-visible .fx-ignited-border,
+.cosmetic-tile.is-visible .fx-ignited-ray,
+.cosmetic-tile.is-visible .fx-foil-border,
+.cosmetic-tile.is-visible .fx-foil-sheen,
+.cosmetic-tile.is-visible .fx-foil-coin,
+.cosmetic-tile.is-visible .fx-lock-shackle,
+.cosmetic-tile.is-visible .fx-lock-ring,
 .cosmetic-tile.is-visible .fx-pt,
 .fx-stage.is-visible .fx-dlg,
 .fx-stage.is-visible .fx-layer-wrap,
@@ -636,6 +1067,13 @@
 .fx-stage.is-visible .fx-loop-pulse,
 .fx-stage.is-visible .fx-loop-arc,
 .fx-stage.is-visible .fx-classic-glow,
+.fx-stage.is-visible .fx-ignited-border,
+.fx-stage.is-visible .fx-ignited-ray,
+.fx-stage.is-visible .fx-foil-border,
+.fx-stage.is-visible .fx-foil-sheen,
+.fx-stage.is-visible .fx-foil-coin,
+.fx-stage.is-visible .fx-lock-shackle,
+.fx-stage.is-visible .fx-lock-ring,
 .fx-stage.is-visible .fx-pt {
   animation-play-state: running;
 }
@@ -647,6 +1085,13 @@
 .fx-paused .fx-loop-pulse,
 .fx-paused .fx-loop-arc,
 .fx-paused .fx-classic-glow,
+.fx-paused .fx-ignited-border,
+.fx-paused .fx-ignited-ray,
+.fx-paused .fx-foil-border,
+.fx-paused .fx-foil-sheen,
+.fx-paused .fx-foil-coin,
+.fx-paused .fx-lock-shackle,
+.fx-paused .fx-lock-ring,
 .fx-paused .fx-pt,
 .fx-paused .fx-scene .fx-dlg,
 .fx-paused .fx-scene .fx-layer-wrap,

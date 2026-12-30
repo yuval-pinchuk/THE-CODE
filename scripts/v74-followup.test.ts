@@ -99,6 +99,14 @@ describe("v74 guess counter (option C)", () => {
     assert.match(src, /myGuessesCount/);
     assert.match(src, /myGuessCount >= 1/);
   });
+
+  test("Hebrew chip copy keeps one space after the colon", () => {
+    const he = readFileSync(path.join(repoRoot, "client/src/i18n/he.ts"), "utf8");
+    const css = readFileSync(path.join(repoRoot, "client/src/styles/global.css"), "utf8");
+    // Regular space or NBSP — both read as "הניחושים שלי: 5".
+    assert.match(he, /myGuessesCount:\s*"הניחושים שלי:(?: |\u00A0|\\u00A0)\{n}"/);
+    assert.match(css, /\.my-guesses-chip\s*\{[^}]*white-space:\s*nowrap/s);
+  });
 });
 
 describe("v74 solve autofill persistence", () => {

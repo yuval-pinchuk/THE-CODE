@@ -88,8 +88,9 @@ export const hebrew: Record<MessageKey, string> = {
   nextPlayer: "התור הבא",
   notes: "הערות",
   history: "היסטוריה",
-  myGuessesCount: "הניחושים שלי: {n}",
-  myGuessesCountAria: "מספר הניחושים שלי: {n}",
+  // NBSP after the colon so the gap survives next to the LTR {n} bdi in RTL.
+  myGuessesCount: "הניחושים שלי:\u00A0{n}",
+  myGuessesCountAria: "מספר הניחושים שלי:\u00A0{n}",
   boardFilledWithSolution: "הלוח מולא בפתרון",
   myCode: "הקוד שלי",
   yourCode: "הקוד שלך",

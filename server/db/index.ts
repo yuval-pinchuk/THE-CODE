@@ -43,6 +43,62 @@ function ensureColumn(
 }
 
 /**
+ * gift_code_redemptions.user_id historically had ON DELETE NO ACTION, so
+ * DELETE FROM users failed after a gift redeem. Rebuild with ON DELETE CASCADE.
+ * Idempotent. Does not touch gift_codes.redeemed_count (limits still hold).
+ */
+export function migrateGiftCodeRedemptionsCascade(db: SocialDb): void {
+  const tables = db
+    .prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='gift_code_redemptions'`,
+    )
+    .all() as { name: string }[];
+  if (tables.length === 0) return;
+
+  const createSql = (
+    db
+      .prepare(
+        `SELECT sql FROM sqlite_master WHERE type='table' AND name='gift_code_redemptions'`,
+      )
+      .get() as { sql: string } | undefined
+  )?.sql ?? "";
+  if (/ON DELETE CASCADE/i.test(createSql) && /user_id/i.test(createSql)) {
+    return;
+  }
+
+  db.pragma("foreign_keys = OFF");
+  try {
+    const rebuild = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE gift_code_redemptions_cascade (
+          id          TEXT PRIMARY KEY,
+          code        TEXT NOT NULL REFERENCES gift_codes(code),
+          user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          coins       INTEGER NOT NULL,
+          redeemed_at INTEGER NOT NULL,
+          UNIQUE (code, user_id)
+        );
+        INSERT INTO gift_code_redemptions_cascade (id, code, user_id, coins, redeemed_at)
+        SELECT id, code, user_id, coins, redeemed_at FROM gift_code_redemptions;
+        DROP TABLE gift_code_redemptions;
+        ALTER TABLE gift_code_redemptions_cascade RENAME TO gift_code_redemptions;
+        CREATE INDEX IF NOT EXISTS ix_gift_code_redemptions_user
+          ON gift_code_redemptions(user_id, redeemed_at);
+      `);
+    });
+    rebuild();
+    const violations = db.prepare("PRAGMA foreign_key_check").all();
+    if (violations.length > 0) {
+      throw new Error(
+        `migrateGiftCodeRedemptionsCascade: foreign_key_check failed (${violations.length} row(s))`,
+      );
+    }
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
+}
+
+/**
  * Wave 2: rebuild direct_messages so kind CHECK includes 'sticker' and
  * sticker_id exists. Idempotent — skips when already migrated. Preserves rows
  * and recreates indexes (ux_dm_client_msg, ix_dm_thread, …).
@@ -128,6 +184,22 @@ export function migrateSocialDb(db: SocialDb): void {
   db.exec(schemaSql());
   // Existing production DBs keep CREATE TABLE IF NOT EXISTS; add rank safely.
   ensureColumn(db, "match_stat_events", "rank", "INTEGER");
+  // Cookie/ephemeral feature: additive, safe to run twice (ensureColumn no-ops).
+  ensureColumn(db, "users", "browser_kind", "TEXT");
+  ensureColumn(db, "users", "ephemeral", "INTEGER NOT NULL DEFAULT 0");
+  {
+    const cols = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+    const names = new Set(cols.map((c) => c.name));
+    // Legacy test DBs may lack `handle`; skip the partial index until the column exists.
+    if (names.has("handle") && names.has("ephemeral") && names.has("browser_kind")) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS ix_users_ephemeral_release
+          ON users(ephemeral, last_seen_at)
+          WHERE ephemeral = 1 AND handle IS NOT NULL AND browser_kind IS NOT NULL
+      `);
+    }
+  }
+  migrateGiftCodeRedemptionsCascade(db);
   migrateDirectMessagesStickers(db);
   // Issue #131 D6: every active user gets a privacy row (default stats_public=1).
   // Guard deleted_at — legacy test DBs may lack the column while users still exists.

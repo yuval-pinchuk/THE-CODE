@@ -124,6 +124,8 @@ import { reportComputerMatchStats } from "./social/computerStats";
 import { bareHandle } from "./social/displayName";
 import DmSheet from "./social/DmSheet";
 import HomeInviteBanner from "./social/HomeInviteBanner";
+import EphemeralSessionBanner from "./social/EphemeralSessionBanner";
+import PrivacyPolicyNotice from "./social/PrivacyPolicyNotice";
 import PlayerProfileCard from "./social/PlayerProfileCard";
 import { openPlayerCard, registerPlayerCardOpener } from "./social/openPlayerCard";
 import { useSocialSurfaceOpen } from "./social/socialGate";
@@ -1641,6 +1643,36 @@ function AppShell() {
           onChanged={() => {
             void social.refreshFriends();
           }}
+        />
+      ) : null}
+
+      {!guide && launchDone && !soloActive ? (
+        <PrivacyPolicyNotice
+          suppressed={
+            settingsOpen ||
+            avatarShop ||
+            confirmOpen ||
+            avatarShopGateOpen ||
+            Boolean(confirmRequest) ||
+            guide ||
+            Boolean(showResults) ||
+            Boolean(settlementPopup)
+          }
+        />
+      ) : null}
+
+      {!guide && launchDone && !soloActive ? (
+        <EphemeralSessionBanner
+          suppressed={
+            settingsOpen ||
+            avatarShop ||
+            confirmOpen ||
+            avatarShopGateOpen ||
+            Boolean(confirmRequest) ||
+            guide ||
+            Boolean(showResults) ||
+            Boolean(settlementPopup)
+          }
         />
       ) : null}
 

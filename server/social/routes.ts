@@ -1,4 +1,4 @@
-import type { Express, NextFunction, Request, Response } from "express";
+import type { Express, Request, Response } from "express";
 import { clientIp } from "../clientIp.js";
 import { getSocialDb } from "../db/index.js";
 import {
@@ -10,10 +10,15 @@ import {
   recoverAccount,
   setHandle,
   setPresenceVisibility,
-  toAccountSnapshot,
-  touchLastSeen,
   type UserRow,
 } from "./account.js";
+import { classifyBrowserKind } from "./browserKind.js";
+import {
+  clearDeviceTokenCookie,
+  readDeviceTokenCookie,
+  requireAuth,
+  setDeviceTokenCookie,
+} from "./deviceAuth.js";
 import { checkHandleAvailability, stripHandleAt } from "./handles.js";
 import {
   acceptFriendRequest,
@@ -105,29 +110,6 @@ function maybeEvaluateAndEmit(
 
 type AuthedRequest = Request & { socialUser?: UserRow };
 
-function bearerToken(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || typeof header !== "string") return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1]?.trim() || null;
-}
-
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = bearerToken(req);
-  if (!token) {
-    res.status(401).json({ code: "unauthorized" });
-    return;
-  }
-  const user = findUserByToken(getSocialDb(), token);
-  if (!user) {
-    res.status(401).json({ code: "unauthorized" });
-    return;
-  }
-  touchLastSeen(getSocialDb(), user.id);
-  req.socialUser = user;
-  next();
-}
-
 function emitBadge(hooks: SocialRouteHooks, userId: string): void {
   const badge = socialBadgeFor(getSocialDb(), userId);
   // Keep #109 event for older clients; #110 unified badge.
@@ -169,16 +151,55 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
       sendRateLimited(res, limited.retryAfterSec);
       return;
     }
+    const db = getSocialDb();
     const body = req.body ?? {};
-    const deviceToken =
+    const bodyToken =
       typeof body.deviceToken === "string" ? body.deviceToken : undefined;
+    const cookieToken = readDeviceTokenCookie(req);
     const displayName =
       typeof body.displayName === "string" ? body.displayName : undefined;
-    const snapshot = bootstrapAccount(getSocialDb(), {
-      deviceToken,
+    const ephemeral = Boolean(body.ephemeral);
+    const ua =
+      typeof req.headers["user-agent"] === "string"
+        ? req.headers["user-agent"]
+        : "";
+    const clientHeaderRaw = req.headers["x-ninelock-client"];
+    const clientHeader =
+      typeof clientHeaderRaw === "string"
+        ? clientHeaderRaw
+        : Array.isArray(clientHeaderRaw)
+          ? clientHeaderRaw[0]
+          : "";
+    const browserKind = classifyBrowserKind(ua, clientHeader);
+
+    // Body/Bearer-equivalent wins when valid; else fall back to cookie.
+    let resolvedToken: string | undefined;
+    let restoreFromCookie = false;
+    if (bodyToken && findUserByToken(db, bodyToken)) {
+      resolvedToken = bodyToken;
+    } else if (cookieToken && findUserByToken(db, cookieToken)) {
+      resolvedToken = cookieToken;
+      restoreFromCookie = !bodyToken || bodyToken !== cookieToken;
+    }
+
+    const snapshot = bootstrapAccount(db, {
+      deviceToken: resolvedToken,
       displayName,
       avatar: body.avatar,
+      ephemeral,
+      browserKind,
     });
+
+    const tokenForClient = snapshot.deviceToken ?? resolvedToken;
+    if (tokenForClient) {
+      setDeviceTokenCookie(res, tokenForClient);
+    }
+
+    // Cookie (or stale-body → cookie) restore: return plaintext so localStorage recovers.
+    if (restoreFromCookie && resolvedToken && !snapshot.deviceToken) {
+      res.json({ ...snapshot, deviceToken: resolvedToken });
+      return;
+    }
     res.json(snapshot);
   });
 
@@ -234,11 +255,19 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
     }
     const sockets = socketIdsForUser(result.userId);
     hooks.disconnectUser?.(result.userId, sockets);
+    // Rotated device token — refresh durable cookie to the new value.
+    setDeviceTokenCookie(res, result.deviceToken);
     res.json({
       userId: result.userId,
       deviceToken: result.deviceToken,
       handle: result.handle,
     });
+  });
+
+  /** Clears the HttpOnly device-token cookie (web logout). Native uses Bearer only. */
+  app.post("/api/account/logout", requireAuth, (_req: AuthedRequest, res) => {
+    clearDeviceTokenCookie(res);
+    res.json({ ok: true });
   });
 
   app.put("/api/account/presence-visibility", requireAuth, (req: AuthedRequest, res) => {
@@ -253,6 +282,7 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
     const sockets = socketIdsForUser(me.id);
     deleteAccount(getSocialDb(), me.id);
     hooks.disconnectUser?.(me.id, sockets);
+    clearDeviceTokenCookie(res);
     res.json({ ok: true });
   });
 

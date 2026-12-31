@@ -5278,6 +5278,127 @@ html[dir="rtl"] .chat-send svg {
   .nl-invite-banner__join { min-width: 68px; padding: 0 12px; }
 }
 
+/* Privacy policy update notice (§10 / privacy-update.md). */
+.nl-privacy-notice {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 10px 36px 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel, #1a2332) 94%, #5b8def 6%);
+  border: 1px solid color-mix(in srgb, #5b8def 40%, transparent);
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+[dir="rtl"] .nl-privacy-notice {
+  padding: 10px 12px 10px 36px;
+}
+.nl-privacy-notice__copy {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nl-privacy-notice__link {
+  display: inline;
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: #9ec1ff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.nl-privacy-notice__close {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+.nl-privacy-notice__close:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+@media (max-width: 360px) {
+  .nl-privacy-notice {
+    flex-wrap: nowrap;
+    font-size: 0.82rem;
+  }
+  .nl-privacy-notice__copy {
+    white-space: nowrap;
+    font-size: 0.82rem;
+  }
+  .nl-privacy-notice__link {
+    width: auto;
+    flex: 0 0 auto;
+  }
+}
+
+/* Ephemeral / in-app session banner (Prodmon Option 2). */
+.nl-ephemeral-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel, #1a2332) 92%, #c9a227 8%);
+  border: 1px solid color-mix(in srgb, #c9a227 45%, transparent);
+  position: relative;
+}
+.nl-ephemeral-banner__copy {
+  margin: 0;
+  padding-inline-end: 28px;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  color: var(--ink, #f4f1ea);
+}
+.nl-ephemeral-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nl-ephemeral-banner__cta {
+  min-height: 40px;
+}
+.nl-ephemeral-banner__hint {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.nl-ephemeral-banner__close {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.nl-ephemeral-banner__close:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
 /* Legacy class names kept so older markup tests still resolve selectors. */
 .home-invite-banner { display: none; }
 .home-invite-join {

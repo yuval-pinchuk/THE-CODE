@@ -25,6 +25,7 @@ import {
   readDeviceToken,
   writeSocialUserId,
 } from "./storage";
+import { detectEphemeralSession } from "./ephemeralSession";
 
 type SocketLike = {
   connected: boolean;
@@ -232,10 +233,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     try {
       const sentToken = readDeviceToken();
       const displayName = safeLocalStorage.getItem(NAME_KEY) || undefined;
+      const ephemeral = await detectEphemeralSession();
       const snapshot = await bootstrapAccount({
         deviceToken: sentToken || undefined,
         displayName,
         avatar: avatarRef.current,
+        ephemeral,
       });
       // Drop superseded in-flight boots (Strict Mode remount, HandleModal, etc.).
       if (gen !== bootstrapGenRef.current) return null;

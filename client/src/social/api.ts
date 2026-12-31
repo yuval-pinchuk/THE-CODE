@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { readDeviceToken } from "./storage";
 import { socialServerUrl } from "./serverUrl";
 import type { StickerId } from "../../../shared/cosmetics";
@@ -154,6 +155,14 @@ async function socialFetch<T>(
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
+  // CSRF signal for cookie-only auth on mutating routes (Prodmon Option 1).
+  if (!headers.has("X-Requested-With")) {
+    headers.set("X-Requested-With", "NineLock");
+  }
+  // Native Capacitor: explicit client kind (not UA sniffing alone).
+  if (!headers.has("X-NineLock-Client") && Capacitor.isNativePlatform()) {
+    headers.set("X-NineLock-Client", "app");
+  }
   const auth = opts?.auth !== false;
   const token = opts?.token === undefined ? readDeviceToken() : opts.token;
   if (auth) {
@@ -172,6 +181,8 @@ async function socialFetch<T>(
     res = await fetch(`${socialServerUrl()}${path}`, {
       ...init,
       headers,
+      // same-origin: send cookies on web; Capacitor cross-origin keeps Bearer-only.
+      credentials: init.credentials ?? "same-origin",
       signal: controller?.signal ?? init.signal,
     });
   } catch {
@@ -203,11 +214,17 @@ export function bootstrapAccount(body: {
   deviceToken?: string;
   displayName?: string;
   avatar?: unknown;
+  ephemeral?: boolean;
 }): Promise<AccountSnapshot> {
   return socialFetch("/api/account/bootstrap", {
     method: "POST",
     body: JSON.stringify(body),
   }, { auth: false });
+}
+
+/** Clears the HttpOnly device-token cookie on the web origin. */
+export function logoutAccount(): Promise<{ ok: boolean }> {
+  return socialFetch("/api/account/logout", { method: "POST" });
 }
 
 export function checkHandleAvailable(handle: string): Promise<HandleAvailability> {

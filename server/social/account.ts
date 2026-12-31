@@ -15,6 +15,8 @@ import {
   stripHandleAt,
 } from "./handles.js";
 
+export type BrowserKind = "app" | "whatsapp" | "other_inapp" | "browser";
+
 export type UserRow = {
   id: string;
   token_hash: string;
@@ -28,6 +30,9 @@ export type UserRow = {
   created_at: number;
   last_seen_at: number;
   deleted_at: number | null;
+  /** Set only for accounts created after the ephemeral/cookie feature. */
+  browser_kind?: BrowserKind | null;
+  ephemeral?: number;
 };
 
 export type AccountSnapshot = {
@@ -140,7 +145,15 @@ function sanitizeAvatarJson(raw: unknown): string | null {
 
 export function bootstrapAccount(
   db: SocialDb,
-  input: { deviceToken?: string; displayName?: string; avatar?: unknown } = {},
+  input: {
+    deviceToken?: string;
+    displayName?: string;
+    avatar?: unknown;
+    /** Client heuristic: incognito / in-app WebView. Stored only on INSERT. */
+    ephemeral?: boolean;
+    /** Server UA classifier. Stored only on INSERT (NULL = pre-feature legacy). */
+    browserKind?: BrowserKind | null;
+  } = {},
   now = Date.now(),
 ): AccountSnapshot {
   if (input.deviceToken) {
@@ -165,14 +178,38 @@ export function bootstrapAccount(
   const tokenHash = sha256Hex(deviceToken);
   const displayName = sanitizeDisplayName(input.displayName);
   const avatarJson = sanitizeAvatarJson(input.avatar);
+  const ephemeral = input.ephemeral ? 1 : 0;
+  // New accounts always get a browser_kind (feature cutoff = column non-NULL).
+  const browserKind: BrowserKind = input.browserKind ?? "browser";
 
-  db.prepare(
-    `INSERT INTO users (
-       id, token_hash, display_name, handle, handle_lower,
-       handle_changed_at, handle_changes, hide_presence, avatar_json,
-       created_at, last_seen_at, deleted_at
-     ) VALUES (?, ?, ?, NULL, NULL, NULL, 0, 0, ?, ?, ?, NULL)`,
-  ).run(userId, tokenHash, displayName, avatarJson, now, now);
+  const cols = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+  const names = new Set(cols.map((c) => c.name));
+  if (names.has("browser_kind") && names.has("ephemeral")) {
+    db.prepare(
+      `INSERT INTO users (
+         id, token_hash, display_name, handle, handle_lower,
+         handle_changed_at, handle_changes, hide_presence, avatar_json,
+         created_at, last_seen_at, deleted_at, browser_kind, ephemeral
+       ) VALUES (?, ?, ?, NULL, NULL, NULL, 0, 0, ?, ?, ?, NULL, ?, ?)`,
+    ).run(
+      userId,
+      tokenHash,
+      displayName,
+      avatarJson,
+      now,
+      now,
+      browserKind,
+      ephemeral,
+    );
+  } else {
+    db.prepare(
+      `INSERT INTO users (
+         id, token_hash, display_name, handle, handle_lower,
+         handle_changed_at, handle_changes, hide_presence, avatar_json,
+         created_at, last_seen_at, deleted_at
+       ) VALUES (?, ?, ?, NULL, NULL, NULL, 0, 0, ?, ?, ?, NULL)`,
+    ).run(userId, tokenHash, displayName, avatarJson, now, now);
+  }
 
   const user = findUserById(db, userId)!;
   return toAccountSnapshot(db, user, deviceToken);

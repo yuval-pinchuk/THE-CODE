@@ -1,6 +1,7 @@
-import type { Express, NextFunction, Request, Response } from "express";
+import type { Express, Request, Response } from "express";
 import { getSocialDb } from "../db/index.js";
-import { findUserByToken, touchLastSeen, type UserRow } from "../social/account.js";
+import type { UserRow } from "../social/account.js";
+import { requireGiftAuth } from "../social/deviceAuth.js";
 import { clientIp } from "../clientIp.js";
 import {
   allowGiftRequest,
@@ -11,36 +12,13 @@ import { redeemGiftCode } from "./codes.js";
 
 type AuthedRequest = Request & { socialUser?: UserRow };
 
-function bearerToken(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || typeof header !== "string") return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1]?.trim() || null;
-}
-
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = bearerToken(req);
-  if (!token) {
-    res.status(401).json({ ok: false, code: "unauthorized" });
-    return;
-  }
-  const user = findUserByToken(getSocialDb(), token);
-  if (!user) {
-    res.status(401).json({ ok: false, code: "unauthorized" });
-    return;
-  }
-  touchLastSeen(getSocialDb(), user.id);
-  req.socialUser = user;
-  next();
-}
-
 function sendRateLimited(res: Response, retryAfter: number): void {
   res.setHeader("Retry-After", String(retryAfter));
   res.status(429).json({ ok: false, code: "rate_limited", retry_after: retryAfter });
 }
 
 export function mountGiftRoutes(app: Express): void {
-  app.post("/api/gift-codes/redeem", requireAuth, (req: AuthedRequest, res) => {
+  app.post("/api/gift-codes/redeem", requireGiftAuth, (req: AuthedRequest, res) => {
     const user = req.socialUser!;
     const ip = clientIp(req);
     const now = Date.now();

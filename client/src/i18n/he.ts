@@ -1062,4 +1062,10 @@ export const hebrew: Record<MessageKey, string> = {
   dailyShareSolved: "Nine Lock · אתגר יומי {n}\nנפתר ב־{t} · {g} ניחושים\n{grid}",
   dailyShareGaveUp: "Nine Lock · אתגר יומי {n}\nהניסיון הסתיים בלי פתרון · {g} ניחושים\n{grid}",
   dailyShareStreakSuffix: "\n🔥 רצף: {n}",
+  ephemeralBannerBody:
+    "נראה שהדפדפן הזה לא שומר נתונים, ולכן הכינוי עלול ללכת לאיבוד. כדאי לפתוח את Nine Lock בדפדפן הרגיל או באפליקציה.",
+  ephemeralOpenBrowser: "פתיחה בדפדפן",
+  ephemeralCopyLink: "העתקת הקישור",
+  ephemeralPasteSafari: "להדביק ב-Safari",
+  ephemeralLinkCopied: "הקישור הועתק",
 };

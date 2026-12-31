@@ -675,9 +675,19 @@ describe("privacy policy update notice", () => {
       path.join(repoRoot, "client/src/styles/global.css"),
       "utf8",
     );
+    const copyBlock = css.slice(
+      css.indexOf(".nl-privacy-notice__copy"),
+      css.indexOf(".nl-privacy-notice__link"),
+    );
+    assert.match(copyBlock, /flex:\s*1 1 auto/);
+    assert.match(copyBlock, /min-width:\s*0/);
+    assert.doesNotMatch(copyBlock, /white-space:\s*nowrap/);
+    assert.doesNotMatch(copyBlock, /text-overflow:\s*ellipsis/);
+    assert.doesNotMatch(copyBlock, /overflow:\s*hidden/);
     assert.match(css, /\.nl-privacy-notice__link[\s\S]*?width:\s*auto/);
     assert.match(css, /\.nl-privacy-notice__link[\s\S]*?flex:\s*0 0 auto/);
-    assert.match(css, /@media \(max-width: 360px\)[\s\S]*?flex-wrap:\s*nowrap/);
+    assert.match(css, /\.nl-privacy-notice__close[\s\S]*?width:\s*auto/);
+    assert.match(css, /\.nl-privacy-notice__close[\s\S]*?flex:\s*0 0 auto/);
   });
 });
 

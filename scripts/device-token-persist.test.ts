@@ -201,3 +201,57 @@ describe("source guards", () => {
     );
   });
 });
+
+describe("stale/revoked token replacement (PR #150 regression)", () => {
+  test("replaces stale token when expectedPrevious matches the token sent to bootstrap", () => {
+    writeDeviceToken("tok-stale");
+    // Without expectedPrevious (parallel boot from empty), still refuses to clobber:
+    assert.equal(persistBootstrapDeviceToken("tok-race"), false);
+    assert.equal(readDeviceToken(), "tok-stale");
+
+    // When bootstrap explicitly sent tok-stale and server rejected it with a fresh token:
+    assert.equal(persistBootstrapDeviceToken("tok-fresh", "tok-stale"), true);
+    assert.equal(readDeviceToken(), "tok-fresh");
+  });
+
+  test("parallel stale-token boots still do not clobber the first replacement", () => {
+    writeDeviceToken("tok-stale");
+    // Boot A wins and replaces tok-stale -> tok-new-a
+    assert.equal(persistBootstrapDeviceToken("tok-new-a", "tok-stale"), true);
+    assert.equal(readDeviceToken(), "tok-new-a");
+    // Boot B (which also sent tok-stale) returns later with tok-new-b -> must NOT clobber tok-new-a
+    assert.equal(persistBootstrapDeviceToken("tok-new-b", "tok-stale"), false);
+    assert.equal(readDeviceToken(), "tok-new-a");
+  });
+
+  test("server-side token invalidation (e.g. account deleted) un-wedges browser on next boot", () => {
+    const db = getSocialDb();
+    const first = bootstrapAccount(db, {});
+    assert.ok(first.deviceToken);
+    writeDeviceToken(first.deviceToken!);
+
+    // Simulate token invalidation (account deleted or recovered on another device).
+    db.prepare("DELETE FROM users WHERE id = ?").run(first.userId);
+
+    const sentToken = readDeviceToken();
+    const second = bootstrapAccount(db, { deviceToken: sentToken! });
+    assert.ok(second.deviceToken);
+    assert.notEqual(second.userId, first.userId);
+    assert.equal(persistBootstrapDeviceToken(second.deviceToken!, sentToken), true);
+    assert.equal(readDeviceToken(), second.deviceToken);
+
+    // Subsequent boot recognizes the replacement token instead of minting another guest.
+    const third = bootstrapAccount(db, { deviceToken: readDeviceToken()! });
+    assert.equal(third.userId, second.userId);
+    assert.equal(third.deviceToken, undefined);
+  });
+
+  test("SettingsScreen gift-redeem bootstrap also uses persistBootstrapDeviceToken", () => {
+    const settings = readFileSync(
+      path.join(repoRoot, "client/src/components/SettingsScreen.tsx"),
+      "utf8",
+    );
+    assert.doesNotMatch(settings, /if\s*\(boot\.deviceToken\)\s*writeDeviceToken\(/);
+    assert.match(settings, /persistBootstrapDeviceToken\(boot\.deviceToken/);
+  });
+});

@@ -16,12 +16,20 @@ export function writeDeviceToken(token: string): void {
 
 /**
  * Persist a bootstrap-issued device token without clobbering a different token
- * already saved in this browser. Recovery/delete must clearDeviceToken() first.
- * Returns true when the local token matches `token` after the call.
+ * already saved in this browser.
+ *
+ * When `expectedPrevious` is passed (the token sent to /api/account/bootstrap
+ * that the server rejected as unknown/revoked), replacing that exact stale token
+ * is allowed so the browser does not stay wedged in a 401/orphan-mint loop.
+ * Parallel boots that already stored a third token are still protected because
+ * `existing !== expectedPrevious`.
  */
-export function persistBootstrapDeviceToken(token: string): boolean {
+export function persistBootstrapDeviceToken(
+  token: string,
+  expectedPrevious: string | null = null,
+): boolean {
   const existing = readDeviceToken();
-  if (existing && existing !== token) {
+  if (existing && existing !== token && existing !== expectedPrevious) {
     return false;
   }
   writeDeviceToken(token);

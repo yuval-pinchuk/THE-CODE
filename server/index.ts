@@ -1014,7 +1014,7 @@ app.use("/api", (req, res, next) => {
     );
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-Session-Token",
+      "Content-Type, Authorization, X-Session-Token, X-Requested-With, X-NineLock-Client",
     );
   }
   if (req.method === "OPTIONS") {

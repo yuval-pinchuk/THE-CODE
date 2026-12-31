@@ -12,8 +12,8 @@ const dataSafety = readFileSync(path.join(root, "docs/legal/play-data-safety-dra
 
 test("bilingual privacy header format is preserved for legal tests", () => {
   assert.match(privacy, /^# Nine Lock privacy policy \/ מדיניות הפרטיות של Nine Lock/m);
-  assert.match(privacy, /\*\*Effective date:\*\* 15 December 2026/);
-  assert.match(privacy, /\*\*תאריך תחולה:\*\* 15 בדצמבר 2026/);
+  assert.match(privacy, /\*\*Effective date:\*\* 31\.12\.2026/);
+  assert.match(privacy, /\*\*תאריך תחולה:\*\* 31\.12\.2026/);
   assert.match(privacy, /\*\*Publisher and data controller:\*\* Yuval Pinchuk/);
   assert.match(privacy, /^## English/m);
   assert.match(privacy, /^## עברית/m);

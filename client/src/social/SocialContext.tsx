@@ -25,6 +25,7 @@ import {
   readDeviceToken,
   writeSocialUserId,
 } from "./storage";
+import { detectEphemeralSession } from "./ephemeralSession";
 
 type SocketLike = {
   connected: boolean;
@@ -148,13 +149,18 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     setPendingAchievements((prev) => prev.filter((p) => !drop.has(p.id)));
   }, []);
 
-  const applyAccount = useCallback((snapshot: AccountSnapshot) => {
-    // A late parallel bootstrap can mint a second guest. Never replace a token
-    // this browser already owns — recovery/delete clear first.
-    if (snapshot.deviceToken) {
-      const kept = persistBootstrapDeviceToken(snapshot.deviceToken);
-      if (!kept) return;
-    }
+  const applyAccount = useCallback(
+    (snapshot: AccountSnapshot, expectedPreviousToken: string | null = null) => {
+      // A late parallel bootstrap can mint a second guest. Never replace a token
+      // this browser already owns — unless the server rejected the exact token we
+      // just sent (revoked/deleted) and issued a replacement.
+      if (snapshot.deviceToken) {
+        const kept = persistBootstrapDeviceToken(
+          snapshot.deviceToken,
+          expectedPreviousToken,
+        );
+        if (!kept) return;
+      }
     setAccount(snapshot);
     writeSocialUserId(snapshot.userId);
     // Keep ofiny_name in sync with @handle so rooms/rejoins use one identity.
@@ -225,15 +231,18 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const refreshAccount = useCallback(async () => {
     const gen = ++bootstrapGenRef.current;
     try {
+      const sentToken = readDeviceToken();
       const displayName = safeLocalStorage.getItem(NAME_KEY) || undefined;
+      const ephemeral = await detectEphemeralSession();
       const snapshot = await bootstrapAccount({
-        deviceToken: readDeviceToken() || undefined,
+        deviceToken: sentToken || undefined,
         displayName,
         avatar: avatarRef.current,
+        ephemeral,
       });
       // Drop superseded in-flight boots (Strict Mode remount, HandleModal, etc.).
       if (gen !== bootstrapGenRef.current) return null;
-      applyAccount(snapshot);
+      applyAccount(snapshot, sentToken);
       return snapshot;
     } catch {
       return null;

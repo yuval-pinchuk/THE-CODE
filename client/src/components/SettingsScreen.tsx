@@ -49,6 +49,7 @@ import { CopyIcon } from "../social/icons";
 import { useSocialOptional } from "../social/SocialContext";
 import {
   clearDeviceToken,
+  persistBootstrapDeviceToken,
   readDeviceToken,
   writeDeviceToken,
   writeSocialUserId,
@@ -340,7 +341,7 @@ export default function SettingsScreen({ mode, myTurn, onClose, onHowToPlay, onC
         if (err instanceof SocialApiError && err.code === "unauthorized") {
           const token = readDeviceToken();
           const boot = await bootstrapAccount(token ? { deviceToken: token } : {});
-          if (boot.deviceToken) writeDeviceToken(boot.deviceToken);
+          if (boot.deviceToken) persistBootstrapDeviceToken(boot.deviceToken, token);
           if (social) {
             social.authSocket();
             void social.refreshAccount();

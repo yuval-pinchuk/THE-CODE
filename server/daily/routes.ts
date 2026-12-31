@@ -1,6 +1,7 @@
-import type { Express, NextFunction, Request, Response } from "express";
+import type { Express, Request, Response } from "express";
 import { getSocialDb } from "../db/index.js";
-import { findUserByToken, touchLastSeen, type UserRow } from "../social/account.js";
+import type { UserRow } from "../social/account.js";
+import { requireAuth } from "../social/deviceAuth.js";
 import {
   getDailyLeaderboard,
   getDailyStatus,
@@ -17,29 +18,6 @@ import {
 } from "./archive.js";
 
 type AuthedRequest = Request & { socialUser?: UserRow };
-
-function bearerToken(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || typeof header !== "string") return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1]?.trim() || null;
-}
-
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = bearerToken(req);
-  if (!token) {
-    res.status(401).json({ code: "unauthorized" });
-    return;
-  }
-  const user = findUserByToken(getSocialDb(), token);
-  if (!user) {
-    res.status(401).json({ code: "unauthorized" });
-    return;
-  }
-  touchLastSeen(getSocialDb(), user.id);
-  req.socialUser = user;
-  next();
-}
 
 function sendErr(res: Response, err: DailyErr): void {
   const body: Record<string, unknown> = { code: err.code };

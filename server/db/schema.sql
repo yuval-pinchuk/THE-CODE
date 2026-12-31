@@ -22,7 +22,13 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_json TEXT,
   created_at INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  deleted_at INTEGER,
+  -- Set only for accounts created after the cookie/ephemeral feature (NULL = legacy).
+  browser_kind TEXT CHECK (
+    browser_kind IS NULL
+    OR browser_kind IN ('app', 'whatsapp', 'other_inapp', 'browser')
+  ),
+  ephemeral INTEGER NOT NULL DEFAULT 0 CHECK (ephemeral IN (0, 1))
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_handle_lower
@@ -411,7 +417,7 @@ CREATE TABLE IF NOT EXISTS gift_codes (
 CREATE TABLE IF NOT EXISTS gift_code_redemptions (
   id          TEXT PRIMARY KEY,                     -- redemption_id returned to the client (UUID)
   code        TEXT NOT NULL REFERENCES gift_codes(code),
-  user_id     TEXT NOT NULL REFERENCES users(id),   -- social account id from the Bearer device token
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   coins       INTEGER NOT NULL,                     -- snapshot of gift_codes.coins at redemption
   redeemed_at INTEGER NOT NULL,
   UNIQUE (code, user_id)                            -- one redemption per code per player
@@ -419,3 +425,11 @@ CREATE TABLE IF NOT EXISTS gift_code_redemptions (
 
 CREATE INDEX IF NOT EXISTS ix_gift_code_redemptions_user
   ON gift_code_redemptions(user_id, redeemed_at);
+
+-- Nine Lock · Durable device-token cookie + ephemeral handle release (2026-12-31)
+-- Additive + idempotent. Fresh installs get columns on CREATE TABLE users above;
+-- existing production DBs get them via ensureColumn() in migrateSocialDb().
+-- browser_kind NULL = pre-feature account (never auto-released).
+-- ephemeral=1 marks client-detected temporary/in-app sessions eligible for release.
+-- Index ix_users_ephemeral_release is created in migrateSocialDb() AFTER ensureColumn
+-- so existing production DBs (CREATE TABLE IF NOT EXISTS) do not fail on boot.

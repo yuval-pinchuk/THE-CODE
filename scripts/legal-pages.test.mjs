@@ -88,10 +88,22 @@ test("dockerignore keeps docs/legal in the Fly image context", () => {
 
 test("GET /privacy and /terms are public HTML pages", async () => {
   const pages = [
-    ["/privacy", "Nine Lock privacy policy / מדיניות הפרטיות של Nine Lock", "Yuval Pinchuk"],
-    ["/terms", "Nine Lock terms of service / תנאי השימוש של Nine Lock", "State of Israel"],
+    [
+      "/privacy",
+      "Nine Lock privacy policy / מדיניות הפרטיות של Nine Lock",
+      "Yuval Pinchuk",
+      "31.12.2026",
+      "31.12.2026",
+    ],
+    [
+      "/terms",
+      "Nine Lock terms of service / תנאי השימוש של Nine Lock",
+      "State of Israel",
+      "15 December 2026",
+      "15 בדצמבר 2026",
+    ],
   ];
-  for (const [route, title, phrase] of pages) {
+  for (const [route, title, phrase, enDate, heDate] of pages) {
     const res = await fetch(url + route, { redirect: "manual" });
     assert.equal(res.status, 200);
     const type = res.headers.get("content-type") ?? "";
@@ -103,8 +115,18 @@ test("GET /privacy and /terms are public HTML pages", async () => {
     assert.ok(body.includes(phrase), route);
     assert.match(body, /<meta charset="utf-8">/);
     assert.match(body, /name="viewport"/);
-    assert.match(body, /<p dir="ltr"><strong>Effective date:<\/strong> 15 December 2026<\/p>/);
-    assert.match(body, /<p lang="he" dir="rtl"><strong>תאריך תחולה:<\/strong> 15 בדצמבר 2026<\/p>/);
+    assert.match(
+      body,
+      new RegExp(
+        `<p dir="ltr"><strong>Effective date:</strong> ${enDate.replace(/\./g, "\\.")}</p>`,
+      ),
+    );
+    assert.match(
+      body,
+      new RegExp(
+        `<p lang="he" dir="rtl"><strong>תאריך תחולה:</strong> ${heDate.replace(/\./g, "\\.")}</p>`,
+      ),
+    );
     assert.doesNotMatch(body, /first published/);
     assert.doesNotMatch(body, /Render/i);
   }

@@ -514,8 +514,13 @@ test("polish M-08: bilingual legal header lines are split by language with expli
     const html = legalPageHtml(f);
     const head = html.slice(html.indexOf("<main>"), html.indexOf("<hr>"));
     assert.doesNotMatch(head, /Effective date \/ תאריך תחולה/, f);
-    assert.match(head, /<p dir="ltr"><strong>Effective date:<\/strong> 15 December 2026<\/p>/, f);
-    assert.match(head, /<p lang="he" dir="rtl"><strong>תאריך תחולה:<\/strong> 15 בדצמבר 2026<\/p>/, f);
+    if (f === "privacy-policy.md") {
+      assert.match(head, /<p dir="ltr"><strong>Effective date:<\/strong> 31\.12\.2026<\/p>/, f);
+      assert.match(head, /<p lang="he" dir="rtl"><strong>תאריך תחולה:<\/strong> 31\.12\.2026<\/p>/, f);
+    } else {
+      assert.match(head, /<p dir="ltr"><strong>Effective date:<\/strong> 15 December 2026<\/p>/, f);
+      assert.match(head, /<p lang="he" dir="rtl"><strong>תאריך תחולה:<\/strong> 15 בדצמבר 2026<\/p>/, f);
+    }
     for (const p of head.match(/<p[^>]*>.*?<\/p>/g) ?? []) {
       const text = p.replace(/<[^>]*>/g, "");
       // The label of each header line is in one language only, and the line has that language's dir.

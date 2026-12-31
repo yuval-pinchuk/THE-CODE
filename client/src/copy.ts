@@ -1065,6 +1065,13 @@ export const copy = {
   dailyShareSolved: "Nine Lock · Daily Challenge {n}\nSolved in {t} · {g} guesses\n{grid}",
   dailyShareGaveUp: "Nine Lock · Daily Challenge {n}\nAttempt ended unsolved · {g} guesses\n{grid}",
   dailyShareStreakSuffix: "\n🔥 Streak: {n}",
+  /** Prodmon Option 2 — exact English copy. */
+  ephemeralBannerBody:
+    "This browser may not keep your data, so your nickname could be lost. Open Nine Lock in your regular browser or in the app.",
+  ephemeralOpenBrowser: "Open in browser",
+  ephemeralCopyLink: "Copy link",
+  ephemeralPasteSafari: "Paste it in Safari",
+  ephemeralLinkCopied: "Link copied",
 } as const;
 
 export type MessageKey = keyof typeof copy;

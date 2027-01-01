@@ -54,7 +54,7 @@ const GIFT_FLOOD_LIMIT = 20;
 
 export const INVITE_WINDOW_MS = 10 * 60_000;
 export const INVITE_USER_LIMIT = 30;
-export const INVITE_IP_LIMIT = 60;
+export const INVITE_IP_LIMIT = 100;
 export const INVITE_DECLINE_COOLDOWN_MS = 10 * 60_000;
 export const INVITE_REPEAT_DEDUPE_MS = 2_000;
 
@@ -62,17 +62,20 @@ export const HANDLE_WINDOW_MS = 10 * 60_000;
 export const HANDLE_USER_LIMIT = 5;
 export const HANDLE_IP_LIMIT = 20;
 
-export const SOCKET_CONN_PER_IP = 10;
+export const SOCKET_CONN_PER_IP = 50;
 export const ROOM_CREATE_WINDOW_MS = 60_000;
 export const ROOM_CREATE_LIMIT = 5;
+export const ROOM_CREATE_IP_LIMIT = 50;
 export const ROOM_JOIN_WINDOW_MS = 60_000;
 export const ROOM_JOIN_LIMIT = 10;
+export const ROOM_JOIN_IP_LIMIT = 100;
 export const MATCH_FIND_WINDOW_MS = 60_000;
 export const MATCH_FIND_LIMIT = 10;
+export const MATCH_FIND_IP_LIMIT = 100;
 /** General socket events: generous enough for play, ping, and reconnect. */
 export const SOCKET_EVENT_WINDOW_MS = 10_000;
 export const SOCKET_EVENT_SOCKET_LIMIT = 60;
-export const SOCKET_EVENT_IP_LIMIT = 200;
+export const SOCKET_EVENT_IP_LIMIT = 1000;
 
 export const ROOM_CODE_FAIL_WINDOW_MS = 10 * 60_000;
 export const ROOM_CODE_FAIL_LIMIT = 5;
@@ -197,11 +200,11 @@ export function pruneRateLimitBuckets(now = Date.now()): void {
   pruneTokenMap(socketEventSocketBuckets, SOCKET_EVENT_SOCKET_LIMIT, SOCKET_EVENT_WINDOW_MS, now);
   pruneTokenMap(socketEventIpBuckets, SOCKET_EVENT_IP_LIMIT, SOCKET_EVENT_WINDOW_MS, now);
   pruneTokenMap(roomCreateSocketBuckets, ROOM_CREATE_LIMIT, ROOM_CREATE_WINDOW_MS, now);
-  pruneTokenMap(roomCreateIpBuckets, ROOM_CREATE_LIMIT, ROOM_CREATE_WINDOW_MS, now);
+  pruneTokenMap(roomCreateIpBuckets, ROOM_CREATE_IP_LIMIT, ROOM_CREATE_WINDOW_MS, now);
   pruneTokenMap(roomJoinSocketBuckets, ROOM_JOIN_LIMIT, ROOM_JOIN_WINDOW_MS, now);
-  pruneTokenMap(roomJoinIpBuckets, ROOM_JOIN_LIMIT, ROOM_JOIN_WINDOW_MS, now);
+  pruneTokenMap(roomJoinIpBuckets, ROOM_JOIN_IP_LIMIT, ROOM_JOIN_WINDOW_MS, now);
   pruneTokenMap(matchFindSocketBuckets, MATCH_FIND_LIMIT, MATCH_FIND_WINDOW_MS, now);
-  pruneTokenMap(matchFindIpBuckets, MATCH_FIND_LIMIT, MATCH_FIND_WINDOW_MS, now);
+  pruneTokenMap(matchFindIpBuckets, MATCH_FIND_IP_LIMIT, MATCH_FIND_WINDOW_MS, now);
   for (const [key, at] of inviteRepeatAt) {
     if (now - at > INVITE_REPEAT_DEDUPE_MS) inviteRepeatAt.delete(key);
   }
@@ -444,7 +447,7 @@ export function allowRoomCreate(
     socketId,
     ip,
     ROOM_CREATE_LIMIT,
-    ROOM_CREATE_LIMIT,
+    ROOM_CREATE_IP_LIMIT,
     ROOM_CREATE_WINDOW_MS,
     now,
   );
@@ -461,7 +464,7 @@ export function allowRoomJoinByCode(
     socketId,
     ip,
     ROOM_JOIN_LIMIT,
-    ROOM_JOIN_LIMIT,
+    ROOM_JOIN_IP_LIMIT,
     ROOM_JOIN_WINDOW_MS,
     now,
   );
@@ -478,7 +481,7 @@ export function allowMatchFind(
     socketId,
     ip,
     MATCH_FIND_LIMIT,
-    MATCH_FIND_LIMIT,
+    MATCH_FIND_IP_LIMIT,
     MATCH_FIND_WINDOW_MS,
     now,
   );

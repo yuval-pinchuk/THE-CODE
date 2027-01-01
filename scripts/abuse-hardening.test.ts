@@ -28,6 +28,7 @@ import {
   INVITE_IP_LIMIT,
   INVITE_USER_LIMIT,
   INVITE_WINDOW_MS,
+  MATCH_FIND_IP_LIMIT,
   MATCH_FIND_LIMIT,
   MATCH_FIND_WINDOW_MS,
   pruneRateLimitBuckets,
@@ -35,8 +36,10 @@ import {
   resetRateLimitsForTests,
   ROOM_CODE_FAIL_LIMIT,
   ROOM_CODE_LOCKOUT_MS,
+  ROOM_CREATE_IP_LIMIT,
   ROOM_CREATE_LIMIT,
   ROOM_CREATE_WINDOW_MS,
+  ROOM_JOIN_IP_LIMIT,
   ROOM_JOIN_LIMIT,
   ROOM_JOIN_WINDOW_MS,
   SOCKET_CONN_PER_IP,
@@ -181,24 +184,50 @@ describe("socket limiters", () => {
       assert.equal(allowRoomCreate("sock-c", ip, now).ok, true);
     }
     assert.equal(allowRoomCreate("sock-c", ip, now).ok, false);
+    assert.equal(allowRoomCreate("sock-c2", ip, now).ok, true);
     assert.equal(allowRoomCreate("sock-c", ip, now + ROOM_CREATE_WINDOW_MS).ok, true);
+
+    resetRateLimitsForTests();
+    for (let i = 0; i < ROOM_CREATE_IP_LIMIT; i += 1) {
+      assert.equal(allowRoomCreate(`sock-cip-${i}`, ip, now).ok, true);
+    }
+    assert.equal(allowRoomCreate("sock-cip-extra", ip, now).ok, false);
+    assert.equal(allowRoomCreate("sock-cip-extra", "203.0.113.22", now).ok, true);
+    assert.equal(allowRoomCreate("sock-cip-extra", ip, now + ROOM_CREATE_WINDOW_MS).ok, true);
 
     resetRateLimitsForTests();
     for (let i = 0; i < ROOM_JOIN_LIMIT; i += 1) {
       assert.equal(allowRoomJoinByCode("sock-j", ip, now).ok, true);
     }
     assert.equal(allowRoomJoinByCode("sock-j", ip, now).ok, false);
-    assert.equal(allowRoomJoinByCode("sock-other", ip, now).ok, false);
+    // Per-IP join bucket is 10x the per-socket bucket, so another socket on the same IP still passes.
+    assert.equal(allowRoomJoinByCode("sock-other", ip, now).ok, true);
     // Per-socket bucket is independent of IP; a fresh socket on another IP is allowed.
     assert.equal(allowRoomJoinByCode("sock-j2", "203.0.113.21", now).ok, true);
     assert.equal(allowRoomJoinByCode("sock-j", ip, now + ROOM_JOIN_WINDOW_MS).ok, true);
+
+    resetRateLimitsForTests();
+    for (let i = 0; i < ROOM_JOIN_IP_LIMIT; i += 1) {
+      assert.equal(allowRoomJoinByCode(`sock-jip-${i}`, ip, now).ok, true);
+    }
+    assert.equal(allowRoomJoinByCode("sock-jip-extra", ip, now).ok, false);
+    assert.equal(allowRoomJoinByCode("sock-jip-extra", "203.0.113.23", now).ok, true);
+    assert.equal(allowRoomJoinByCode("sock-jip-extra", ip, now + ROOM_JOIN_WINDOW_MS).ok, true);
 
     resetRateLimitsForTests();
     for (let i = 0; i < MATCH_FIND_LIMIT; i += 1) {
       assert.equal(allowMatchFind("sock-m", ip, now).ok, true);
     }
     assert.equal(allowMatchFind("sock-m", ip, now).ok, false);
+    assert.equal(allowMatchFind("sock-m2", ip, now).ok, true);
     assert.equal(allowMatchFind("sock-m", ip, now + MATCH_FIND_WINDOW_MS).ok, true);
+
+    resetRateLimitsForTests();
+    for (let i = 0; i < MATCH_FIND_IP_LIMIT; i += 1) {
+      assert.equal(allowMatchFind(`sock-mip-${i}`, ip, now).ok, true);
+    }
+    assert.equal(allowMatchFind("sock-mip-extra", ip, now).ok, false);
+    assert.equal(allowMatchFind("sock-mip-extra", ip, now + MATCH_FIND_WINDOW_MS).ok, true);
   });
 
   test("room-code lockout after 5 misses, keyed by IP+user, lifts after 10 minutes", () => {

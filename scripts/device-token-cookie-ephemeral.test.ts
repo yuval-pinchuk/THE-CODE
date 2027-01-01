@@ -515,6 +515,53 @@ describe("Option 2 — browser kind + auto-release + banner", () => {
     assert.equal(findUserById(db, legacyUser.id)!.handle, "legacy_9");
   });
 
+  test("auto-release: more than 10 games, DMs, or a recovery code block release", () => {
+    const db = getSocialDb();
+    const now = Date.now();
+    const idle = now - EPHEMERAL_HANDLE_IDLE_MS - 1000;
+
+    function qualify(handle: string) {
+      const snap = bootstrapAccount(
+        db,
+        { ephemeral: true, browserKind: "browser", displayName: handle },
+        now - EPHEMERAL_HANDLE_IDLE_MS - 60_000,
+      );
+      const user = findUserByToken(db, snap.deviceToken!)!;
+      assert.equal(setHandle(db, user, handle, now - 50_000).ok, true);
+      db.prepare(`UPDATE users SET last_seen_at = ? WHERE id = ?`).run(idle, user.id);
+      return findUserById(db, user.id)!;
+    }
+
+    const gamesUser = qualify("games_blk");
+    for (let i = 0; i < 11; i += 1) {
+      db.prepare(
+        `INSERT INTO match_stat_events (
+           match_id, user_id, mode, outcome, started_at, gold_guess_medals, silver_guess_medals
+         ) VALUES (?, ?, 'multiplayer', 'solved', ?, 0, 0)`,
+      ).run(`m-${gamesUser.id}-${i}`, gamesUser.id, now);
+    }
+    runEphemeralHandleRelease(db, now);
+    assert.equal(findUserById(db, gamesUser.id)!.handle, "games_blk");
+
+    const dmUser = qualify("dm_blkxx");
+    const peer = bootstrapAccount(db, { displayName: "Peer" }, now);
+    const peerUser = findUserByToken(db, peer.deviceToken!)!;
+    db.prepare(
+      `INSERT INTO direct_messages (
+         id, sender_id, recipient_id, kind, body, created_at, expires_at
+       ) VALUES (?, ?, ?, 'text', 'hi', ?, ?)`,
+    ).run(`dm-${dmUser.id}`, dmUser.id, peerUser.id, now, now + 86_400_000);
+    runEphemeralHandleRelease(db, now);
+    assert.equal(findUserById(db, dmUser.id)!.handle, "dm_blkxx");
+
+    const recUser = qualify("rec_blkx");
+    db.prepare(
+      `INSERT INTO recovery_tokens (user_id, code_hash, created_at) VALUES (?, ?, ?)`,
+    ).run(recUser.id, `hash-${recUser.id}`, now);
+    runEphemeralHandleRelease(db, now);
+    assert.equal(findUserById(db, recUser.id)!.handle, "rec_blkx");
+  });
+
   test("banner detection logic + exact copy keys", async () => {
     assert.equal(
       copy.ephemeralBannerBody,

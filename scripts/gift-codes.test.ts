@@ -209,6 +209,29 @@ describe("gift rate limit", () => {
     // Success-like keys do not use failure buckets; flood still allows.
     assert.equal(allowGiftRequest(ip, now).ok, true);
   });
+
+  test("lockout is keyed by account+IP so NAT neighbors are not locked", () => {
+    const now = Date.now();
+    const ip = "9.9.9.9";
+    for (let i = 0; i < 5; i += 1) {
+      assert.equal(recordGiftFailure("user-a", ip, now + i).ok, true);
+    }
+    assert.equal(recordGiftFailure("user-a", ip, now + 10).ok, false);
+    assert.equal(checkGiftLockout("user-a", ip, now + 11).ok, false);
+    // Same IP, different account: still allowed.
+    assert.equal(checkGiftLockout("user-b", ip, now + 11).ok, true);
+    assert.equal(recordGiftFailure("user-b", ip, now + 12).ok, true);
+    // Same account, different IP: still allowed.
+    assert.equal(checkGiftLockout("user-a", "8.8.8.8", now + 11).ok, true);
+    // Window pass: after 30 minutes the pair unlocks.
+    assert.equal(checkGiftLockout("user-a", ip, now + 10 + 30 * 60_000 + 1).ok, true);
+    // Flood ceiling remains 20/min per IP.
+    for (let i = 0; i < 20; i += 1) {
+      assert.equal(allowGiftRequest("4.4.4.4", now + i).ok, true);
+    }
+    assert.equal(allowGiftRequest("4.4.4.4", now + 21).ok, false);
+    assert.equal(allowGiftRequest("4.4.4.4", now + 60_000 + 22).ok, true);
+  });
 });
 
 describe("gift client economy", () => {

@@ -257,6 +257,26 @@ export function acceptRoomInvite(
   return { ok: true, roomCode: invite.room_code };
 }
 
+/** True when this sender's last invite to the recipient was declined inside `windowMs`. */
+export function recentlyDeclinedInvite(
+  db: SocialDb,
+  senderId: string,
+  recipientId: string,
+  now = Date.now(),
+  windowMs = 10 * 60_000,
+): boolean {
+  const row = db
+    .prepare(
+      `SELECT responded_at AS at FROM room_invites
+       WHERE sender_id = ? AND recipient_id = ? AND status = 'declined'
+       ORDER BY responded_at DESC
+       LIMIT 1`,
+    )
+    .get(senderId, recipientId) as { at: number | null } | undefined;
+  if (!row || row.at == null) return false;
+  return now - row.at < windowMs;
+}
+
 export function declineRoomInvite(
   db: SocialDb,
   me: UserRow,

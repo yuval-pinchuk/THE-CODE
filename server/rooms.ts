@@ -42,6 +42,7 @@ import {
   settleRoundForAbsentees,
 } from "./settlements.js";
 import { INVITE_TTL_MS } from "../shared/dm.js";
+import { isLoopbackIp } from "./clientIp.js";
 import { getSocialDb } from "./db/index.js";
 import { recordMatchStats } from "./social/stats.js";
 import { evaluateAchievements } from "./social/achievements.js";
@@ -220,7 +221,14 @@ export interface Room {
   knownAvatars: Map<string, AvatarConfig>;
   /** In-memory room chat (multiplayer only). Cleared when the room is deleted. */
   chat?: import("./chat.js").RoomChatState;
+  /** Social account that created the room, when the socket was authenticated. */
+  createdBySocialUserId: string | null;
+  /** Client IP that created the room (unauthenticated cap fallback). */
+  createdByIp: string | null;
 }
+
+/** Max still-open multiplayer rooms one creator may hold. */
+export const MAX_OPEN_ROOMS_PER_CREATOR = 2;
 
 const rooms = new Map<string, Room>();
 const NOTICE_TTL_MS = 60_000;
@@ -1540,6 +1548,8 @@ function rehydrateVsComputerRoom(
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
+    createdBySocialUserId: null,
+    createdByIp: null,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return denyKnown(settingsError);
@@ -1705,9 +1715,11 @@ export function joinRoom(
   vsBackupRaw?: unknown,
   avatarRaw?: unknown,
   socialUserIdRaw?: unknown,
+  creatorIpRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   const socialUserId = normalizeSocialUserId(socialUserIdRaw);
+  const creatorIp = normalizeCreatorIp(creatorIpRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -1793,6 +1805,8 @@ export function joinRoom(
   }
 
   if (!room) {
+    const capped = denyIfCreatorAtRoomCap(socialUserId, creatorIp);
+    if (capped) return capped;
     const playerId = randomUUID();
     const player = newPlayer(playerId, name, socketId, deviceId);
     room = {
@@ -1840,6 +1854,8 @@ export function joinRoom(
       resultsWaitStartedAt: null,
       resultsWaitTimer: null,
       knownAvatars: new Map(),
+      createdBySocialUserId: socialUserId,
+      createdByIp: creatorIp,
     };
     rooms.set(roomCode, room);
     adoptAvatar(room, player, avatarRaw);
@@ -1957,9 +1973,11 @@ export function findMatch(
   deviceIdRaw?: unknown,
   avatarRaw?: unknown,
   socialUserIdRaw?: unknown,
+  creatorIpRaw?: unknown,
 ): JoinResult {
   const deviceId = normalizeDeviceId(deviceIdRaw);
   const socialUserId = normalizeSocialUserId(socialUserIdRaw);
+  const creatorIp = normalizeCreatorIp(creatorIpRaw);
   if (isRetiredSocket(socketId)) {
     return deny("This game is open in another window.", "SESSION_REPLACED");
   }
@@ -2014,6 +2032,11 @@ export function findMatch(
       state: toPublicState(room, playerId),
       stalePendingRooms,
     };
+  }
+
+  const capped = denyIfCreatorAtRoomCap(socialUserId, creatorIp);
+  if (capped) {
+    return deny("Couldn’t find or create a game. Try again.", "FIND_FAILED");
   }
 
   let code = "";
@@ -2073,6 +2096,8 @@ export function findMatch(
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
+    createdBySocialUserId: socialUserId,
+    createdByIp: creatorIp,
   };
   rooms.set(code, room);
   adoptAvatar(room, player, avatarRaw);
@@ -2239,6 +2264,8 @@ export function startVsComputer(
     resultsWaitStartedAt: null,
     resultsWaitTimer: null,
     knownAvatars: new Map(),
+    createdBySocialUserId: null,
+    createdByIp: null,
   };
   const settingsError = applyVsSettings(room, difficulty, turnSeconds);
   if (settingsError) return denyKnown(settingsError);
@@ -2909,6 +2936,72 @@ export function clearRoomsForTests(): void {
   retiredSockets.length = 0;
   reconnectGraceMs = DEFAULT_RECONNECT_GRACE_MS;
   resultsWaitMs = defaultResultsWaitMs();
+}
+
+function normalizeCreatorIp(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
+function roomHasConnectedHuman(room: Room): boolean {
+  return room.players.some((player) => !player.isBot && player.connected);
+}
+
+function creatorMatches(
+  room: Room,
+  socialUserId: string | null,
+  ip: string | null,
+): boolean {
+  if (socialUserId && room.createdBySocialUserId === socialUserId) return true;
+  if (!socialUserId && ip && room.createdByIp === ip) return true;
+  return false;
+}
+
+export function countOpenRoomsForCreator(
+  socialUserId: string | null,
+  ip: string | null,
+): number {
+  let n = 0;
+  for (const room of rooms.values()) {
+    if (room.vsComputer) continue;
+    if (creatorMatches(room, socialUserId, ip)) n += 1;
+  }
+  return n;
+}
+
+/** Close rooms this creator left with nobody connected, so a new create can proceed. */
+export function closeStaleEmptyRoomsForCreator(
+  socialUserId: string | null,
+  ip: string | null,
+): number {
+  let closed = 0;
+  for (const room of [...rooms.values()]) {
+    if (room.vsComputer) continue;
+    if (!creatorMatches(room, socialUserId, ip)) continue;
+    if (roomHasConnectedHuman(room)) continue;
+    clearAutomationTimers(room);
+    for (const player of room.players) {
+      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    }
+    rooms.delete(room.code);
+    closed += 1;
+  }
+  return closed;
+}
+
+function denyIfCreatorAtRoomCap(
+  socialUserId: string | null,
+  ip: string | null,
+): ReturnType<typeof deny> | null {
+  if (!socialUserId && !ip) return null;
+  // Unauthenticated loopback creates stay uncapped so local smoke can open many rooms.
+  if (!socialUserId && ip && isLoopbackIp(ip)) return null;
+  closeStaleEmptyRoomsForCreator(socialUserId, ip);
+  if (countOpenRoomsForCreator(socialUserId, ip) >= MAX_OPEN_ROOMS_PER_CREATOR) {
+    return deny("Could not create a room. Try again.", "COULD_NOT_CREATE_ROOM");
+  }
+  return null;
 }
 
 export function getRoom(roomCode: string): Room | undefined {

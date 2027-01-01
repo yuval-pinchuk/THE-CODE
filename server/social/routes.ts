@@ -48,13 +48,17 @@ import {
   declineRoomInvite,
   listPendingInvitesForUser,
   markInvitePushSent,
+  recentlyDeclinedInvite,
 } from "./invites.js";
 import { createAbuseReport } from "./reports.js";
 import {
   allowAccountBootstrap,
   allowAccountRecover,
   allowFriendRequest,
+  allowHandleChange,
   allowHandleSearch,
+  allowInviteCreate,
+  INVITE_DECLINE_COOLDOWN_MS,
 } from "./rateLimit.js";
 import { getFriendsWeeklyLeaderboard } from "./leaderboard.js";
 import { resolvePresence, socketIdsForUser } from "./presence.js";
@@ -158,6 +162,8 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
     const cookieToken = readDeviceTokenCookie(req);
     const displayName =
       typeof body.displayName === "string" ? body.displayName : undefined;
+    // `ephemeral` is client-supplied on bootstrap and stored only at account
+    // creation. The server does not re-derive it from browser_kind.
     const ephemeral = Boolean(body.ephemeral);
     const ua =
       typeof req.headers["user-agent"] === "string"
@@ -220,6 +226,11 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
 
   app.put("/api/account/handle", requireAuth, (req: AuthedRequest, res) => {
     const me = req.socialUser!;
+    const limited = allowHandleChange(me.id, clientIp(req));
+    if (!limited.ok) {
+      sendRateLimited(res, limited.retryAfterSec);
+      return;
+    }
     const handle = typeof req.body?.handle === "string" ? req.body.handle : "";
     const displayName =
       typeof req.body?.displayName === "string" ? req.body.displayName : undefined;
@@ -669,6 +680,20 @@ export function mountSocialRoutes(app: Express, hooks: SocialRouteHooks = {}): v
 
   app.post("/api/invites", requireAuth, async (req: AuthedRequest, res) => {
     const me = req.socialUser!;
+    const ip = clientIp(req);
+    const limited = allowInviteCreate(me.id, ip);
+    if (!limited.ok) {
+      sendRateLimited(res, limited.retryAfterSec);
+      return;
+    }
+    const recipientId =
+      typeof req.body?.recipientId === "string" ? req.body.recipientId.trim() : "";
+    if (recipientId && recentlyDeclinedInvite(getSocialDb(), me.id, recipientId)) {
+      sendRateLimited(res, Math.ceil(INVITE_DECLINE_COOLDOWN_MS / 1000));
+      return;
+    }
+    // Pending invites to the same recipient are already idempotent in
+    // createRoomInvite (200 duplicate, no second push).
     const result = createRoomInvite(getSocialDb(), me, {
       roomCode: req.body?.roomCode,
       recipientId: req.body?.recipientId,

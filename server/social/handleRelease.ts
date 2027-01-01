@@ -103,6 +103,7 @@ export function isHandleReleaseEligible(
   if (!user.handle && !user.handle_lower) return false;
   // Post-deploy accounts only: browser_kind is set only on new inserts.
   if (user.browser_kind == null) return false;
+  // `ephemeral` is client-supplied at bootstrap; this job trusts the stored bit.
   if (user.ephemeral !== 1) return false;
   if (now - user.last_seen_at < EPHEMERAL_HANDLE_IDLE_MS) return false;
   if (hasAcceptedFriendship(db, user.id)) return false;

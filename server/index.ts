@@ -96,6 +96,18 @@ import {
 } from "./settlements.js";
 import { chatHistoryForRoom, sendChatMessage } from "./chat.js";
 import type { ChatSendPayload } from "../shared/chat.js";
+import { clientIpFromHandshake } from "./clientIp.js";
+import {
+  allowMatchFind,
+  allowRoomCreate,
+  allowRoomJoinByCode,
+  allowSocketEvent,
+  checkRoomCodeLockout,
+  pruneRateLimitBuckets,
+  recordRoomCodeFailure,
+  releaseSocketConnection,
+  tryAcquireSocketConnection,
+} from "./social/rateLimit.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,7 +193,16 @@ type SocketData = {
   playerId?: string;
   roomCode?: string;
   socialUserId?: string;
+  clientIp?: string;
+  connAcquired?: boolean;
 };
+
+const RATE_LIMIT_UNEXPECTED = deny(
+  "An unexpected error occurred. Please try again.",
+  "UNEXPECTED",
+);
+const RATE_LIMIT_CREATE = deny("Could not create a room. Try again.", "COULD_NOT_CREATE_ROOM");
+const RATE_LIMIT_FIND = deny("Couldn’t find or create a game. Try again.", "FIND_FAILED");
 
 type AckFn = (res: unknown) => void;
 
@@ -354,8 +375,36 @@ function emitChatHistory(
   target.emit("chat:history", { messages: chatHistoryForRoom(room) });
 }
 
+function socketIpOf(socket: { data: unknown; handshake: { headers: Record<string, unknown>; address?: string } }): string {
+  const data = socket.data as SocketData;
+  if (data.clientIp) return data.clientIp;
+  const ip = clientIpFromHandshake({
+    headers: socket.handshake.headers as import("node:http").IncomingHttpHeaders,
+    address: socket.handshake.address,
+  });
+  data.clientIp = ip;
+  return ip;
+}
+
+function isSessionResume(payload: { sessionToken?: unknown } | undefined): boolean {
+  return typeof payload?.sessionToken === "string" && payload.sessionToken.length > 0;
+}
+
+function isCreateJoin(payload: JoinPayload | undefined): boolean {
+  if (payload?.intent === "create") return true;
+  const code = typeof payload?.roomCode === "string" ? payload.roomCode.trim() : "";
+  return payload?.intent !== "join" && code.length === 0;
+}
+
 io.on("connection", (socket) => {
   const data = socket.data as SocketData;
+  const ip = clientIpFromHandshake(socket.handshake);
+  data.clientIp = ip;
+  if (!tryAcquireSocketConnection(ip)) {
+    socket.disconnect(true);
+    return;
+  }
+  data.connAcquired = true;
 
   socket.on("social:auth", safeHandler("social:auth", (...args: unknown[]) => {
     const { payload, ack } = splitAck<{ deviceToken?: string }>(args);
@@ -416,6 +465,30 @@ io.on("connection", (socket) => {
 
   socket.on("room:join", safeHandler("room:join", (...args: unknown[]) => {
     const { payload, ack } = splitAck<JoinPayload>(args);
+    const ip = socketIpOf(socket);
+    const resume = isSessionResume(payload);
+    if (!resume) {
+      if (!allowSocketEvent(socket.id, ip).ok) {
+        failAck(ack, RATE_LIMIT_UNEXPECTED);
+        return;
+      }
+      if (isCreateJoin(payload)) {
+        if (!allowRoomCreate(socket.id, ip).ok) {
+          failAck(ack, RATE_LIMIT_CREATE);
+          return;
+        }
+      } else {
+        const locked = checkRoomCodeLockout(ip, data.socialUserId);
+        if (!locked.ok) {
+          failAck(ack, deny("Room not found.", "ROOM_NOT_FOUND"));
+          return;
+        }
+        if (!allowRoomJoinByCode(socket.id, ip).ok) {
+          failAck(ack, RATE_LIMIT_UNEXPECTED);
+          return;
+        }
+      }
+    }
     const intent =
       payload?.intent === "create" || payload?.intent === "join" ? payload.intent : undefined;
     const result = joinRoom(
@@ -429,9 +502,13 @@ io.on("connection", (socket) => {
       payload?.vsBackup,
       payload?.avatar,
       data.socialUserId,
+      ip,
     );
 
     if (!result.ok) {
+      if (!resume && result.errorCode === "ROOM_NOT_FOUND") {
+        recordRoomCodeFailure(ip, data.socialUserId);
+      }
       failAck(ack, result);
       return;
     }
@@ -490,6 +567,11 @@ io.on("connection", (socket) => {
 
   socket.on("match:find", safeHandler("match:find", (...args: unknown[]) => {
     const { payload, ack } = splitAck<FindMatchPayload>(args);
+    const ip = socketIpOf(socket);
+    if (!allowSocketEvent(socket.id, ip).ok || !allowMatchFind(socket.id, ip).ok) {
+      failAck(ack, RATE_LIMIT_FIND);
+      return;
+    }
     const result = findMatch(
       payload?.name ?? "",
       payload?.players,
@@ -498,6 +580,7 @@ io.on("connection", (socket) => {
       payload?.deviceId,
       payload?.avatar,
       data.socialUserId,
+      ip,
     );
     if (!result.ok) {
       failAck(ack, result);
@@ -696,6 +779,10 @@ io.on("connection", (socket) => {
   socket.on("chat:send", safeHandler("chat:send", (...args: unknown[]) => {
     const { payload } = splitAck<ChatSendPayload>(args);
     const clientMsgId = typeof payload?.clientMsgId === "string" ? payload.clientMsgId : undefined;
+    if (!allowSocketEvent(socket.id, socketIpOf(socket)).ok) {
+      socket.emit("chat:error", { clientMsgId, code: "rate_limited" });
+      return;
+    }
     if (!data.roomCode || !data.playerId) {
       socket.emit("chat:error", { clientMsgId, code: "not_in_room" });
       return;
@@ -965,6 +1052,10 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("disconnect", () => {
+    if (data.connAcquired) {
+      releaseSocketConnection(data.clientIp ?? ip);
+      data.connAcquired = false;
+    }
     const touched = clearPendingForSocket(socket.id);
     for (const room of touched) publishPending(room.code);
     const socialUserId = unbindSocketUser(socket.id) ?? data.socialUserId;
@@ -1074,16 +1165,38 @@ app.post("/api/game/hint", (req, res) => {
   res.json(result.data);
 });
 
-// Hourly DM / invite retention cleanup (issue #110).
-const DM_CLEANUP_MS = 60 * 60 * 1000;
-const dmCleanupTimer = setInterval(() => {
+function logCleanupSuccess(result: ReturnType<typeof runDmInviteCleanup>): void {
+  // Counts only — never log handles, tokens, or user ids.
+  console.log(
+    `[cleanup] released_handles=${result.releasedHandles} deleted_pending=${result.pendingFriendshipsDeleted} dm_pruned=${result.deletedMessages} invites_pruned=${result.deletedInvites} invites_expired=${result.expiredInvites}`,
+  );
+}
+
+function runCleanupJob(): void {
   try {
-    runDmInviteCleanup(getSocialDb());
+    logCleanupSuccess(runDmInviteCleanup(getSocialDb()));
   } catch (err) {
     console.warn("[social] dm/invite cleanup failed", err);
   }
+}
+
+// Hourly DM / invite retention cleanup (issue #110), plus one boot run.
+const DM_CLEANUP_MS = 60 * 60 * 1000;
+const DM_CLEANUP_BOOT_DELAY_MS = 60_000;
+const dmCleanupBootTimer = setTimeout(() => {
+  runCleanupJob();
+}, DM_CLEANUP_BOOT_DELAY_MS);
+dmCleanupBootTimer.unref?.();
+const dmCleanupTimer = setInterval(() => {
+  runCleanupJob();
 }, DM_CLEANUP_MS);
 dmCleanupTimer.unref?.();
+
+const RATE_LIMIT_PRUNE_MS = 60_000;
+const rateLimitPruneTimer = setInterval(() => {
+  pruneRateLimitBuckets();
+}, RATE_LIMIT_PRUNE_MS);
+rateLimitPruneTimer.unref?.();
 
 function settlementSessionFromRequest(req: express.Request): string | null {
   const header = req.headers.authorization;
@@ -1242,7 +1355,9 @@ function gracefulShutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[shutdown] ${signal} received — closing connections`);
+  clearTimeout(dmCleanupBootTimer);
   clearInterval(dmCleanupTimer);
+  clearInterval(rateLimitPruneTimer);
 
   const forceTimer = setTimeout(() => {
     console.error("[shutdown] forced exit after timeout");

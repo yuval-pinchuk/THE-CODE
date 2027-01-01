@@ -1,9 +1,12 @@
+import type { IncomingHttpHeaders } from "node:http";
 import type { Request } from "express";
 
 /** Reject absurd spoof blobs; IPv6 textual form stays well under this. */
 const MAX_IP_LEN = 64;
 
-function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+function firstHeaderValue(
+  value: string | string[] | number | undefined,
+): string | undefined {
   if (Array.isArray(value)) {
     for (const entry of value) {
       if (typeof entry === "string" && entry.trim()) return entry.trim();
@@ -63,13 +66,23 @@ export function normalizeClientIp(raw: string): string | null {
   return null;
 }
 
-function socketIp(req: Request): string {
+type IpSource = {
+  headers: IncomingHttpHeaders | Request["headers"];
+  socket?: { remoteAddress?: string };
+};
+
+function socketIp(req: IpSource): string {
   const remote = req.socket?.remoteAddress;
   if (typeof remote === "string") {
     const normalized = normalizeClientIp(remote);
     if (normalized) return normalized;
   }
   return "unknown";
+}
+
+/** True for loopback peers used by local smoke / CI servers. */
+export function isLoopbackIp(ip: string): boolean {
+  return ip === "127.0.0.1" || ip === "::1" || ip === "localhost";
 }
 
 /**
@@ -84,7 +97,7 @@ function socketIp(req: Request): string {
  *
  * Does not use Express `req.ip` / `trust proxy`.
  */
-export function clientIp(req: Request): string {
+export function clientIp(req: Request | IpSource): string {
   if (!isFlyRuntime()) {
     return socketIp(req);
   }
@@ -109,4 +122,18 @@ export function clientIp(req: Request): string {
   }
 
   return socketIp(req);
+}
+
+/**
+ * Socket.IO handshake IP. Same Fly-Client-IP rules as HTTP; falls back to the
+ * handshake address when the header is missing or the process is not on Fly.
+ */
+export function clientIpFromHandshake(handshake: {
+  headers: IncomingHttpHeaders;
+  address?: string;
+}): string {
+  return clientIp({
+    headers: handshake.headers,
+    socket: { remoteAddress: handshake.address },
+  });
 }

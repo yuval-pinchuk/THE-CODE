@@ -178,6 +178,7 @@ export function bootstrapAccount(
   const tokenHash = sha256Hex(deviceToken);
   const displayName = sanitizeDisplayName(input.displayName);
   const avatarJson = sanitizeAvatarJson(input.avatar);
+  // Client-supplied flag from bootstrap; not inferred from browser_kind.
   const ephemeral = input.ephemeral ? 1 : 0;
   // New accounts always get a browser_kind (feature cutoff = column non-NULL).
   const browserKind: BrowserKind = input.browserKind ?? "browser";

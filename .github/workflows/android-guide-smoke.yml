@@ -1,0 +1,138 @@
+# QA-only. Do not merge without Yuval's approval.
+# Builds a debug APK and walks the first-run tutorial on an emulator.
+# No Play upload, no deploy, no signing secrets.
+name: Android guide smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-guide-smoke.yml"
+      - "qa/android-smoke/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-guide-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guide-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      # Same public build inputs as android-preview.yml. This does not deploy.
+      VITE_GAME_SERVER_URL: ${{ vars.ANDROID_PREVIEW_SERVER_URL || 'https://the-code-fs7y.onrender.com' }}
+      VITE_PUBLIC_GAME_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL || 'https://the-code-fs7y.onrender.com' }}
+      ANDROID_VERSION_CODE: "1"
+      ANDROID_VERSION_NAME: "1.0.0"
+      ANDROID_GUIDE_SMOKE: "1"
+      SMOKE_OUT: ${{ github.workspace }}/qa-smoke-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          ls -l /dev/kvm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Install dependencies
+        run: npm ci
+      - name: Install smoke driver dependency
+        working-directory: qa/android-smoke
+        run: npm ci
+      - name: Build web and sync Android
+        run: npm run mobile:sync:android
+      - name: Assemble debug APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          # Maven Central sometimes answers 429 when several Android jobs resolve at once.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle assembleDebug failed"
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting before retry."
+            sleep $((attempt * 30))
+          done
+      - name: Tutorial smoke on API 34
+        uses: reactivecircus/android-emulator-runner@v2.34.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          ram-size: 2048M
+          cores: 2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash qa/android-smoke/run.sh
+      - name: Write step summary
+        if: always()
+        run: |
+          {
+            echo "### Guide smoke"
+            found=0
+            for f in qa-smoke-out/result-*.json; do
+              [ -f "$f" ] || continue
+              found=1
+              echo "#### $(basename "$f")"
+              node -e '
+                const fs = require("fs");
+                const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+                const titles = (r.steps || []).filter((s) => s.c).map((s) => `${s.c.k} — ${s.c.t}${s.stuck ? " STUCK" : ""}`);
+                console.log(titles.join("\n") || "(no coach steps)");
+                if (r.prompt) console.log("prompt: " + JSON.stringify(r.prompt));
+                if (r.errors && r.errors.length) console.log("errors: " + r.errors.join(" | "));
+                if (r.relaunch) console.log("relaunch prompt=" + r.relaunch.prompt + " reopen=" + !!(r.reopen && r.reopen.t) + (r.reopen ? " title=" + r.reopen.t : ""));
+              ' "$f"
+              echo
+            done
+            if [ "$found" -eq 0 ]; then
+              echo "No driver JSON. The emulator may not have booted."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-guide-smoke-screenshots
+          path: qa-smoke-out/screenshots/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-guide-smoke-logcat
+          path: qa-smoke-out/logcat.txt
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload driver results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-guide-smoke-result
+          path: qa-smoke-out/result-*.json
+          if-no-files-found: warn
+          retention-days: 7
